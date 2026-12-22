@@ -63,7 +63,7 @@ function PeerList(props: PeerListProps) {
 	}
 
 	return (
-		<div class="flex w-full flex-1 flex-col space-y-2">
+		<div class="flex w-full flex-1 flex-col gap-2 touch:gap-2.5">
 			<RemotePeerEntry
 				onConnectedChange={setRemotePeerConnected}
 				onPeerIdentityChange={(peer) => setRemotePeerId(peer?.device_id ?? null)}

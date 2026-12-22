@@ -4,6 +4,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { sendNotification } from "@tauri-apps/plugin-notification";
 import { platform } from "@tauri-apps/plugin-os";
 import { Show, createEffect, createSignal, onCleanup, onMount } from "solid-js";
+import DuktoLogo from "~/components/dukto-logo";
 import { Button } from "~/components/ui/button";
 import Toast from "~/components/ui/toast";
 import WindowControls from "~/components/window-controls";
@@ -131,7 +132,7 @@ function RootLayout() {
 		<Button
 			variant="ghost"
 			size="icon"
-			class="h-6 w-6 text-muted-foreground hover:bg-muted-foreground/10"
+			class="text-muted-foreground hover:bg-muted-foreground/10"
 			onClick={() =>
 				navigate({
 					to: "/",
@@ -141,50 +142,59 @@ function RootLayout() {
 			title={t("addInternetPeer")}
 			aria-label={t("addInternetPeer")}
 		>
-			<CarbonDirectLink width={16} height={16} />
+			<CarbonDirectLink aria-hidden="true" />
 		</Button>
 	);
 	const openDestinationButton = () => (
 		<Button
 			variant="ghost"
 			size="icon"
-			class="h-6 w-6 text-muted-foreground hover:bg-muted-foreground/10"
+			class="text-muted-foreground hover:bg-muted-foreground/10"
 			onClick={() => void handleOpenDestination()}
 			title={t("openDestinationFolder")}
 			aria-label={t("openDestinationFolder")}
 		>
-			<CarbonFolderOpen width={16} height={16} />
+			<CarbonFolderOpen aria-hidden="true" />
 		</Button>
 	);
 
 	return (
 		<div class="flex h-screen w-full flex-col overflow-hidden bg-background text-foreground">
 			<header
-				class="app-drag-region relative flex h-[calc(45px+env(safe-area-inset-top))] shrink-0 items-center gap-1.5 border-b border-border bg-muted pt-[env(safe-area-inset-top)]"
+				class="app-drag-region relative flex h-[calc(45px+env(safe-area-inset-top))] shrink-0 items-center gap-1 border-b border-border bg-muted pt-[env(safe-area-inset-top)] touch:h-[calc(60px+env(safe-area-inset-top))] touch:gap-0 touch:bg-background touch:pr-2 touch:pl-4"
 				classList={{
 					"justify-start pl-3": isWindows,
 					"justify-end pr-3 pl-[78px]": isMac,
-					"justify-end px-3": !isWindows && !isMac,
+					"justify-end px-3": !isWindows && !isMac && !isMobile,
 				}}
 				onMouseDown={handleWindowDrag}
 			>
-				<p
-					class="pointer-events-none absolute truncate text-center text-xs font-medium text-muted-foreground"
-					classList={{
-						"inset-x-[140px]": !isMobile,
-						"left-3 right-12": isMobile,
-					}}
+				<Show
+					when={isMobile}
+					fallback={
+						<p class="pointer-events-none absolute inset-x-[140px] truncate text-center text-xs font-medium text-muted-foreground">
+							{device()
+								? `${device()?.display_name} · ${formatDeviceHostname(device()?.hostname ?? "")}`
+								: "Dukto"}
+						</p>
+					}
 				>
-					{device()
-						? `${device()?.display_name} · ${formatDeviceHostname(device()?.hostname ?? "")}`
-						: "Dukto"}
-				</p>
+					<DuktoLogo class="size-7 shrink-0" />
+					<div class="min-w-0 flex-1 pr-2 pl-3">
+						<p class="truncate text-sm leading-5 font-semibold tracking-[-0.15px]">
+							{device()?.display_name ?? "Dukto"}
+						</p>
+						<p class="truncate text-xs text-muted-foreground">
+							{formatDeviceHostname(device()?.hostname ?? "")}
+						</p>
+					</div>
+				</Show>
 				{isMac && !isMobile && openDestinationButton()}
 				{(isMac || isMobile) && addInternetPeerButton()}
 				<Button
 					variant="ghost"
 					size="icon"
-					class="h-6 w-6 text-muted-foreground hover:bg-muted-foreground/10"
+					class="text-muted-foreground hover:bg-muted-foreground/10"
 					onClick={() =>
 						navigate({
 							to: "/",
@@ -194,7 +204,7 @@ function RootLayout() {
 					title={t("settings")}
 					aria-label={t("settings")}
 				>
-					<CarbonSettings width={16} height={16} />
+					<CarbonSettings aria-hidden="true" />
 				</Button>
 				{!isMac && !isMobile && addInternetPeerButton()}
 				{!isMac && !isMobile && openDestinationButton()}
@@ -202,7 +212,7 @@ function RootLayout() {
 					<WindowControls />
 				</Show>
 			</header>
-			<div class="flex min-h-0 w-full flex-1 flex-col overflow-y-auto overflow-x-hidden px-4 pt-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
+			<div class="flex min-h-0 w-full flex-1 flex-col overflow-y-auto overflow-x-hidden px-4 pt-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] touch:pt-4">
 				<Outlet />
 			</div>
 			<SettingsModal

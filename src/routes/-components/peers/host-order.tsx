@@ -214,7 +214,7 @@ export default function HostOrder(props: HostOrderProps) {
 	return (
 		<div
 			ref={list}
-			class="space-y-2"
+			class="space-y-2 touch:space-y-2.5"
 			onPointerMove={(event) => {
 				if (pointer?.pointerId === event.pointerId) {
 					pointer.x = event.clientX;

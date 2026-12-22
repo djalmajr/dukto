@@ -1,3 +1,5 @@
+import PlatformIcon from "~/components/platform-icon";
+
 interface EmptyStateProps {
 	title: string;
 	description?: string;
@@ -5,27 +7,23 @@ interface EmptyStateProps {
 
 function EmptyState(props: EmptyStateProps) {
 	return (
-		<div class="flex flex-col items-center justify-center py-12 text-center">
-			<div class="flex h-12 w-12 items-center justify-center rounded-full bg-muted">
-				<svg
-					aria-hidden="true"
-					class="h-6 w-6 text-muted-foreground"
-					fill="none"
-					stroke="currentColor"
-					stroke-width="1.5"
-					viewBox="0 0 24 24"
-				>
-					<path
-						stroke-linecap="round"
-						stroke-linejoin="round"
-						d="M8.288 15.038a5.25 5.25 0 0 1 7.424 0M5.106 11.856c3.807-3.808 9.98-3.808 13.788 0M1.924 8.674c5.565-5.565 14.587-5.565 20.152 0M12.53 18.22l-.53.53-.53-.53a.75.75 0 0 1 1.06 0Z"
-					/>
-				</svg>
+		<div class="flex flex-col items-center gap-4 text-center">
+			<div aria-hidden="true" class="relative size-36 shrink-0">
+				<span class="absolute inset-0 rounded-full border border-border" />
+				<span class="absolute inset-5 rounded-full border border-border" />
+				<span class="absolute inset-10 flex items-center justify-center rounded-full border border-border bg-muted text-muted-foreground">
+					<PlatformIcon platform="unknown" class="size-7" />
+				</span>
+				<span class="absolute top-[34px] left-5 size-2 rounded-full bg-transfer-send" />
+				<span class="absolute top-5 left-28 size-2 rounded-full bg-transfer-receive" />
+				<span class="absolute top-28 left-[106px] size-2 rounded-full bg-muted-foreground" />
 			</div>
-			<p class="mt-4 text-sm font-medium text-foreground">{props.title}</p>
-			{props.description && (
-				<p class="mt-1 max-w-[240px] text-xs text-muted-foreground">{props.description}</p>
-			)}
+			<div class="flex max-w-[300px] flex-col gap-1.5">
+				<p class="text-base leading-[22px] font-semibold text-foreground">{props.title}</p>
+				{props.description && (
+					<p class="text-sm leading-5 text-muted-foreground">{props.description}</p>
+				)}
+			</div>
 		</div>
 	);
 }

@@ -29,8 +29,8 @@ test("Settings and peer dialogs share the same dark overlay", () => {
 
 test("every dialog uses the shared radius and content padding", () => {
 	// Mutation captured: a breakpoint-only radius or per-dialog padding makes the modal surfaces diverge.
-	expect(dialogSource).toContain("rounded-lg border bg-background p-5");
-	expect(dialogSource).not.toContain("sm:rounded-lg");
+	expect(dialogSource).toContain("rounded-xl border bg-background p-5");
+	expect(dialogSource).not.toContain("sm:rounded-xl");
 	for (const source of [settingsSource, peerSource, updateSource, incomingSource]) {
 		const dialogClass = source.match(/<DialogContent[\s\S]*?class="([^"]+)"/)?.[1];
 		expect(dialogClass).toBeDefined();

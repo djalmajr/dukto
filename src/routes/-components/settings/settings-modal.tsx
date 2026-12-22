@@ -125,14 +125,14 @@ function SettingsModal(props: SettingsModalProps) {
 		<>
 			<Dialog open={props.open} onOpenChange={(open) => !open && props.onClose()}>
 				<DialogContent
-					class="max-h-[calc(100dvh-2rem)] w-4/5 max-w-none"
+					class="w-4/5 max-w-none"
 					onEscapeKeyDown={(event: Event) => event.preventDefault()}
 				>
-					<DialogTitle class="text-sm font-semibold">{t("settings")}</DialogTitle>
-					<div class="space-y-3">
-						<div class="space-y-1">
+					<DialogTitle class="min-h-7 pr-10">{t("settings")}</DialogTitle>
+					<div class="grid gap-4 touch:gap-5">
+						<div class="space-y-1.5">
 							<p class="text-xs font-medium text-muted-foreground">{t("userName")}</p>
-							<div class="flex items-center gap-1.5">
+							<div class="flex items-center gap-2">
 								<TextField class="min-w-0 flex-1">
 									<TextFieldInput
 										value={displayName()}
@@ -159,14 +159,16 @@ function SettingsModal(props: SettingsModalProps) {
 								</Button>
 							</div>
 							<Show when={displayNameError()}>
-								{(message) => <output class="block text-xs text-destructive">{message()}</output>}
+								{(message) => (
+									<output class="block text-xs text-error-foreground">{message()}</output>
+								)}
 							</Show>
 						</div>
-						<div class="space-y-1">
+						<div class="space-y-1.5">
 							<p class="text-xs font-medium text-muted-foreground">{t("saveFilesTo")}</p>
-							<div class="flex items-center gap-1.5">
+							<div class="flex items-center gap-2">
 								<TextField class="min-w-0 flex-1">
-									<TextFieldInput disabled value={props.destinationDir} class="bg-muted" />
+									<TextFieldInput disabled value={props.destinationDir} />
 								</TextField>
 								<Button
 									variant="outline"
@@ -177,16 +179,18 @@ function SettingsModal(props: SettingsModalProps) {
 								</Button>
 							</div>
 							<Show when={destinationError()}>
-								{(message) => <output class="block text-xs text-destructive">{message()}</output>}
+								{(message) => (
+									<output class="block text-xs text-error-foreground">{message()}</output>
+								)}
 							</Show>
 						</div>
-						<div class="space-y-1">
+						<div class="space-y-1.5">
 							<p class="text-xs font-medium text-muted-foreground">{t("appearance")}</p>
 							<Tabs
 								value={props.theme}
 								onChange={(value) => props.onChangeTheme(value as ThemeMode)}
 							>
-								<TabsList class="h-8">
+								<TabsList>
 									<TabsTrigger value="light" class="capitalize">
 										{t("light")}
 									</TabsTrigger>
@@ -200,13 +204,13 @@ function SettingsModal(props: SettingsModalProps) {
 							</Tabs>
 						</div>
 						<Show when={props.onChangeLanguage}>
-							<div class="space-y-1">
+							<div class="space-y-1.5">
 								<p class="text-xs font-medium text-muted-foreground">{t("language")}</p>
 								<Tabs
 									value={props.language ?? "pt"}
 									onChange={(value) => props.onChangeLanguage?.(value)}
 								>
-									<TabsList class="h-8">
+									<TabsList>
 										<TabsTrigger value="en">English</TabsTrigger>
 										<TabsTrigger value="pt">Português</TabsTrigger>
 										<TabsTrigger value="es">Español</TabsTrigger>
@@ -218,7 +222,7 @@ function SettingsModal(props: SettingsModalProps) {
 							<div class="space-y-1.5">
 								<Button
 									variant="outline"
-									class="w-full gap-1.5"
+									class="w-full"
 									disabled={props.updateBusy}
 									onClick={() => void handleCheckForUpdates()}
 								>
@@ -234,7 +238,7 @@ function SettingsModal(props: SettingsModalProps) {
 								</Button>
 								<Show when={errorMessage()}>
 									{(message) => (
-										<output class="block break-words text-xs leading-relaxed text-destructive">
+										<output class="block break-words text-xs leading-[18px] text-error-foreground">
 											{message()}
 										</output>
 									)}
@@ -251,7 +255,7 @@ function SettingsModal(props: SettingsModalProps) {
 								</span>
 								<Button
 									variant="ghost"
-									class="h-6 shrink-0 gap-1 px-1.5 text-xs font-normal text-muted-foreground hover:text-foreground"
+									class="relative h-4 shrink-0 gap-1.5 rounded-sm px-0 text-muted-foreground hover:bg-transparent hover:text-foreground touch:h-4 touch:px-0 touch:text-xs touch:after:absolute touch:after:-inset-3.5 [&_svg]:size-3.5"
 									onClick={handleOpenPrivacyPolicy}
 								>
 									{t("privacyPolicy")}
@@ -259,7 +263,7 @@ function SettingsModal(props: SettingsModalProps) {
 								</Button>
 							</div>
 							<Show when={privacyError()}>
-								<output class="block text-xs leading-relaxed text-destructive">
+								<output class="block text-xs leading-[18px] text-error-foreground">
 									{t("operationFailed")}
 								</output>
 							</Show>

@@ -116,7 +116,11 @@ async function configureMainActivity() {
 import android.content.Context
 import android.net.wifi.WifiManager
 import android.os.Bundle
+import android.view.View
 import androidx.activity.enableEdgeToEdge
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 
 class MainActivity : TauriActivity() {
   private var multicastLock: WifiManager.MulticastLock? = null
@@ -125,11 +129,30 @@ class MainActivity : TauriActivity() {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
     warnAboutOldWebView()
+    keepContentAboveKeyboard()
 
     val wifiManager = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
     multicastLock = wifiManager.createMulticastLock("dukto-mdns").apply {
       setReferenceCounted(false)
       acquire()
+    }
+  }
+
+  // Android does not resize edge-to-edge windows for the keyboard, which would cover bottom sheets.
+  private fun keepContentAboveKeyboard() {
+    ViewCompat.setOnApplyWindowInsetsListener(findViewById<View>(android.R.id.content)) { view, insets ->
+      val keyboard = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+      view.setPadding(0, 0, 0, keyboard)
+      if (keyboard == 0) return@setOnApplyWindowInsetsListener insets
+      // The page now ends at the keyboard, so it must not reserve space for the bars below it.
+      val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+      WindowInsetsCompat.Builder(insets)
+        .setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE)
+        .setInsets(
+          WindowInsetsCompat.Type.systemBars(),
+          Insets.of(bars.left, bars.top, bars.right, 0),
+        )
+        .build()
     }
   }
 

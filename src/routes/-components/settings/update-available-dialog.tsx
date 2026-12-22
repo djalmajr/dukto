@@ -1,11 +1,17 @@
 import { Match, Show, Switch } from "solid-js";
 import { Button } from "~/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "~/components/ui/dialog";
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogHeader,
+	DialogTitle,
+} from "~/components/ui/dialog";
 import { getUpdateDownloadLabelKey } from "~/helpers/app-update-controller";
 import { t } from "~/helpers/i18n";
 import { nativeErrorKey } from "~/helpers/native-error";
 import { appUpdates } from "~/stores/app-updates";
-import { formatBytes } from "~/utils/format";
+import { formatBytes, formatProgress } from "~/utils/format";
 
 function UpdateAvailableDialog() {
 	const state = appUpdates.state;
@@ -26,25 +32,27 @@ function UpdateAvailableDialog() {
 		if (state.errorCode === "restart") return t("updateRestartManually");
 		return null;
 	};
+	const downloadFailed = () => state.errorCode === "download";
 	const progressLabel = () => {
 		const progress = state.progress;
 		if (!progress) return "";
-		const downloaded = formatBytes(progress.downloaded);
 		return progress.total === null
-			? t("updateDownloadProgressIndeterminate", { downloaded })
-			: t("updateDownloadProgress", { downloaded, total: formatBytes(progress.total) });
+			? t("updateDownloadProgressIndeterminate", {
+					downloaded: formatBytes(progress.downloaded),
+				})
+			: formatProgress(progress.downloaded, progress.total, t("updateDownloadProgressSeparator"));
 	};
 
 	return (
 		<Dialog open={state.dialogOpen} onOpenChange={(open) => !open && appUpdates.dismissUpdate()}>
 			<DialogContent
-				class="flex max-h-[calc(100%-2rem)] w-[calc(100%-2rem)] flex-col gap-3 overflow-hidden"
+				class="flex w-4/5 max-w-none flex-col overflow-hidden"
 				showCloseButton={closeAllowed()}
 				onEscapeKeyDown={(event: Event) => event.preventDefault()}
 				onInteractOutside={(event: Event) => event.preventDefault()}
 			>
-				<div class="shrink-0 space-y-1 pr-6">
-					<DialogTitle class="text-sm font-semibold">
+				<DialogHeader class="shrink-0">
+					<DialogTitle>
 						{t("updateAvailableTitle", { version: state.availableVersion ?? "" })}
 					</DialogTitle>
 					<DialogDescription>
@@ -53,9 +61,11 @@ function UpdateAvailableDialog() {
 							next: state.availableVersion ?? "",
 						})}
 					</DialogDescription>
-				</div>
-				<p class="shrink-0 text-xs font-medium text-muted-foreground">{t("releaseNotes")}</p>
-				<div class="min-h-0 overflow-y-auto rounded-md border border-border bg-muted/40 p-3 text-xs leading-relaxed">
+				</DialogHeader>
+				<p class="-mb-2.5 shrink-0 text-xs font-medium text-muted-foreground">
+					{t("releaseNotes")}
+				</p>
+				<div class="min-h-0 overflow-y-auto rounded-lg bg-muted p-3 text-xs leading-[18px]">
 					<Show
 						when={state.releaseNotes}
 						fallback={<p class="text-muted-foreground">{t("updateNoReleaseNotes")}</p>}
@@ -63,13 +73,15 @@ function UpdateAvailableDialog() {
 						<p class="whitespace-pre-wrap">{state.releaseNotes}</p>
 					</Show>
 				</div>
-				<div class="shrink-0 space-y-3">
+				<div class="shrink-0 space-y-4">
 					<Show when={state.progress}>
 						{(progress) => (
 							<output class="block space-y-1.5">
-								<div class="flex justify-between gap-2 text-xs text-muted-foreground">
-									<span>{t(getUpdateDownloadLabelKey(state.status))}</span>
-									<span>{progressLabel()}</span>
+								<div class="flex justify-between gap-3 text-xs text-muted-foreground">
+									<span classList={{ "text-error-foreground": downloadFailed() }}>
+										{downloadFailed() ? errorMessage() : t(getUpdateDownloadLabelKey(state.status))}
+									</span>
+									<span class="shrink-0 tabular-nums">{progressLabel()}</span>
 								</div>
 								<div
 									class="h-1.5 overflow-hidden rounded-full bg-muted"
@@ -81,16 +93,16 @@ function UpdateAvailableDialog() {
 									aria-valuenow={progress().percent ?? undefined}
 								>
 									<div
-										class={`h-full rounded-full bg-primary ${progress().percent === null ? "animate-pulse" : ""}`}
+										class={`h-full rounded-full ${downloadFailed() ? "bg-error-foreground" : "bg-primary"} ${progress().percent === null && !downloadFailed() ? "animate-pulse" : ""}`}
 										style={{ width: `${progress().percent ?? 28}%` }}
 									/>
 								</div>
 							</output>
 						)}
 					</Show>
-					<Show when={errorMessage()}>
+					<Show when={(!downloadFailed() || !state.progress) && errorMessage()}>
 						{(message) => (
-							<p class="text-xs text-destructive" role="alert">
+							<p class="text-xs text-error-foreground" role="alert">
 								{message()}
 							</p>
 						)}
@@ -106,7 +118,7 @@ function UpdateAvailableDialog() {
 							<output class="text-xs text-muted-foreground">{t("updateRestarting")}</output>
 						</Match>
 						<Match when={state.status === "restartFailed"}>
-							<p class="text-xs text-destructive" role="alert">
+							<p class="text-xs text-error-foreground" role="alert">
 								{t("updateRestartManually")}
 							</p>
 						</Match>

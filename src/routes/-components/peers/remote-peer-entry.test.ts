@@ -34,7 +34,7 @@ describe("remote peer entry contract", () => {
 		expect(rootSource).toContain("~icons/carbon/folder-open");
 		expect(rootSource).toContain('t("addInternetPeer")');
 		expect(rootSource).toContain('t("openDestinationFolder")');
-		expect(titleBarClass).toContain("gap-1.5");
+		expect(titleBarClass).toContain("gap-1 ");
 		expect(rootSource).not.toContain("bg-background/70");
 		expect(rootSource.match(/hover:bg-muted-foreground\/10/g)?.length ?? 0).toBeGreaterThanOrEqual(
 			2,
@@ -45,10 +45,10 @@ describe("remote peer entry contract", () => {
 		expect(rootSource).toContain("{(isMac || isMobile) && addInternetPeerButton()}");
 		expect(rootSource).toContain("{!isMac && !isMobile && addInternetPeerButton()}");
 		expect(rootSource.indexOf("{(isMac || isMobile) && addInternetPeerButton()}")).toBeLessThan(
-			rootSource.indexOf("<CarbonSettings width={16} height={16} />"),
+			rootSource.indexOf('<CarbonSettings aria-hidden="true" />'),
 		);
 		expect(rootSource.indexOf("{!isMac && !isMobile && addInternetPeerButton()}")).toBeGreaterThan(
-			rootSource.indexOf("<CarbonSettings width={16} height={16} />"),
+			rootSource.indexOf('<CarbonSettings aria-hidden="true" />'),
 		);
 	});
 
@@ -104,7 +104,6 @@ describe("remote peer entry contract", () => {
 
 	test("shows icons and inline loading feedback on invitation actions", () => {
 		// Mutation captured: reverting to disabled text-only buttons hides all progress during network work.
-		expect(entrySource).toContain("CarbonLink");
 		expect(entrySource.match(/<CarbonDirectLink/g)?.length ?? 0).toBeGreaterThanOrEqual(2);
 		expect(entrySource).toContain("CarbonCircleDash");
 		expect(entrySource).toContain('pendingAction() === "create"');

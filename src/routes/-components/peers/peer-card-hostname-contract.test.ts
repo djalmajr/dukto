@@ -69,15 +69,15 @@ describe("PeerCard unavailable action contract", () => {
 describe("PeerCard expanded presentation contract", () => {
 	test("renders every selected item with independent progress for both directions", () => {
 		expect(peerCardSource).toContain("items?: TransferItemSlot[]");
-		expect(peerCardSource).toContain("when={props.slot.items?.length}");
+		expect(peerCardSource).toContain("Boolean(props.slot.items?.length)");
 		expect(peerCardSource).toContain("item.item_id");
 		expect(peerCardSource).toContain("item.name");
 		expect(peerCardSource).toContain("item.bytes_sent");
 		expect(peerCardSource).toContain("item.bytes_total");
 		expect(peerCardSource).toContain("itemPercent(item)");
 		expect(peerCardSource).toContain('role="progressbar"');
-		expect(peerCardSource).toContain("max-h-52 space-y-2 overflow-y-auto");
-		expect(peerCardSource).toContain("when={isAborting() && !props.slot.items?.length}");
+		expect(peerCardSource).toContain("max-h-52 space-y-3 overflow-y-auto");
+		expect(peerCardSource).toContain("when={isActive() && !showItems()}");
 		expect(peerCardSource).toContain(
 			'when={!props.slot.items?.length && props.slot.direction === "receive" && isActive()}',
 		);
@@ -96,6 +96,7 @@ describe("PeerCard expanded presentation contract", () => {
 
 	test("uses the high-contrast error token for inline transfer failures", () => {
 		expect(peerCardSource).toContain('"text-error-foreground": isError()');
-		expect(peerCardSource).toContain('class="text-xs text-error-foreground/90"');
+		// Mutation captured: the generic destructive color is too weak for small text on the card.
+		expect(peerCardSource).not.toContain("text-destructive");
 	});
 });
