@@ -9,6 +9,7 @@ test("native failures map to actionable translation keys", () => {
 		["Transfer rejected by receiver", "transferRejected"],
 		["Transfer rejected or expired.", "transferRejected"],
 		["Permission denied (os error 13)", "permissionDenied"],
+		["Storage access was not granted", "storageAccessDenied"],
 		["Peer abc not found", "peerUnavailable"],
 		["Peer has no IPv4 address", "peerUnavailable"],
 		["Peer has no usable IPv4 address", "peerUnavailable"],

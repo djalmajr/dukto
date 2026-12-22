@@ -55,7 +55,16 @@ struct OpenSelectedFileResponse {
 }
 
 impl<R: Runtime> AndroidDestination<R> {
+    /// Ask for permission to save received files where the system requires it.
+    pub async fn ensure_storage_access(&self) -> Result<(), String> {
+        self.0
+            .run_mobile_plugin_async::<()>("ensureStorageAccess", ())
+            .await
+            .map_err(|error| error.to_string())
+    }
+
     pub async fn pick_directory(&self) -> Result<Option<String>, String> {
+        self.ensure_storage_access().await?;
         self.0
             .run_mobile_plugin_async::<PickDirectoryResponse>("pickDirectory", ())
             .await

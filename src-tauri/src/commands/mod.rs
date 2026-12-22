@@ -622,11 +622,23 @@ pub async fn cancel_transfer(
 
 /// Respond to an incoming transfer request (accept or reject).
 #[tauri::command]
+#[cfg_attr(not(target_os = "android"), allow(unused_variables))]
 pub async fn respond_transfer(
+    app_handle: tauri::AppHandle,
     server: State<'_, Arc<TransferServer>>,
     transfer_id: String,
     accepted: bool,
 ) -> Result<(), String> {
+    // Without storage access the request stays pending, so the user can still accept or reject it.
+    #[cfg(target_os = "android")]
+    if accepted {
+        use tauri::Manager;
+
+        app_handle
+            .state::<crate::platform::android_destination::AndroidDestination<tauri::Wry>>()
+            .ensure_storage_access()
+            .await?;
+    }
     server.respond(&transfer_id, accepted).await;
     Ok(())
 }
