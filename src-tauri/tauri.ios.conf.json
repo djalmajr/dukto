@@ -6,7 +6,7 @@
 	},
 	"bundle": {
 		"iOS": {
-			"bundleVersion": "2024",
+			"bundleVersion": "2025",
 			"frameworks": ["SystemConfiguration"],
 			"infoPlist": "Info.ios.plist"
 		}
