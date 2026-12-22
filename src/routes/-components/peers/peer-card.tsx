@@ -20,6 +20,7 @@ import CarbonFolderAdd from "~icons/carbon/folder-add";
 import CarbonImage from "~icons/carbon/image";
 import CarbonLogout from "~icons/carbon/logout";
 import CarbonOverflowMenuVertical from "~icons/carbon/overflow-menu-vertical";
+import CarbonRenew from "~icons/carbon/renew";
 
 export interface TransferSlot {
 	id: string;
@@ -33,6 +34,7 @@ export interface TransferSlot {
 	currentItemName?: string;
 	itemNames?: string[];
 	items?: TransferItemSlot[];
+	retryable?: boolean;
 }
 
 export interface TransferItemSlot {
@@ -68,6 +70,7 @@ export interface PeerCardProps {
 	onDisconnect?: () => void;
 	onAbortTransfer?: (transferId: string) => void;
 	onDismissTransfer?: (transferId: string) => void;
+	onRetryTransfer?: (transferId: string) => void;
 }
 
 function PeerIdentity(props: {
@@ -106,6 +109,7 @@ function TransferRow(props: {
 	slot: TransferSlot;
 	onAbort?: () => void;
 	onDismiss?: () => void;
+	onRetry?: () => void;
 }) {
 	const isWaiting = () => props.slot.status === "waiting_approval";
 	const isActive = () => props.slot.status === "active";
@@ -243,6 +247,21 @@ function TransferRow(props: {
 				<p aria-live="polite" class="min-h-4 break-all text-xs text-muted-foreground">
 					{props.slot.currentItemName ?? ""}
 				</p>
+			</Show>
+			<Show when={props.slot.retryable && props.onRetry}>
+				<Button
+					variant="outline"
+					size="default"
+					class="pointer-events-auto"
+					data-transfer-retry
+					onClick={(e) => {
+						e.stopPropagation();
+						props.onRetry?.();
+					}}
+				>
+					<CarbonRenew />
+					{t("retryTransfer")}
+				</Button>
 			</Show>
 			<Show when={isAborting() && !props.slot.items?.length}>
 				<div class="h-1 overflow-hidden rounded-full bg-muted">
@@ -413,6 +432,7 @@ function PeerCard(props: PeerCardProps) {
 										slot={slot()}
 										onAbort={() => props.onAbortTransfer?.(id)}
 										onDismiss={() => props.onDismissTransfer?.(id)}
+										onRetry={props.onRetryTransfer ? () => props.onRetryTransfer?.(id) : undefined}
 									/>
 								)}
 							</Show>

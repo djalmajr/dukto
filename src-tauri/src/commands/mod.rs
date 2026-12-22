@@ -212,6 +212,13 @@ pub async fn open_privacy_policy(app_handle: tauri::AppHandle) -> Result<(), Str
     }
 }
 
+/// A failed send keeps its selected files so the user can try again. The interface releases
+/// them when the failed transfer is dismissed.
+#[cfg(any(target_os = "android", target_os = "ios"))]
+fn selection_is_finished(succeeded: bool, cancelled: bool) -> bool {
+    succeeded || cancelled
+}
+
 #[cfg(target_os = "android")]
 async fn release_android_selected_files<R: tauri::Runtime>(
     app_handle: &tauri::AppHandle<R>,
@@ -554,14 +561,16 @@ pub async fn send_to_peer(
         registry.remove(&tid, &control).await;
         control.close_connection().await;
 
-        #[cfg(target_os = "android")]
-        if let Err(error) = release_android_selected_files(&handle, &selected_paths).await {
-            tracing::warn!(%error, transfer_id = %tid, "Could not release selected Android files");
-        }
-
-        #[cfg(target_os = "ios")]
-        if let Err(error) = release_ios_selected_files(&selected_paths).await {
-            tracing::warn!(%error, transfer_id = %tid, "Could not release selected iOS files");
+        #[cfg(any(target_os = "android", target_os = "ios"))]
+        if selection_is_finished(result.is_ok(), control.is_cancelled()) {
+            #[cfg(target_os = "android")]
+            if let Err(error) = release_android_selected_files(&handle, &selected_paths).await {
+                tracing::warn!(%error, transfer_id = %tid, "Could not release selected Android files");
+            }
+            #[cfg(target_os = "ios")]
+            if let Err(error) = release_ios_selected_files(&selected_paths).await {
+                tracing::warn!(%error, transfer_id = %tid, "Could not release selected iOS files");
+            }
         }
 
         if control.is_cancelled() {
@@ -695,6 +704,19 @@ fn ios_selected_files_root() -> Result<PathBuf, String> {
     dirs::cache_dir()
         .map(|directory| directory.join("dukto-selected-files"))
         .ok_or_else(|| "The iOS cache directory is unavailable".to_string())
+}
+
+/// Drop copies left by a previous run, such as a failed send that was never dismissed.
+#[cfg(target_os = "ios")]
+pub fn clear_ios_selected_files() {
+    let Ok(root) = ios_selected_files_root() else {
+        return;
+    };
+    if let Err(error) = std::fs::remove_dir_all(root) {
+        if error.kind() != std::io::ErrorKind::NotFound {
+            tracing::warn!(%error, "Could not clear selected iOS files");
+        }
+    }
 }
 
 #[cfg(target_os = "ios")]

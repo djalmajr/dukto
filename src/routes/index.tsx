@@ -22,6 +22,7 @@ import {
 	getPeerTransfers,
 	incomingRequest,
 	rejectIncoming,
+	retrySendTransfer,
 	startSendTransfer,
 } from "~/routes/-stores/transfers";
 import type { PeerInfo } from "~/stores/peers";
@@ -91,12 +92,16 @@ function HomePage() {
 				peer.port,
 			);
 			selection.cancel(hostId);
-			startSendTransfer(
-				transferId,
-				totalSize,
-				hostId,
-				peer,
-				files.map((file) => file.name),
+			startSendTransfer(transferId, totalSize, hostId, peer, files);
+		} catch (e) {
+			setError(String(e));
+		}
+	}
+
+	async function handleRetry(peer: PeerInfo, transferId: string) {
+		try {
+			await retrySendTransfer(transferId, (paths) =>
+				sendToPeer(peer.device_id, paths, selectPreferredIpv4(peer.addresses ?? []), peer.port),
 			);
 		} catch (e) {
 			setError(String(e));
@@ -170,6 +175,7 @@ function HomePage() {
 						}}
 						onAbortTransfer={(id) => abortTransfer(id)}
 						onDismissTransfer={(id) => dismissPeerTransfer(id)}
+						onRetryTransfer={(peer, id) => void handleRetry(peer, id)}
 					/>
 					<IncomingRequestDialog
 						request={incomingData()}

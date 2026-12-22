@@ -124,6 +124,8 @@ mod app_runner {
                 }
                 #[cfg(target_os = "ios")]
                 crate::platform::ios_power::set_idle_timer_disabled(app.handle(), true)?;
+                #[cfg(target_os = "ios")]
+                crate::commands::clear_ios_selected_files();
                 tracing::info!("Dukto v{} starting", env!("CARGO_PKG_VERSION"));
 
                 let data_dir = app

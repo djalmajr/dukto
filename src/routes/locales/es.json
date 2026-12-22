@@ -80,6 +80,7 @@
 	"dismissError": "Descartar error",
 	"abortTransfer": "Cancelar transferencia",
 	"dismissTransfer": "Descartar transferencia",
+	"retryTransfer": "Intentar de nuevo",
 	"hostActions": "Acciones para {{name}} ({{host}})",
 	"dropFilesToSend": "Suelta los archivos para enviar",
 	"selectRecipient": "Seleccionar destinatario",

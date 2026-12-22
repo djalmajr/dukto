@@ -1,5 +1,8 @@
 import { expect, mock, test } from "bun:test";
 
+const files = (...names: string[]) =>
+	names.map((name) => ({ is_dir: false, name, path: `/selected/${name}`, size: 1 }));
+
 test("keeps concurrent transfers independent and incoming approvals ordered and recoverable", async () => {
 	const handlers = new Map<string, (event: { payload: unknown }) => void>();
 	const calls: Array<{ command: string; args: Record<string, unknown> }> = [];
@@ -262,8 +265,14 @@ test("keeps concurrent transfers independent and incoming approvals ordered and 
 			speed_bps: 8,
 			percent: 25,
 		});
-		store.startSendTransfer("send-large", 100, "host-a", undefined, ["large.mov"]);
-		store.startSendTransfer("send-parallel", 100, "host-b", undefined, ["notes.txt", "photos"]);
+		store.startSendTransfer("send-large", 100, "host-a", undefined, files("large.mov"));
+		store.startSendTransfer(
+			"send-parallel",
+			100,
+			"host-b",
+			undefined,
+			files("notes.txt", "photos"),
+		);
 		expect(store.getPeerTransfers("host-a")?.[0]).toMatchObject({
 			status: "active",
 			percent: 40,
@@ -298,7 +307,7 @@ test("keeps concurrent transfers independent and incoming approvals ordered and 
 		expect(store.getPeerTransfers("host-b")).toBeUndefined();
 		emit("transfer:send-started", { transfer_id: "send-fast", peer_device_id: "host-b" });
 		emit("transfer:send-complete", { transfer_id: "send-fast", bytes_sent: 1 });
-		store.startSendTransfer("send-fast", 1, "host-b", undefined, ["quick.txt"]);
+		store.startSendTransfer("send-fast", 1, "host-b", undefined, files("quick.txt"));
 		expect(store.getPeerTransfers("host-b")?.[0]).toMatchObject({
 			status: "complete",
 			itemNames: ["quick.txt"],
