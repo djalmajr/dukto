@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="old_webview_title">Actualiza %1$s</string>
+    <string name="old_webview_message">Dukto necesita %1$s para mostrar sus pantallas, y la versión %2$d es demasiado antigua. Actualízala a la versión %3$d o posterior.</string>
+    <string name="old_webview_update">Actualizar</string>
+    <string name="old_webview_close">Cerrar</string>
+    <string name="old_webview_continue">Abrir de todos modos</string>
+</resources>

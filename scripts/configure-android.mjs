@@ -9,7 +9,8 @@ const manifestPath = path.join(appRoot, "src", "main", "AndroidManifest.xml");
 const gradlePath = path.join(appRoot, "build.gradle.kts");
 const sourceIconsPath = path.join(root, "src-tauri", "icons", "android");
 const sourceResourcesPath = path.join(root, "src-tauri", "android", "res");
-const sourceDestinationPluginPath = path.join(root, "src-tauri", "android", "DestinationPlugin.kt");
+const sourceKotlinPath = path.join(root, "src-tauri", "android");
+const kotlinFiles = ["DestinationPlugin.kt", "WebViewCheck.kt"];
 const generatedResourcesPath = path.join(appRoot, "src", "main", "res");
 const stringsPath = path.join(generatedResourcesPath, "values", "strings.xml");
 const requireSigning = process.argv.includes("--require-signing");
@@ -123,6 +124,7 @@ class MainActivity : TauriActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
+    warnAboutOldWebView()
 
     val wifiManager = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
     multicastLock = wifiManager.createMulticastLock("dukto-mdns").apply {
@@ -142,13 +144,11 @@ class MainActivity : TauriActivity() {
 `;
 
 	await writeFile(activityPath, source, "utf8");
-	await cp(
-		sourceDestinationPluginPath,
-		path.join(path.dirname(activityPath), "DestinationPlugin.kt"),
-		{
+	for (const file of kotlinFiles) {
+		await cp(path.join(sourceKotlinPath, file), path.join(path.dirname(activityPath), file), {
 			force: true,
-		},
-	);
+		});
+	}
 }
 
 async function configureIcons() {
