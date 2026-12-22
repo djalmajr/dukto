@@ -1,0 +1,79 @@
+{
+	"version": 1,
+	"runner": "bun",
+	"outDir": "tests/tear-regressions",
+	"pins": [
+		{
+			"id": "dismiss-is-ignored-during-retry",
+			"kind": "property",
+			"file": "transfers.tear.ts",
+			"token": "tpbt1_VFBCVAEB2oQN9tTHx08EAAABAAAAAQACAAABAwAAAAEAAgAAAQUAAAACAQIAAwUAAAIDAAAAAgECAAEDAKB9Uzc",
+			"test": "outgoing transfers keep their files and rows consistent",
+			"conditions": ["browser"]
+		},
+		{
+			"id": "dismiss-releases-files",
+			"kind": "property",
+			"file": "transfers.tear.ts",
+			"token": "tpbt1_VFBCVAEBsxiADk5zZUMFAAABAAAAAQACAAABAwAAAAEAAgAAAQUAAAABAAIAAAIEAAAAAgECAAAEAAACBAAAAAEAAgDlG_xb",
+			"test": "outgoing transfers keep their files and rows consistent",
+			"conditions": ["browser"]
+		},
+		{
+			"id": "double-tap-starts-one-send",
+			"kind": "property",
+			"file": "transfers.tear.ts",
+			"token": "tpbt1_VFBCVAEB2oQN9tTHx08FAAABAAAAAQACAAABAwAAAAEAAgAAAQUAAAACAQIAAwUAAAIDAAAAAQACAAAEBQAAAAEAAgCeIxtG",
+			"test": "outgoing transfers keep their files and rows consistent",
+			"conditions": ["browser"]
+		},
+		{
+			"id": "late-files-of-dismissed-send",
+			"kind": "property",
+			"file": "transfers.tear.ts",
+			"token": "tpbt1_VFBCVAEBrRWyGHg5Xm4FAAABAAAAAgECAAABAAAABAAAAAEAAgAAAgYAAAACAQIABAYAAAECAAAAAQACAAAAAQAAAAEAAgD5BU0b",
+			"test": "outgoing transfers keep their files and rows consistent",
+			"conditions": ["browser"]
+		},
+		{
+			"id": "late-reply-keeps-ended-state",
+			"kind": "property",
+			"file": "transfers.tear.ts",
+			"token": "tpbt1_VFBCVAEB2oQN9tTHx08DAAABAAAAAQACAAABAwAAAAEAAgAAAQUAAAACAQIAAwUAqSjstA",
+			"test": "outgoing transfers keep their files and rows consistent",
+			"conditions": ["browser"]
+		},
+		{
+			"id": "refused-retry-can-be-repeated",
+			"kind": "property",
+			"file": "transfers.tear.ts",
+			"token": "tpbt1_VFBCVAEBgBmvDXAwrpwKAAABAAAAAQACAAABAwAAAAEAAgAAAQUAAAABAAIAAAEEAAAAAQACAAAABQAAAAEAAgAABAYAAAABAAIAAAMEAAAAAgECAAAEAAAACAAAAAEAAgAAAQcAAAABAAIAAAMFAAAAAQACAOtZWsQ",
+			"test": "outgoing transfers keep their files and rows consistent",
+			"conditions": ["browser"]
+		},
+		{
+			"id": "removed-transfers-stay-removed",
+			"kind": "property",
+			"file": "transfers.tear.ts",
+			"token": "tpbt1_VFBCVAEBsxiADk5zZUMIAAABAAAAAQACAAABAwAAAAEAAgAAAQUAAAABAAIAAAIEAAAAAgECAAAEAAACBAAAAAEAAgAAAAIAAAABAAIAAAMEAAAAAQACAAAAAQAAAAEAAgBMJElv",
+			"test": "outgoing transfers keep their files and rows consistent",
+			"conditions": ["browser"]
+		},
+		{
+			"id": "retry-keeps-files",
+			"kind": "property",
+			"file": "transfers.tear.ts",
+			"token": "tpbt1_VFBCVAEBgBmvDXAwrpwKAAABAAAAAQACAAABAwAAAAEAAgAAAQUAAAABAAIAAAEEAAAAAQACAAAABQAAAAEAAgAABAYAAAACAQIAAAYAAAEGAAAAAgECAAQGAAAACQAAAAEAAgAAAwgAAAACAQIAAAgAAAAHAAAAAgECAAIHAJo6juQ",
+			"test": "outgoing transfers keep their files and rows consistent",
+			"conditions": ["browser"]
+		},
+		{
+			"id": "retry-replaces-old-row",
+			"kind": "property",
+			"file": "transfers.tear.ts",
+			"token": "tpbt1_VFBCVAEB2oQN9tTHx08HAAABAAAAAQACAAABAwAAAAEAAgAAAQUAAAACAQIAAwUAAAIDAAAAAQACAAADBQAAAAIBAgABBQAAAgcAAAACAQIAAQcAAAIHAAAAAQACAHpsnz4",
+			"test": "outgoing transfers keep their files and rows consistent",
+			"conditions": ["browser"]
+		}
+	]
+}
