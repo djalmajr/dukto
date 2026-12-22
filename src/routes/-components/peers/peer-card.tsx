@@ -11,7 +11,7 @@ import {
 import { t } from "~/helpers/i18n";
 import { nativeErrorKey } from "~/helpers/native-error";
 import { formatDeviceHostname } from "~/utils/device-hostname";
-import { formatBytes } from "~/utils/format";
+import { formatBytes, formatProgress } from "~/utils/format";
 import CarbonClose from "~icons/carbon/close";
 import CarbonDocument from "~icons/carbon/document";
 import CarbonDocumentAdd from "~icons/carbon/document-add";
@@ -76,6 +76,7 @@ export interface PeerCardProps {
 function PeerIdentity(props: {
 	badge?: string;
 	badgeTitle?: string;
+	dropHighlight?: boolean;
 	peer: PeerCardProps["peer"];
 }) {
 	return (
@@ -85,7 +86,9 @@ function PeerIdentity(props: {
 			</span>
 			<div class="min-w-0 flex-1">
 				<div class="flex min-w-0 items-center gap-2">
-					<p class="truncate text-sm font-semibold tracking-[-0.15px]">{props.peer.display_name}</p>
+					<p class="truncate text-sm font-semibold leading-5 tracking-[-0.15px]">
+						{props.peer.display_name}
+					</p>
 					<Show when={props.badge}>
 						{(badge) => (
 							<span
@@ -97,9 +100,16 @@ function PeerIdentity(props: {
 						)}
 					</Show>
 				</div>
-				<p class="truncate text-xs text-muted-foreground">
-					{formatDeviceHostname(props.peer.hostname)}
-				</p>
+				<Show
+					when={props.dropHighlight}
+					fallback={
+						<p class="truncate text-xs text-muted-foreground">
+							{formatDeviceHostname(props.peer.hostname)}
+						</p>
+					}
+				>
+					<p class="truncate text-xs text-drop-target-foreground">{t("dropFilesToSend")}</p>
+				</Show>
 			</div>
 		</>
 	);
@@ -131,66 +141,81 @@ function TransferRow(props: {
 		return `${arrow} ${t("failed")}`;
 	};
 
+	const itemDetail = (item: TransferItemSlot) => {
+		if (item.completed) return formatBytes(item.bytes_total);
+		const progress = formatProgress(item.bytes_sent, item.bytes_total);
+		return item.bytes_sent > 0 ? `${progress} · ${Math.round(itemPercent(item))}%` : progress;
+	};
+	const barColor = () =>
+		props.slot.direction === "send" ? "bg-transfer-send" : "bg-transfer-receive";
+	const showItems = () => !isWaiting() && Boolean(props.slot.items?.length);
+
 	return (
-		<div class="space-y-1">
-			<div class="flex items-center gap-2 text-xs">
+		<div class="space-y-3">
+			<div class="flex h-7 items-center gap-2 text-xs">
 				<span
-					class="min-w-0 truncate"
+					class="min-w-0 flex-1 truncate font-medium"
 					classList={{
-						"text-muted-foreground": !isError(),
+						"text-foreground": isAborting(),
+						"text-success-foreground": isDone(),
 						"text-error-foreground": isError(),
 					}}
 				>
 					{label()}
 					<Show when={isActive() && props.slot.speed}> &middot; {props.slot.speed}</Show>
 				</span>
-				<span class="ml-auto flex shrink-0 items-center gap-1.5 tabular-nums text-muted-foreground">
-					<Show
-						when={isAborting()}
-						fallback={
-							<Button
-								aria-label={t("dismissTransfer")}
-								variant="ghost"
-								size="icon-sm"
-								class="pointer-events-auto shrink-0 text-muted-foreground [&_svg]:size-4"
-								onClick={(e) => {
-									e.stopPropagation();
-									props.onDismiss?.();
-								}}
-							>
-								<CarbonClose width={16} height={16} />
-							</Button>
-						}
-					>
+				<Show when={!isError()}>
+					<span class="shrink-0 tabular-nums text-muted-foreground">
 						<Show when={isActive()} fallback={formatBytes(props.slot.bytesTotal)}>
-							{formatBytes(props.slot.bytesSent)} / {formatBytes(props.slot.bytesTotal)}
+							{formatProgress(props.slot.bytesSent, props.slot.bytesTotal)}
 						</Show>
+					</span>
+				</Show>
+				<Show
+					when={isAborting()}
+					fallback={
 						<Button
+							aria-label={t("dismissTransfer")}
+							title={t("dismissTransfer")}
 							variant="ghost"
 							size="icon-sm"
-							class="pointer-events-auto shrink-0 text-muted-foreground [&_svg]:size-4"
-							data-transfer-abort
-							title={t("abortTransfer")}
-							aria-label={t("abortTransfer")}
+							class="pointer-events-auto text-muted-foreground"
 							onClick={(e) => {
 								e.stopPropagation();
-								props.onAbort?.();
+								props.onDismiss?.();
 							}}
 						>
-							<span aria-hidden="true" class="size-2.5 rounded-[1px] bg-current" />
+							<CarbonClose aria-hidden="true" />
 						</Button>
-					</Show>
-				</span>
+					}
+				>
+					<Button
+						variant="ghost"
+						size="icon-sm"
+						class="pointer-events-auto text-muted-foreground"
+						data-transfer-abort
+						title={t("abortTransfer")}
+						aria-label={t("abortTransfer")}
+						onClick={(e) => {
+							e.stopPropagation();
+							props.onAbort?.();
+						}}
+					>
+						<span aria-hidden="true" class="size-2 rounded-[1px] bg-current" />
+					</Button>
+				</Show>
 			</div>
 			<Show when={isError() && props.slot.errorMsg}>
-				<p class="text-xs text-error-foreground/90">
+				<p class="text-xs leading-[18px] text-muted-foreground">
 					{t(nativeErrorKey(props.slot.errorMsg, "transferFailed"))}
 				</p>
 			</Show>
 			<Show
-				when={props.slot.items?.length}
+				when={showItems()}
 				fallback={
-					<Show when={props.slot.direction === "send" && props.slot.itemNames?.length}>
+					<Show
+						when={!isWaiting() && props.slot.direction === "send" && props.slot.itemNames?.length}
+					>
 						<ul class="max-h-52 space-y-0.5 overflow-y-auto pl-4 text-xs text-muted-foreground">
 							<For each={props.slot.itemNames}>
 								{(name) => <li class="list-disc break-all">{name}</li>}
@@ -199,10 +224,10 @@ function TransferRow(props: {
 					</Show>
 				}
 			>
-				<ul class="max-h-52 space-y-2 overflow-y-auto text-xs text-muted-foreground">
+				<ul class="max-h-52 space-y-3 overflow-y-auto text-xs text-muted-foreground">
 					<For each={props.slot.items}>
 						{(item) => (
-							<li class="space-y-1" data-transfer-item-id={item.item_id}>
+							<li class="space-y-1.5" data-transfer-item-id={item.item_id}>
 								<div class="flex items-center gap-2">
 									<Show
 										when={item.kind === "Directory"}
@@ -210,15 +235,13 @@ function TransferRow(props: {
 									>
 										<CarbonFolder class="size-4 shrink-0" />
 									</Show>
-									<div class="min-w-0 flex-1">
-										<div class="truncate" title={item.name}>
-											{item.name}
-										</div>
-										<div class="tabular-nums text-muted-foreground">
-											{formatBytes(item.bytes_sent)} / {formatBytes(item.bytes_total)} ·{" "}
-											{Math.round(itemPercent(item))}%
-										</div>
-									</div>
+									<span
+										class="min-w-0 flex-1 truncate font-medium text-foreground"
+										title={item.name}
+									>
+										{item.name}
+									</span>
+									<span class="shrink-0 tabular-nums">{itemDetail(item)}</span>
 								</div>
 								<div
 									class="h-1 overflow-hidden rounded-full bg-muted"
@@ -230,11 +253,7 @@ function TransferRow(props: {
 									aria-valuenow={itemPercent(item)}
 								>
 									<div
-										class="h-full rounded-full transition-all duration-300"
-										classList={{
-											"bg-[#2b7fff]": props.slot.direction === "send",
-											"bg-[#00c950]": props.slot.direction === "receive",
-										}}
+										class={`h-full rounded-full transition-all duration-300 ${barColor()}`}
 										style={{ width: `${itemPercent(item)}%` }}
 									/>
 								</div>
@@ -251,33 +270,26 @@ function TransferRow(props: {
 			<Show when={props.slot.retryable && props.onRetry}>
 				<Button
 					variant="outline"
-					size="default"
-					class="pointer-events-auto"
+					class="pointer-events-auto touch:w-full"
 					data-transfer-retry
 					onClick={(e) => {
 						e.stopPropagation();
 						props.onRetry?.();
 					}}
 				>
-					<CarbonRenew />
+					<CarbonRenew aria-hidden="true" />
 					{t("retryTransfer")}
 				</Button>
 			</Show>
-			<Show when={isAborting() && !props.slot.items?.length}>
+			<Show when={isWaiting()}>
+				<div class="h-1 rounded-full bg-transfer-send/40 motion-safe:animate-pulse" />
+			</Show>
+			<Show when={isActive() && !showItems()}>
 				<div class="h-1 overflow-hidden rounded-full bg-muted">
-					<Show
-						when={isActive()}
-						fallback={<div class="h-full w-full rounded-full bg-[#2b7fff]/40 animate-pulse" />}
-					>
-						<div
-							class="h-full rounded-full transition-all duration-300"
-							classList={{
-								"bg-[#2b7fff]": props.slot.direction === "send",
-								"bg-[#00c950]": props.slot.direction === "receive",
-							}}
-							style={{ width: `${Math.min(props.slot.percent, 100)}%` }}
-						/>
-					</Show>
+					<div
+						class={`h-full rounded-full transition-all duration-300 ${barColor()}`}
+						style={{ width: `${Math.min(props.slot.percent, 100)}%` }}
+					/>
 				</div>
 			</Show>
 		</div>
@@ -298,7 +310,6 @@ function PeerActionMenuItem(props: {
 
 	return (
 		<DropdownMenuItem
-			class="peer-actions-menu-item"
 			disabled={props.disabled}
 			onSelect={activate}
 			onPointerDown={(event) => event.stopPropagation()}
@@ -318,8 +329,6 @@ function PeerCard(props: PeerCardProps) {
 	const hasActions = () =>
 		Boolean(props.onAddFiles || props.onAddFolders || props.onAddMedia || props.onDisconnect);
 	const actionsUnavailable = () => props.actionsDisabled || !hasActions();
-	const hasActive = () =>
-		slots().some((s) => s.status === "active" || s.status === "waiting_approval");
 	const hasError = () => slots().some((s) => s.status === "error");
 	const hasAny = () => slots().length > 0;
 	const isExpanded = () => hasAny() || Boolean(props.expandedContent);
@@ -327,20 +336,21 @@ function PeerCard(props: PeerCardProps) {
 	return (
 		<div
 			data-peer-id={props.dropTargetEnabled === false ? undefined : props.peer.device_id}
-			class="relative shrink-0 overflow-hidden rounded-xl border bg-card shadow-[0_1px_6px_0_rgba(0,0,0,0.05)] transition-colors"
+			class="relative shrink-0 overflow-hidden rounded-xl border shadow-card transition-colors"
 			classList={{
-				"border-blue-500 ring-2 ring-blue-500 ring-inset bg-blue-50/50 dark:bg-blue-950/20":
+				"border-transfer-send bg-drop-target ring-1 ring-inset ring-transfer-send":
 					!!props.dropHighlight,
-				"border-primary/30": !props.dropHighlight && hasActive() && !hasError(),
-				"border-destructive/30": !props.dropHighlight && hasError(),
-				"border-border": !props.dropHighlight && !hasActive() && !hasError(),
+				"bg-card": !props.dropHighlight,
+				"border-failed-border": !props.dropHighlight && hasError(),
+				"border-border": !props.dropHighlight && !hasError(),
 			}}
 		>
 			<div
 				{...props.headerDrag}
-				class="flex w-full items-center gap-3 rounded-t-xl px-3.5 py-3.5 outline-none transition-colors data-[active=true]:bg-accent"
+				class="flex w-full items-center gap-3 rounded-t-xl py-3.5 pr-2.5 pl-3.5 outline-none transition-colors touch:pr-1.5"
 				classList={{
 					"rounded-b-xl": !isExpanded(),
+					"data-[active=true]:bg-accent": !props.dropHighlight,
 					"touch-none select-none cursor-grab active:cursor-grabbing":
 						props.headerDrag?.tabIndex === 0,
 				}}
@@ -349,7 +359,12 @@ function PeerCard(props: PeerCardProps) {
 					when={props.onClick}
 					fallback={
 						<div class="flex min-w-0 flex-1 items-center gap-3">
-							<PeerIdentity badge={props.badge} badgeTitle={props.badgeTitle} peer={props.peer} />
+							<PeerIdentity
+								badge={props.badge}
+								badgeTitle={props.badgeTitle}
+								dropHighlight={props.dropHighlight}
+								peer={props.peer}
+							/>
 						</div>
 					}
 				>
@@ -358,7 +373,12 @@ function PeerCard(props: PeerCardProps) {
 						class="h-auto min-w-0 flex-1 justify-start gap-3 rounded-none p-0 text-left text-foreground transition-colors hover:bg-accent/50"
 						onClick={props.onClick}
 					>
-						<PeerIdentity badge={props.badge} badgeTitle={props.badgeTitle} peer={props.peer} />
+						<PeerIdentity
+							badge={props.badge}
+							badgeTitle={props.badgeTitle}
+							dropHighlight={props.dropHighlight}
+							peer={props.peer}
+						/>
 					</Button>
 				</Show>
 				<Show when={hasActions() || props.actionsDisabled}>
@@ -366,9 +386,9 @@ function PeerCard(props: PeerCardProps) {
 						<DropdownMenuTrigger
 							as={Button}
 							variant="ghost"
-							size="icon-sm"
+							size="icon"
 							disabled={actionsUnavailable()}
-							class="peer-actions-trigger shrink-0 text-muted-foreground"
+							class="peer-actions-trigger text-muted-foreground"
 							aria-label={t("hostActions", {
 								name: props.peer.display_name,
 								host: formatDeviceHostname(props.peer.hostname),
@@ -376,7 +396,7 @@ function PeerCard(props: PeerCardProps) {
 							onPointerDown={(event) => event.stopPropagation()}
 							onClick={(event) => event.stopPropagation()}
 						>
-							<CarbonOverflowMenuVertical class="size-4" />
+							<CarbonOverflowMenuVertical aria-hidden="true" />
 						</DropdownMenuTrigger>
 						<DropdownMenuPortal>
 							<DropdownMenuContent class="peer-actions-menu">
@@ -422,8 +442,7 @@ function PeerCard(props: PeerCardProps) {
 				</Show>
 			</div>
 			<Show when={hasAny()}>
-				<div class="border-t border-border" />
-				<div class="space-y-3 p-3.5">
+				<div class="space-y-4 px-3.5 pb-3.5">
 					<For each={slots().map((slot) => slot.id)}>
 						{(id) => (
 							<Show when={slots().find((slot) => slot.id === id)}>
@@ -441,14 +460,7 @@ function PeerCard(props: PeerCardProps) {
 				</div>
 			</Show>
 			<Show when={props.expandedContent}>
-				<div class="border-t border-border bg-background/80 p-3">{props.expandedContent}</div>
-			</Show>
-			<Show when={props.dropHighlight}>
-				<div class="pointer-events-none absolute inset-0 flex items-center justify-center bg-blue-50/60 dark:bg-blue-950/40">
-					<div class="rounded-lg bg-blue-500 px-4 py-2 text-xs font-medium text-white shadow-lg">
-						{t("dropFilesToSend")}
-					</div>
-				</div>
+				<div class="px-3.5 pb-3.5">{props.expandedContent}</div>
 			</Show>
 		</div>
 	);

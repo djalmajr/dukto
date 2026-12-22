@@ -18,7 +18,7 @@ const TextFieldInput = <T extends ValidComponent = "input">(
 	return (
 		<TextFieldPrimitive.Input
 			class={cn(
-				"flex h-8 w-full rounded-md border border-input bg-background px-2.5 text-xs ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-default disabled:opacity-60",
+				"flex h-8 w-full rounded-md border border-input bg-background px-2.5 text-xs ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-0 read-only:bg-muted read-only:text-muted-foreground disabled:cursor-default disabled:bg-muted disabled:text-muted-foreground touch:h-11 touch:rounded-lg touch:px-3 touch:text-sm",
 				props.class,
 			)}
 			{...rest}
@@ -37,7 +37,7 @@ const TextFieldLabel = <T extends ValidComponent = "label">(
 	const [, rest] = splitProps(props as TextFieldLabelProps, ["class"]);
 	return (
 		<TextFieldPrimitive.Label
-			class={cn("text-xs font-medium text-muted-foreground", props.class)}
+			class={cn("block text-xs font-medium text-muted-foreground", props.class)}
 			{...rest}
 		/>
 	);

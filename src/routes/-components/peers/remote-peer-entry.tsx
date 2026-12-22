@@ -2,18 +2,20 @@ import { useNavigate, useSearch } from "@tanstack/solid-router";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrent, onOpenUrl } from "@tauri-apps/plugin-deep-link";
 import { platform } from "@tauri-apps/plugin-os";
-import { Show, createEffect, createSignal, onCleanup, onMount } from "solid-js";
+import { Match, Show, Switch, createEffect, createSignal, onCleanup, onMount } from "solid-js";
 import { Button } from "~/components/ui/button";
 import {
 	Dialog,
 	DialogContent,
 	DialogDescription,
+	DialogFooter,
 	DialogHeader,
 	DialogTitle,
 } from "~/components/ui/dialog";
 import { TextField, TextFieldInput, TextFieldLabel } from "~/components/ui/text-field";
 import Toast from "~/components/ui/toast";
 import { t } from "~/helpers/i18n";
+import { isMobilePlatform } from "~/helpers/mobile-platform";
 import { nativeErrorKey } from "~/helpers/native-error";
 import {
 	pickSendItems,
@@ -37,10 +39,8 @@ import SendPreview from "~/routes/-components/transfers/send-preview";
 import { retrySendTransfer, startSendTransfer } from "~/routes/-stores/transfers";
 import type { PeerIdentity } from "~/stores/peers";
 import CarbonCircleDash from "~icons/carbon/circle-dash";
-import CarbonClose from "~icons/carbon/close";
 import CarbonCopy from "~icons/carbon/copy";
 import CarbonDirectLink from "~icons/carbon/direct-link";
-import CarbonLink from "~icons/carbon/link";
 import CarbonShare from "~icons/carbon/share";
 import PeerCard, { type TransferSlot } from "./peer-card";
 import RemoteSessionStatus from "./remote-session-status";
@@ -102,7 +102,7 @@ function RemotePeerEntry(props: RemotePeerEntryProps) {
 				device_id: current.peer_id,
 				display_name: current.peer_id.slice(0, 8),
 				hostname: "internet",
-				platform: "unknown",
+				platform: "internet",
 			}
 		);
 	};
@@ -136,6 +136,7 @@ function RemotePeerEntry(props: RemotePeerEntryProps) {
 	function applySession(next: InternetInviteView) {
 		setSession(next);
 		if (next.status.state === "ready" || next.status.state === "transferring") {
+			setInvitation("");
 			closeInternetDialog();
 		}
 	}
@@ -154,10 +155,10 @@ function RemotePeerEntry(props: RemotePeerEntryProps) {
 				setPendingAction("connect");
 				clearSelectedFiles();
 				await navigate({ to: "/", search: { internet: true, settings: undefined } });
+				setInvitation(url);
 				applySession(await importInternetInvite(url));
 				setShare(null);
 				setInvitationToast(null);
-				setInvitation("");
 				setPairingCode("");
 				setError(null);
 			} catch (reason) {
@@ -337,7 +338,6 @@ function RemotePeerEntry(props: RemotePeerEntryProps) {
 			applySession(await importInternetInvite(value));
 			setShare(null);
 			setInvitationToast(null);
-			setInvitation("");
 			setPairingCode("");
 		} catch (reason) {
 			setError(String(reason));
@@ -452,49 +452,125 @@ function RemotePeerEntry(props: RemotePeerEntryProps) {
 					if (!open) closeInternetDialog();
 				}}
 			>
-				<DialogContent aria-busy={pending()} class="max-h-[calc(100vh-2rem)] w-4/5 max-w-none">
-					<DialogHeader class="pr-8">
-						<div class="flex items-start gap-3 text-left">
-							<span class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
-								<CarbonDirectLink aria-hidden="true" class="size-[22px]" />
-							</span>
-							<div class="min-w-0 space-y-1">
-								<DialogTitle>{t("internetTransferTitle")}</DialogTitle>
-								<DialogDescription>{t("internetTransferDescription")}</DialogDescription>
-							</div>
-						</div>
-					</DialogHeader>
-					<Show
-						when={!isConnected()}
-						fallback={
-							<p class="text-sm text-muted-foreground">{t("internetPeerAlreadyConnected")}</p>
-						}
-					>
-						<div class="space-y-4">
-							<Button
-								type="button"
-								variant="outline"
-								class="w-full"
-								disabled={pending() || Boolean(session())}
-								onClick={() => void createInvitation()}
-							>
-								<Show
-									when={pendingAction() === "create"}
-									fallback={<CarbonLink aria-hidden="true" class="size-4" />}
+				<DialogContent aria-busy={pending()} class="w-4/5 max-w-none">
+					<div class="flex items-start gap-3 pr-10">
+						<span class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground">
+							<CarbonDirectLink aria-hidden="true" class="size-5" />
+						</span>
+						<DialogHeader class="min-w-0 flex-1 pr-0">
+							<DialogTitle>{t("internetTransferTitle")}</DialogTitle>
+							<DialogDescription>{t("internetTransferDescription")}</DialogDescription>
+						</DialogHeader>
+					</div>
+					<Switch>
+						<Match when={isConnected()}>
+							<p class="text-xs leading-[18px] text-muted-foreground touch:text-sm">
+								{t("internetPeerAlreadyConnected")}
+							</p>
+						</Match>
+						<Match when={share()}>
+							{(current) => (
+								<>
+									<div class="flex items-center gap-4 rounded-xl bg-muted p-4 touch:flex-col">
+										<img
+											src={current().qr_svg_data_url}
+											alt={t("qrInvitationAlt")}
+											class="size-[min(160px,30vw)] shrink-0 rounded-lg bg-white p-2.5 touch:size-[203px] touch:p-3.5"
+										/>
+										<div class="flex min-w-0 flex-1 flex-col gap-3 touch:items-center touch:text-center">
+											<output
+												aria-label={t("pairingCodeLabel")}
+												class="text-2xl leading-8 font-semibold tracking-[2px] whitespace-nowrap text-foreground tabular-nums"
+											>
+												{current().manual_code.replace(/(\d{4})(?=\d)/, "$1 ")}
+											</output>
+											<p class="text-xs leading-[18px] text-muted-foreground">
+												{t("shareInvitationHint")}
+											</p>
+											<Show when={session()}>
+												{(active) => (
+													<RemoteSessionStatus
+														status={active().status}
+														expiresAtUnix={active().expires_at_unix}
+													/>
+												)}
+											</Show>
+										</div>
+									</div>
+									<div class="flex flex-wrap gap-2">
+										<Button
+											type="button"
+											variant="outline"
+											class="flex-1 touch:px-2"
+											disabled={pending()}
+											onClick={() => void cancelInvitation()}
+										>
+											{t("cancelInvitation")}
+										</Button>
+										<Button
+											type="button"
+											variant="outline"
+											class="flex-1 touch:px-2"
+											aria-label={t("shareInvitationQrCode")}
+											disabled={pending()}
+											onClick={() => void shareInvitationQrCode()}
+										>
+											<Show
+												when={pendingAction() === "share"}
+												fallback={<CarbonShare aria-hidden="true" />}
+											>
+												<CarbonCircleDash aria-hidden="true" class="motion-safe:animate-spin" />
+											</Show>
+											{isMobilePlatform()
+												? t("shareInvitationQrCodeShort")
+												: t("shareInvitationQrCode")}
+										</Button>
+										<Button
+											type="button"
+											class="flex-1 touch:px-2"
+											disabled={pending()}
+											onClick={() => void copyInvitationLink()}
+										>
+											<CarbonCopy aria-hidden="true" />
+											{t("copyInvitationLink")}
+										</Button>
+									</div>
+								</>
+							)}
+						</Match>
+						<Match when={true}>
+							<Show when={!session()}>
+								<Button
+									type="button"
+									class="w-full"
+									disabled={pending() || Boolean(session())}
+									onClick={() => void createInvitation()}
 								>
-									<CarbonCircleDash aria-hidden="true" class="size-4 motion-safe:animate-spin" />
-								</Show>
-								{pendingAction() === "create"
-									? t("creatingInternetInvitation")
-									: t("createInternetInvitation")}
-							</Button>
-							<div class="flex flex-col gap-2 sm:flex-row sm:items-end">
-								<TextField class="min-w-0 flex-1">
+									<Show
+										when={pendingAction() === "create"}
+										fallback={<CarbonDirectLink aria-hidden="true" />}
+									>
+										<CarbonCircleDash aria-hidden="true" class="motion-safe:animate-spin" />
+									</Show>
+									{pendingAction() === "create"
+										? t("creatingInternetInvitation")
+										: t("createInternetInvitation")}
+								</Button>
+								<div class="flex items-center gap-3 text-xs text-muted-foreground">
+									<span class="h-px flex-1 bg-border" />
+									{t("invitationOr")}
+									<span class="h-px flex-1 bg-border" />
+								</div>
+							</Show>
+							<div class="flex items-end gap-2 touch:flex-col touch:items-stretch touch:gap-3">
+								<TextField class="min-w-0 flex-1 space-y-1.5 touch:flex-none">
 									<TextFieldLabel>{t("remoteInvitationLabel")}</TextFieldLabel>
 									<TextFieldInput
 										type="text"
 										autocomplete="off"
+										autocapitalize="none"
 										spellcheck={false}
+										placeholder="dukto://connect#…"
 										readOnly={Boolean(session())}
 										value={invitation()}
 										onInput={(event) => setInvitation(event.currentTarget.value)}
@@ -506,114 +582,53 @@ function RemotePeerEntry(props: RemotePeerEntryProps) {
 										}}
 									/>
 								</TextField>
-								<Button
-									type="button"
-									class="w-full sm:w-auto"
-									disabled={pending() || Boolean(session()) || !invitation().trim()}
-									onClick={() => void connect()}
-								>
-									<Show
-										when={pendingAction() === "connect"}
-										fallback={<CarbonDirectLink aria-hidden="true" class="size-4" />}
-									>
-										<CarbonCircleDash aria-hidden="true" class="size-4 motion-safe:animate-spin" />
-									</Show>
-									{connecting() ? t("internetPeerConnecting") : t("connectWithInvitation")}
-								</Button>
-							</div>
-							<Show when={share()}>
-								{(current) => (
-									<div class="flex flex-wrap items-center gap-3 rounded-lg bg-muted/60 p-3">
-										<img
-											src={current().qr_svg_data_url}
-											alt={t("qrInvitationAlt")}
-											class="size-32 rounded-md bg-white p-1"
-										/>
-										<div class="min-w-0 flex-1 space-y-2">
-											<p class="text-xs text-muted-foreground">{t("shareInvitationHint")}</p>
-											<output
-												aria-label={t("pairingCodeLabel")}
-												class="block font-mono text-lg font-semibold tracking-[0.2em] text-foreground"
-											>
-												{current().manual_code}
-											</output>
-											<div class="flex flex-wrap items-center gap-2">
-												<Button
-													type="button"
-													variant="outline"
-													disabled={pending()}
-													onClick={() => void copyInvitationLink()}
-												>
-													<CarbonCopy aria-hidden="true" class="size-4" />
-													{t("copyInvitationLink")}
-												</Button>
-												<Button
-													type="button"
-													variant="outline"
-													disabled={pending()}
-													onClick={() => void shareInvitationQrCode()}
-												>
-													<Show
-														when={pendingAction() === "share"}
-														fallback={<CarbonShare aria-hidden="true" class="size-4" />}
-													>
-														<CarbonCircleDash
-															aria-hidden="true"
-															class="size-4 motion-safe:animate-spin"
-														/>
-													</Show>
-													{t("shareInvitationQrCode")}
-												</Button>
-												<Button
-													type="button"
-													variant="outline"
-													disabled={pending()}
-													onClick={() => void cancelInvitation()}
-												>
-													<CarbonClose aria-hidden="true" class="size-4" />
-													{t("cancelInvitation")}
-												</Button>
-											</div>
-										</div>
-									</div>
-								)}
-							</Show>
-							<Show when={session()?.status.state === "invited" && !share()}>
-								<div class="flex flex-col gap-2 rounded-lg bg-muted/60 p-3 sm:flex-row sm:items-end">
-									<TextField class="min-w-0 flex-1">
-										<TextFieldLabel>{t("pairingCodeLabel")}</TextFieldLabel>
-										<TextFieldInput
-											type="password"
-											inputmode="numeric"
-											autocomplete="off"
-											maxlength={8}
-											value={pairingCode()}
-											onInput={(event) =>
-												setPairingCode(event.currentTarget.value.replace(/\D/g, "").slice(0, 8))
-											}
-											onKeyDown={(event) => {
-												if (event.key === "Enter") {
-													event.preventDefault();
-													void confirmPairingCode();
-												}
-											}}
-										/>
-									</TextField>
+								<Show when={!session()}>
 									<Button
 										type="button"
-										class="w-full sm:w-auto"
+										variant="outline"
+										disabled={pending() || Boolean(session()) || !invitation().trim()}
+										onClick={() => void connect()}
+									>
+										<Show when={pendingAction() === "connect"}>
+											<CarbonCircleDash aria-hidden="true" class="motion-safe:animate-spin" />
+										</Show>
+										{connecting() ? t("internetPeerConnecting") : t("connectWithInvitation")}
+									</Button>
+								</Show>
+							</div>
+							<Show when={session()?.status.state === "invited"}>
+								<TextField class="space-y-1.5">
+									<TextFieldLabel>{t("pairingCodeLabel")}</TextFieldLabel>
+									<TextFieldInput
+										type="password"
+										inputmode="numeric"
+										autocomplete="off"
+										maxlength={8}
+										value={pairingCode()}
+										onInput={(event) =>
+											setPairingCode(event.currentTarget.value.replace(/\D/g, "").slice(0, 8))
+										}
+										onKeyDown={(event) => {
+											if (event.key === "Enter") {
+												event.preventDefault();
+												void confirmPairingCode();
+											}
+										}}
+									/>
+								</TextField>
+								<DialogFooter>
+									<Button
+										type="button"
+										class="touch:w-full"
 										disabled={pending() || !/^\d{8}$/.test(pairingCode())}
 										onClick={() => void confirmPairingCode()}
 									>
 										<Show when={connecting()}>
-											<CarbonCircleDash
-												aria-hidden="true"
-												class="size-4 motion-safe:animate-spin"
-											/>
+											<CarbonCircleDash aria-hidden="true" class="motion-safe:animate-spin" />
 										</Show>
 										{connecting() ? t("internetPeerConnecting") : t("confirmPairingCode")}
 									</Button>
-								</div>
+								</DialogFooter>
 							</Show>
 							<Show when={session()}>
 								{(current) => (
@@ -625,8 +640,8 @@ function RemotePeerEntry(props: RemotePeerEntryProps) {
 									</Show>
 								)}
 							</Show>
-						</div>
-					</Show>
+						</Match>
+					</Switch>
 				</DialogContent>
 			</Dialog>
 			<Show when={visibleRemotePeer()}>
@@ -660,8 +675,6 @@ function RemotePeerEntry(props: RemotePeerEntryProps) {
 							selectedFiles().length > 0 ? (
 								<div aria-busy={pending()}>
 									<SendPreview
-										embedded
-										peer={peer()}
 										files={selectedFiles()}
 										onConfirm={() => void sendSelectedFiles()}
 										onCancel={clearSelectedFiles}

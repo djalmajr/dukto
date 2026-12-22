@@ -2,6 +2,24 @@
 
 This document defines the community-facing interaction and layout contract for the application across desktop and mobile platforms.
 
+## Desktop and touch layouts
+
+Desktop and phones share the same components and colors but not the same sizes. Android and iOS set `data-touch` on the root element, and the `touch:` Tailwind variant applies the touch size. Choose the layout from the platform, never from the pointer type or window width, so that a Windows laptop with a touchscreen keeps the desktop layout.
+
+| Element | Desktop | Android and iOS |
+|---|---|---|
+| Buttons and text fields | 32 pixels high, 12-pixel text, 6-pixel radius | 44 pixels high, 14-pixel text, 8-pixel radius |
+| Icon buttons | 28 pixels, 16-pixel icon | 44 pixels, 20-pixel icon |
+| Segmented controls | 32 pixels high | 44 pixels high |
+| Menu items | 30 pixels high, 168-pixel menu | 44 pixels high, 236-pixel menu |
+| Dialogs | Centered, 12-pixel radius | Bottom sheet with a drag handle |
+
+The dismiss, stop, and close buttons stay 28 pixels on touch layouts and extend their touch area to 44 pixels without changing the visible size.
+
+Buttons have two main styles. The primary button is the main action of a screen or dialog, and there is at most one. Outlined buttons cover everything else and use the card surface. In a pair, the outlined button comes first and both share the available width.
+
+The page covers the whole screen on touch layouts, including the area behind the status bar, so every edge must add the matching `safe-area-inset` value.
+
 ## Window and title bar
 
 - Start at 600 logical pixels wide. Allow horizontal resize from 480 to 640 pixels on desktop.
@@ -10,6 +28,7 @@ This document defines the community-facing interaction and layout contract for t
 - Keep the title bar 45 pixels high with a muted surface and bottom border.
 - Center the local device name and hostname.
 - Place the settings gear on the right on macOS, iOS, Android, and Linux, and on the left on Windows.
+- On Android and iOS, use a 60-pixel header on the page background: the Dukto mark, the device name over its hostname, then the actions. The mark is 28 pixels, has no background, and follows the main text color in light and dark themes.
 - Place the circular add-peer action immediately to the left of settings on macOS, iOS, and Android, and immediately to the right of settings on Windows and Linux.
 - Use Carbon icons throughout the application UI. The internet-peer action and internet platform marker use `carbon:direct-link`.
 - On desktop, place an open-folder action beside the internet-peer action. It opens the configured receive destination in the native file manager and is omitted on mobile.
@@ -18,13 +37,14 @@ This document defines the community-facing interaction and layout contract for t
 
 ## Content and host cards
 
-- Use 16 pixels of horizontal content padding and 24 pixels of vertical padding.
-- Separate host cards by 8 pixels.
+- Use 16 pixels of horizontal content padding and 24 pixels of vertical padding, or 16 above the content on touch layouts.
+- Separate host cards by 8 pixels, or 10 on touch layouts.
 - Cards use a 12-pixel radius, a neutral 1-pixel border, and a subtle shadow.
 - A host header uses 14-pixel padding, a 40-pixel platform tile, a 22-pixel glyph, and a 12-pixel gap.
 - Use bundled Inter with the included SIL Open Font License. Host names are 14/20 semibold; hostnames and file details are 12/16 and muted.
 - Long names must not widen the window or permanently hide actions.
-- Use shared semantic theme tokens for light and dark modes.
+- Use shared semantic theme tokens for light and dark modes. Small colored text uses the `error-foreground` and `success-foreground` tokens, which keep at least 4.5:1 contrast on cards; do not use `destructive` for text.
+- When no device is available, center the illustration, a short title, and one line of help.
 
 The prototype's peers and files are examples. The product shows discovered peers and actual selected items.
 
@@ -34,7 +54,7 @@ Every file action belongs to a specific available host. The vertical ellipsis on
 
 Each host has an independent incremental draft, deduplicated by full path. Send, cancel, and item removal affect only that host. Canceling a native picker preserves the draft. Picker results remain attached to the host that opened it. When a host leaves discovery, discard its draft and pending picker results; never assign them to a different host.
 
-Drops target the host card under the pointer. Ignore drops outside host cards.
+Drops target the host card under the pointer. Highlight that card with the drop surface and a 2-pixel blue outline, and replace its hostname with the drop instruction. Ignore drops outside host cards.
 
 ## Host ordering
 
@@ -44,13 +64,14 @@ Show a preview of the host card under the pointer and reorder the list as the pr
 
 ## Transfer preview and progress
 
-- An expanded preview uses 12-pixel padding.
-- The file list is at most 208 pixels high and scrolls independently.
+- Expanded content sits below the host header without a divider, with 14-pixel padding.
+- The selected files are a bordered list headed by the item count and total size. It is at most 208 pixels high and scrolls independently.
 - File and folder icons are 16 pixels.
-- Send and Cancel buttons are 36 pixels high with an 8-pixel gap.
-- File removal appears on hover or keyboard focus.
+- Cancel and Send share the width of the card with an 8-pixel gap.
+- File removal is always visible.
 - Show separate progress, rate, and cancellation controls for each transfer.
-- Keep send and receive states distinguishable by color and text.
+- Keep send and receive states distinguishable by color and text: blue bars for sending, green for receiving. An active transfer keeps the neutral card border; a failed one uses a red border.
+- While waiting for confirmation, show the total size and a pulsing bar, without the item list.
 - Keep completed outgoing transfers visible until the user dismisses them. Show the names of sent files and folders beneath the transfer status, without exposing their full paths; long lists scroll within the card.
 - Show one progress row for every selected top-level file or folder in both directions, with its platform icon, name, transferred and total bytes, percentage, and progress bar. Keep same-named items independent by their stable transfer item IDs.
 - While receiving, show the current file or folder name beneath the transfer status. Update it when the next item starts, including empty files, and do not expose its full path.
@@ -60,17 +81,19 @@ Show a preview of the host card under the pointer and reorder the list as the pr
 
 ## Dialog behavior
 
-Settings and the internet-peer invitation dialog each occupy 80% of the available window width, with no component-specific maximum-width cap.
+On desktop, Settings, updates, and the internet-peer dialog each occupy 80% of the available window width, with no component-specific maximum-width cap. Incoming transfer requests are 360 pixels wide.
+
+On Android and iOS every dialog is a sheet attached to the bottom edge, with 20-pixel top corners. Dragging the handle down closes it, except for incoming requests. The sheet stays above the on-screen keyboard and the system navigation area, and opening it does not focus a text field. Messages move to the top of the screen while a sheet is open so that they do not cover its actions.
 
 All app dialogs use the same neutral black, 40%-opacity overlay with a subtle blur in both light and dark themes. Do not override the overlay per dialog.
 
-All dialog surfaces use the same 8-pixel corner radius and 20-pixel content padding at every window size. Keep these values in the shared dialog component, not in individual dialogs.
+All desktop dialog surfaces use the same 12-pixel corner radius and 20-pixel content padding at every window size. Keep these values in the shared dialog component, not in individual dialogs.
 
-Settings has an overlay and closes through its close control or a click on the overlay. Incoming transfer requests require an explicit accept or reject action and do not dismiss through the overlay.
+Settings has an overlay and closes through its close control or a click on the overlay. Incoming transfer requests show the sender's platform, name, and hostname. They require an explicit accept or reject action, have no close control, and do not dismiss through the overlay.
 
 Place the outlined Check for updates action directly below the language control. Keep the Settings footer informational, with the current version aligned left and Privacy aligned right. A successful manual check that finds no update appears as a transient toast; never persist that message in the dialog or show it after an automatic startup check.
 
-Create and join internet invitations in a dismissible dialog opened from the title bar. Create and Connect retain a leading icon at rest and replace it with an inline spinner while their operation is pending. Cancel invite uses the outlined button treatment, and successful link copying appears as a transient toast.
+Create and join internet invitations in a dismissible dialog opened from the title bar. It shows one step at a time: create or paste an invitation, then either share the invitation created here or confirm the pairing code of the one received. Create and Connect show an inline spinner while their operation is pending. Cancel invite uses the outlined button treatment, and successful link copying appears as a transient toast.
 
 After authentication, close the dialog and show the internet peer in the host list until the connection fails, either app exits, or the user explicitly disconnects it. Invitation expiry only limits admission and must never expire an authenticated session. Show Direct or Relay as a compact badge beside the peer name, not as a separate status row, and place Disconnect in the peer ellipsis menu.
 

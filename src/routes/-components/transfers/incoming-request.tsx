@@ -1,4 +1,5 @@
 import { Show, createEffect, createSignal } from "solid-js";
+import PlatformIcon from "~/components/platform-icon";
 import { Button } from "~/components/ui/button";
 import {
 	Dialog,
@@ -13,7 +14,7 @@ import { nativeErrorKey } from "~/helpers/native-error";
 import { formatBytes } from "~/utils/format";
 
 export interface IncomingRequestData {
-	sender_name: string;
+	sender: { name: string; hostname: string; platform: string };
 	item_count: number;
 	total_size: number;
 }
@@ -50,25 +51,38 @@ function IncomingRequestDialog(props: IncomingRequestProps) {
 			{(req) => (
 				<Dialog open onOpenChange={(open) => !open && void respond(props.onReject)}>
 					<DialogContent
-						class="max-w-xs"
+						class="w-[360px] max-w-[calc(100%-2rem)]"
+						showCloseButton={false}
 						onInteractOutside={(e: Event) => e.preventDefault()}
 						onEscapeKeyDown={(e: Event) => e.preventDefault()}
 					>
-						<DialogHeader>
+						<DialogHeader class="pr-0">
 							<DialogTitle>{t("incoming")}</DialogTitle>
 							<DialogDescription>
 								{t("items", { count: req().item_count })} &middot; {formatBytes(req().total_size)}
-								<br />
-								{t("senderLabel")} <span class="break-all">{req().sender_name}</span>
 							</DialogDescription>
 						</DialogHeader>
+						<div class="flex min-w-0 items-center gap-3 rounded-lg bg-muted p-3">
+							<span class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-background text-muted-foreground">
+								<PlatformIcon platform={req().sender.platform} class="size-[22px]" />
+							</span>
+							<div class="min-w-0 flex-1">
+								<p class="truncate text-sm leading-5 font-semibold tracking-[-0.15px]">
+									{req().sender.name}
+								</p>
+								<Show when={req().sender.hostname}>
+									{(hostname) => <p class="truncate text-xs text-muted-foreground">{hostname()}</p>}
+								</Show>
+							</div>
+						</div>
 						<Show when={responseError()}>
-							{(message) => <p class="text-sm text-destructive">{t(nativeErrorKey(message()))}</p>}
+							{(message) => (
+								<p role="alert" class="text-xs leading-[18px] text-error-foreground">
+									{t(nativeErrorKey(message()))}
+								</p>
+							)}
 						</Show>
-						<DialogFooter class="flex-row gap-2">
-							<Button class="flex-1" disabled={busy()} onClick={() => void respond(props.onAccept)}>
-								{t("accept")}
-							</Button>
+						<DialogFooter>
 							<Button
 								variant="outline"
 								class="flex-1"
@@ -76,6 +90,9 @@ function IncomingRequestDialog(props: IncomingRequestProps) {
 								onClick={() => void respond(props.onReject)}
 							>
 								{t("reject")}
+							</Button>
+							<Button class="flex-1" disabled={busy()} onClick={() => void respond(props.onAccept)}>
+								{t("accept")}
 							</Button>
 						</DialogFooter>
 					</DialogContent>

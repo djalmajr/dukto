@@ -7,6 +7,15 @@ export function formatBytes(bytes: number): string {
 	return `${value.toFixed(i > 0 ? 1 : 0)} ${UNITS[i]}`;
 }
 
+/** Formats "sent / total", naming the unit once when both use the same one. */
+export function formatProgress(sent: number, total: number, separator = "/"): string {
+	const sentLabel = formatBytes(sent);
+	const totalLabel = formatBytes(total);
+	const [value, unit] = sentLabel.split(" ");
+	const compact = sent === 0 || unit === totalLabel.split(" ")[1];
+	return `${compact ? value : sentLabel} ${separator} ${totalLabel}`;
+}
+
 /** Sort items: directories first (A-Z), then files (A-Z). */
 export function sortFileItems<T extends { name: string; is_dir: boolean }>(items: T[]): T[] {
 	return [...items].sort((a, b) => {

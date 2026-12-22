@@ -125,9 +125,12 @@ function HomePage() {
 				? request.sender
 				: peers[request.sender_device_id];
 		const senderName = sender?.display_name.trim() || request.sender_device_id.slice(0, 8);
-		const senderHost = sender ? formatDeviceHostname(sender.hostname.trim()) : "";
 		return {
-			sender_name: senderHost ? `${senderName}@${senderHost}` : senderName,
+			sender: {
+				name: senderName,
+				hostname: sender ? formatDeviceHostname(sender.hostname.trim()) : "",
+				platform: sender?.platform ?? "unknown",
+			},
 			item_count: request.item_count,
 			total_size: request.total_size,
 		};
@@ -136,7 +139,7 @@ function HomePage() {
 	return (
 		<DropZone onFilesDropped={(hostId, paths) => void addPaths(hostId, paths)}>
 			{(dropTargetId) => (
-				<div class="flex w-full flex-1 flex-col space-y-3">
+				<div class="flex w-full flex-1 flex-col gap-2 touch:gap-2.5">
 					<Show when={error()}>
 						{(message) => (
 							<ErrorDisplay
@@ -164,8 +167,6 @@ function HomePage() {
 							if (selection.files(peer.device_id).length === 0) return undefined;
 							return (
 								<SendPreview
-									embedded
-									peer={peer}
 									files={selection.files(peer.device_id)}
 									onConfirm={() => handleSend(peer.device_id)}
 									onCancel={() => cancelSelection(peer.device_id)}

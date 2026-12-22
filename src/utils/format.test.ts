@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { formatBytes, sortFileItems } from "./format";
+import { formatBytes, formatProgress, sortFileItems } from "./format";
 
 describe("formatBytes", () => {
 	test("returns 0 B for zero", () => {
@@ -22,6 +22,23 @@ describe("formatBytes", () => {
 
 	test("formats gigabytes", () => {
 		expect(formatBytes(1073741824)).toBe("1.0 GB");
+	});
+});
+
+describe("formatProgress", () => {
+	const MB = 1024 * 1024;
+
+	test("names the unit once when both sizes share it", () => {
+		expect(formatProgress(1.4 * MB, 2.4 * MB)).toBe("1.4 / 2.4 MB");
+		expect(formatProgress(0, 2.4 * MB)).toBe("0 / 2.4 MB");
+	});
+
+	test("keeps both units when they differ", () => {
+		expect(formatProgress(512 * 1024, 2.4 * MB)).toBe("512.0 KB / 2.4 MB");
+	});
+
+	test("accepts a localized separator", () => {
+		expect(formatProgress(9.1 * MB, 14.6 * MB, "of")).toBe("9.1 of 14.6 MB");
 	});
 });
 

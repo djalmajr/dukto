@@ -17,7 +17,7 @@ const TabsList = <T extends ValidComponent = "div">(
 	return (
 		<TabsPrimitive.List
 			class={cn(
-				"inline-flex h-9 w-full items-center justify-center rounded-lg bg-muted p-1 text-muted-foreground",
+				"inline-flex h-8 w-full items-stretch justify-center rounded-lg bg-muted p-[3px] text-muted-foreground touch:h-11 touch:rounded-xl",
 				props.class,
 			)}
 			{...rest}
@@ -36,7 +36,7 @@ const TabsTrigger = <T extends ValidComponent = "button">(
 	return (
 		<TabsPrimitive.Trigger
 			class={cn(
-				"inline-flex flex-1 items-center justify-center whitespace-nowrap rounded-md px-3 py-1 text-sm font-medium ring-offset-background transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 data-[selected]:bg-background data-[selected]:text-foreground data-[selected]:shadow",
+				"inline-flex flex-1 items-center justify-center whitespace-nowrap rounded-md px-2 text-xs font-medium touch:rounded-lg touch:text-sm ring-offset-background transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 data-[selected]:bg-segment-selected data-[selected]:text-foreground data-[selected]:shadow-card",
 				props.class,
 			)}
 			{...rest}

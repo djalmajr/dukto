@@ -17,7 +17,7 @@ const DropdownMenuContent = (props: PolymorphicProps<"div", DropdownMenuContentP
 	return (
 		<DropdownMenuPrimitive.Content
 			class={cn(
-				"z-50 min-w-[8rem] overflow-hidden rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md outline-none data-expanded:animate-in data-closed:animate-out data-[closed]:fade-out-0 data-[expanded]:fade-in-0 data-[closed]:zoom-out-95 data-[expanded]:zoom-in-95",
+				"z-50 min-w-[168px] overflow-hidden rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-popover touch:min-w-[236px] touch:rounded-xl outline-none data-expanded:animate-in data-closed:animate-out data-[closed]:fade-out-0 data-[expanded]:fade-in-0 data-[closed]:zoom-out-95 data-[expanded]:zoom-in-95",
 				local.class,
 			)}
 			{...rest}
@@ -35,7 +35,7 @@ const DropdownMenuItem = (props: PolymorphicProps<"div", DropdownMenuItemProps>)
 	return (
 		<DropdownMenuPrimitive.Item
 			class={cn(
-				"relative flex w-full cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-xs outline-none transition-colors data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground",
+				"relative flex w-full cursor-default select-none items-center gap-2 rounded-md px-2 py-[7px] text-xs outline-none touch:h-11 touch:gap-3 touch:px-3 touch:py-0 touch:text-sm transition-colors data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground",
 				local.class,
 			)}
 			{...rest}

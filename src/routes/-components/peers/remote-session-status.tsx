@@ -71,7 +71,7 @@ function RemoteSessionStatus(props: RemoteSessionStatusProps) {
 		<div
 			role={description().tone === "error" ? "alert" : "status"}
 			aria-live="polite"
-			class="flex min-h-6 items-center gap-2 text-xs"
+			class="flex items-center gap-2 text-xs font-medium"
 			classList={{
 				"text-muted-foreground": description().tone === "muted",
 				"text-foreground": description().tone === "info",
@@ -79,7 +79,14 @@ function RemoteSessionStatus(props: RemoteSessionStatusProps) {
 				"text-error-foreground": description().tone === "error",
 			}}
 		>
-			<span aria-hidden="true" class="size-1.5 shrink-0 rounded-full bg-current" />
+			<span
+				aria-hidden="true"
+				class="size-1.5 shrink-0 rounded-full"
+				classList={{
+					"bg-transfer-send": description().tone === "info",
+					"bg-current": description().tone !== "info",
+				}}
+			/>
 			<span>{props.error ? description().labelKey : t(description().labelKey)}</span>
 		</div>
 	);
