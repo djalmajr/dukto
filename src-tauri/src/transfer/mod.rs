@@ -11,3 +11,4 @@ pub mod sender;
 #[cfg(feature = "app-common")]
 pub mod server;
 pub mod session;
+pub mod source;

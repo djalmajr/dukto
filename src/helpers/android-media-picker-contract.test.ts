@@ -13,3 +13,11 @@ test("Android media selection uses the native multi-select photo picker", () => 
 	expect(androidPickerSource).toContain("ImageAndVideo");
 	expect(androidPickerSource).toContain("if (args.media)");
 });
+
+test("Android sends selected documents without reopening them by path", () => {
+	// Mutation captured: /proc/self/fd reopens the file by path and fails with
+	// "Permission denied" unless the app holds broad storage permission.
+	expect(androidPickerSource).not.toContain("/proc/self/fd");
+	expect(androidPickerSource).toContain('"dukto-content:$size:$uri"');
+	expect(androidPickerSource).toContain("detachFd()");
+});

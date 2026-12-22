@@ -4,7 +4,6 @@ import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.os.Environment
-import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.system.Os
@@ -23,7 +22,9 @@ import app.tauri.plugin.JSArray
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
 import java.io.File
+import java.io.FileNotFoundException
 import java.util.UUID
+import kotlin.concurrent.thread
 
 @InvokeArg
 class PickFilesArgs {
@@ -36,6 +37,11 @@ class ReleaseFilesArgs {
   lateinit var paths: Array<String>
 }
 
+@InvokeArg
+class OpenSelectedFileArgs {
+  lateinit var uri: String
+}
+
 @TauriPlugin
 class DestinationPlugin(private val activity: Activity) : Plugin(activity) {
   private data class PendingSelection(
@@ -45,7 +51,6 @@ class DestinationPlugin(private val activity: Activity) : Plugin(activity) {
   )
 
   private var pendingSelection: PendingSelection? = null
-  private val selectedFileDescriptors = mutableMapOf<String, ParcelFileDescriptor>()
   private val selectedFilesRoot = File(activity.cacheDir, "dukto-selected-files")
 
   init {
@@ -95,9 +100,9 @@ class DestinationPlugin(private val activity: Activity) : Plugin(activity) {
       return
     }
 
-    val createdPaths = mutableListOf<String>()
-    try {
-      val data = result.data ?: throw IllegalStateException("File picker returned no data")
+    val data = result.data
+    completeInBackground(invoke, "Could not use the selected files") { createdPaths ->
+      if (data == null) throw IllegalStateException("File picker returned no data")
       val uris = mutableListOf<Uri>()
       data.clipData?.let { clipData ->
         for (index in 0 until clipData.itemCount) uris.add(clipData.getItemAt(index).uri)
@@ -107,14 +112,51 @@ class DestinationPlugin(private val activity: Activity) : Plugin(activity) {
       val files = JSArray()
       for (uri in uris) {
         tryPersistReadPermission(uri, data.flags)
-        val file = materializeSelectedFile(uri)
-        createdPaths.add(file.getString("path"))
-        files.put(file)
+        files.put(stageSelectedFile(uri, createdPaths))
       }
-      completeWhenResumed(invoke, JSObject().apply { put("files", files) })
-    } catch (error: Exception) {
-      for (path in createdPaths) releaseSelectedFile(path)
-      completeWhenResumed(invoke, error = error.message ?: "Could not use the selected files")
+      files
+    }
+  }
+
+  @Command
+  fun pickSendDirectory(invoke: Invoke) {
+    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+      addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+      addFlags(Intent.FLAG_GRANT_PREFIX_URI_PERMISSION)
+    }
+    startActivityForResult(invoke, intent, "sendDirectoryPickerResult")
+  }
+
+  @ActivityCallback
+  fun sendDirectoryPickerResult(invoke: Invoke, result: ActivityResult) {
+    if (result.resultCode == Activity.RESULT_CANCELED) {
+      completeWhenResumed(invoke, JSObject().apply { put("files", null) })
+      return
+    }
+    if (result.resultCode != Activity.RESULT_OK) {
+      completeWhenResumed(invoke, error = "Could not select the folder")
+      return
+    }
+
+    val treeUri = result.data?.data
+    completeInBackground(invoke, "Could not use the selected folder") { createdPaths ->
+      if (treeUri == null) throw IllegalStateException("Folder picker returned no URI")
+      JSArray().apply { put(stageSelectedDirectory(treeUri, createdPaths)) }
+    }
+  }
+
+  /** Opens a staged document and transfers ownership of its descriptor to the Rust caller. */
+  @Command
+  fun openSelectedFile(invoke: Invoke) {
+    val args = invoke.parseArgs(OpenSelectedFileArgs::class.java)
+    thread(name = "dukto-open-document") {
+      try {
+        val descriptor = activity.contentResolver.openFileDescriptor(Uri.parse(args.uri), "r")
+          ?: throw FileNotFoundException()
+        invoke.resolve(JSObject().apply { put("fd", descriptor.detachFd()) })
+      } catch (error: Exception) {
+        invoke.reject(describeAccessError(error, "Could not open the selected file"))
+      }
     }
   }
 
@@ -181,6 +223,35 @@ class DestinationPlugin(private val activity: Activity) : Plugin(activity) {
     }
   }
 
+  /** Provider queries can be slow, so selections are prepared outside the main thread. */
+  private fun completeInBackground(
+    invoke: Invoke,
+    fallbackError: String,
+    prepare: (createdPaths: MutableList<String>) -> JSArray,
+  ) {
+    thread(name = "dukto-prepare-selection") {
+      val createdPaths = mutableListOf<String>()
+      var response: JSObject? = null
+      var failure: String? = null
+      try {
+        val files = prepare(createdPaths)
+        response = JSObject().apply { put("files", files) }
+      } catch (error: Exception) {
+        for (path in createdPaths) releaseSelectedFile(path)
+        failure = describeAccessError(error, fallbackError)
+      }
+      activity.runOnUiThread { completeWhenResumed(invoke, response, failure) }
+    }
+  }
+
+  /** Keeps provider messages, which may include document names, out of the reported error. */
+  private fun describeAccessError(error: Exception, fallback: String): String = when (error) {
+    is SecurityException -> "Permission denied by the document provider"
+    is FileNotFoundException -> "No such file in the document provider"
+    is IllegalStateException -> error.message ?: fallback
+    else -> fallback
+  }
+
   private fun deliverPendingSelection() {
     val pending = pendingSelection ?: return
     pendingSelection = null
@@ -203,30 +274,97 @@ class DestinationPlugin(private val activity: Activity) : Plugin(activity) {
     }
   }
 
-  private fun materializeSelectedFile(uri: Uri): JSObject {
-    val displayName = queryDisplayName(uri)
+  private fun createStagingDirectory(): File {
     val directory = File(selectedFilesRoot, UUID.randomUUID().toString())
-    if (!directory.mkdirs()) throw IllegalStateException("Could not prepare the selected file")
-    val link = File(directory, sanitizeFileName(displayName))
-    val descriptor = activity.contentResolver.openFileDescriptor(uri, "r")
-      ?: throw IllegalStateException("Could not open $displayName")
-    val fileDescriptor = descriptor.fd
+    if (!directory.mkdirs()) throw IllegalStateException("Could not prepare the selection")
+    return directory
+  }
 
-    try {
-      Os.symlink("/proc/self/fd/$fileDescriptor", link.absolutePath)
-      selectedFileDescriptors[link.absolutePath] = descriptor
-      val size = queryFileSize(uri) ?: Os.fstat(descriptor.fileDescriptor).st_size
-      return JSObject().apply {
-        put("name", displayName)
-        put("path", link.absolutePath)
-        put("size", size)
-        put("is_dir", false)
+  private fun stageSelectedFile(uri: Uri, createdPaths: MutableList<String>): JSObject {
+    val displayName = queryDisplayName(uri)
+    val link = File(createStagingDirectory(), sanitizeFileName(displayName))
+    createdPaths.add(link.absolutePath)
+    // Opening here confirms access while the user is still choosing what to send.
+    val size = measureDocument(uri) ?: queryFileSize(uri)
+      ?: throw IllegalStateException("The selected file has no known size")
+    linkDocument(link, uri, size)
+    return selectionEntry(displayName, link, size, isDirectory = false)
+  }
+
+  private fun stageSelectedDirectory(treeUri: Uri, createdPaths: MutableList<String>): JSObject {
+    val rootId = DocumentsContract.getTreeDocumentId(treeUri)
+    val displayName = queryDisplayName(DocumentsContract.buildDocumentUriUsingTree(treeUri, rootId))
+    val root = File(createStagingDirectory(), sanitizeFileName(displayName))
+    createdPaths.add(root.absolutePath)
+    val size = stageDirectoryChildren(treeUri, rootId, root, depth = 0)
+    return selectionEntry(displayName, root, size, isDirectory = true)
+  }
+
+  /** Mirrors one folder level and returns the total size of the documents below it. */
+  private fun stageDirectoryChildren(
+    treeUri: Uri,
+    documentId: String,
+    target: File,
+    depth: Int,
+  ): Long {
+    if (depth > MAX_DIRECTORY_DEPTH) throw IllegalStateException("The selected folder is too deep")
+    if (!target.mkdirs()) throw IllegalStateException("Could not prepare the selected folder")
+
+    val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, documentId)
+    val projection = arrayOf(
+      DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+      DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+      DocumentsContract.Document.COLUMN_MIME_TYPE,
+      DocumentsContract.Document.COLUMN_SIZE,
+    )
+    val usedNames = mutableSetOf<String>()
+    val childDirectories = mutableListOf<Pair<String, File>>()
+    var total = 0L
+    val children = activity.contentResolver.query(childrenUri, projection, null, null, null)
+      ?: throw IllegalStateException("Could not list the selected folder")
+    children.use { cursor ->
+      while (cursor.moveToNext()) {
+        val childId = cursor.getString(0)
+          ?: throw IllegalStateException("Could not list the selected folder")
+        val name = uniqueName(sanitizeFileName(cursor.getString(1) ?: "document"), usedNames)
+        val child = File(target, name)
+        if (cursor.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR) {
+          childDirectories.add(childId to child)
+          continue
+        }
+        val uri = DocumentsContract.buildDocumentUriUsingTree(treeUri, childId)
+        val size = (if (cursor.isNull(3)) measureDocument(uri) else cursor.getLong(3))
+          ?: throw IllegalStateException("A file in the selected folder has no known size")
+        linkDocument(child, uri, size)
+        total += size
       }
-    } catch (error: Exception) {
-      descriptor.close()
-      directory.deleteRecursively()
-      throw error
     }
+    for ((childId, child) in childDirectories) {
+      total += stageDirectoryChildren(treeUri, childId, child, depth + 1)
+    }
+    return total
+  }
+
+  /**
+   * Records a document as a symlink that Rust resolves through openSelectedFile. The format is
+   * shared with src-tauri/src/transfer/source.rs. The link never points to a real path.
+   */
+  private fun linkDocument(link: File, uri: Uri, size: Long) {
+    Os.symlink("dukto-content:$size:$uri", link.absolutePath)
+  }
+
+  private fun selectionEntry(name: String, file: File, size: Long, isDirectory: Boolean) =
+    JSObject().apply {
+      put("name", name)
+      put("path", file.absolutePath)
+      put("size", size)
+      put("is_dir", isDirectory)
+    }
+
+  private fun measureDocument(uri: Uri): Long? {
+    val descriptor = activity.contentResolver.openFileDescriptor(uri, "r")
+      ?: throw FileNotFoundException()
+    return descriptor.use { it.statSize.takeIf { size -> size >= 0 } }
   }
 
   private fun queryDisplayName(uri: Uri): String {
@@ -257,19 +395,40 @@ class DestinationPlugin(private val activity: Activity) : Plugin(activity) {
   private fun sanitizeFileName(name: String): String {
     val sanitized = name.map { character ->
       if (character == '/' || character == '\\' || character == '\u0000') '_' else character
-    }.joinToString("").trim().take(120)
-    return sanitized.takeUnless { it.isEmpty() || it == "." || it == ".." } ?: "document"
+    }.joinToString("").trim()
+    val name = sanitized.takeUnless { it.isEmpty() || it == "." || it == ".." } ?: "document"
+    return limitFileName(name)
+  }
+
+  /** Android file systems limit names by bytes. Shorten the stem and keep the extension. */
+  private fun limitFileName(name: String): String {
+    if (name.toByteArray().size <= MAX_FILE_NAME_BYTES) return name
+    val extension = name.substringAfterLast('.', "").takeIf { it.length in 1..16 }
+    val suffix = extension?.let { ".$it" }.orEmpty()
+    var stem = name.removeSuffix(suffix)
+    while (stem.isNotEmpty() && (stem + suffix).toByteArray().size > MAX_FILE_NAME_BYTES) {
+      stem = stem.dropLast(if (stem.last().isLowSurrogate()) 2 else 1)
+    }
+    return stem + suffix
+  }
+
+  /** Providers may expose several documents with the same name in one folder. */
+  private fun uniqueName(name: String, used: MutableSet<String>): String {
+    var candidate = name
+    var index = 1
+    while (!used.add(candidate)) {
+      val stem = name.substringBeforeLast('.')
+      val extension = name.substringAfterLast('.', "")
+      candidate = if (extension.isEmpty()) "$stem ($index)" else "$stem ($index).$extension"
+      index += 1
+    }
+    return candidate
   }
 
   private fun releaseSelectedFile(path: String) {
-    val descriptor = selectedFileDescriptors.remove(path) ?: return
-    try {
-      descriptor.close()
-    } finally {
-      val link = File(path)
-      link.delete()
-      link.parentFile?.delete()
-    }
+    val stagingDirectory = File(path).parentFile ?: return
+    if (stagingDirectory.parentFile != selectedFilesRoot) return
+    stagingDirectory.deleteRecursively()
   }
 
   private fun resolveExternalStoragePath(uri: Uri): File {
@@ -295,5 +454,10 @@ class DestinationPlugin(private val activity: Activity) : Plugin(activity) {
     }
     val probe = File.createTempFile(".dukto-write-check-", ".tmp", directory)
     if (!probe.delete()) probe.deleteOnExit()
+  }
+
+  private companion object {
+    const val MAX_DIRECTORY_DEPTH = 100
+    const val MAX_FILE_NAME_BYTES = 240
   }
 }

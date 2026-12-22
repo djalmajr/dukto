@@ -123,6 +123,7 @@ pub fn open_send_file_picker(
     app_handle: tauri::AppHandle,
     multiple: bool,
     media: bool,
+    directory: bool,
 ) -> Result<(), String> {
     #[cfg(target_os = "android")]
     {
@@ -133,8 +134,18 @@ pub fn open_send_file_picker(
             .inner()
             .clone();
         tauri::async_runtime::spawn(async move {
-            tracing::debug!(media, multiple, "Opening Android send file picker");
-            let event = match picker.pick_files(multiple, media).await {
+            tracing::debug!(
+                directory,
+                media,
+                multiple,
+                "Opening Android send file picker"
+            );
+            let selection = if directory {
+                picker.pick_send_directory().await
+            } else {
+                picker.pick_files(multiple, media).await
+            };
+            let event = match selection {
                 Ok(files) => SendFileSelectionEvent { files, error: None },
                 Err(error) => {
                     tracing::warn!(%error, "Android send file picker failed");
@@ -153,7 +164,7 @@ pub fn open_send_file_picker(
 
     #[cfg(not(target_os = "android"))]
     {
-        let _ = (app_handle, media, multiple);
+        let _ = (app_handle, directory, media, multiple);
         Err("Native send file picker is only available on Android".into())
     }
 }

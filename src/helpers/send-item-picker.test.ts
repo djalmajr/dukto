@@ -81,15 +81,26 @@ test("platform pickers preserve mobile files and expose native media libraries",
 			},
 		]);
 		expect(invokes).toEqual([
-			{ command: "open_send_file_picker", args: { media: false, multiple: true } },
+			{
+				command: "open_send_file_picker",
+				args: { directory: false, media: false, multiple: true },
+			},
 		]);
 		expect(dialogOptions).toEqual([]);
 
 		await pickSendItems("android", false, true);
 		expect(invokes.at(-1)).toEqual({
 			command: "open_send_file_picker",
-			args: { media: true, multiple: true },
+			args: { directory: false, media: true, multiple: true },
 		});
+
+		// Mutation captured: the dialog plugin has no folder picker on Android and always fails.
+		await pickSendItems("android", true);
+		expect(invokes.at(-1)).toEqual({
+			command: "open_send_file_picker",
+			args: { directory: true, media: false, multiple: true },
+		});
+		expect(dialogOptions).toEqual([]);
 
 		const desktopFiles = await pickSendItems("macos", false);
 		expect(desktopFiles).toEqual([

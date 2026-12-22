@@ -44,6 +44,16 @@ struct ReleaseFilesRequest<'a> {
     paths: &'a [String],
 }
 
+#[derive(Serialize)]
+struct OpenSelectedFileRequest<'a> {
+    uri: &'a str,
+}
+
+#[derive(Debug, Deserialize)]
+struct OpenSelectedFileResponse {
+    fd: i32,
+}
+
 impl<R: Runtime> AndroidDestination<R> {
     pub async fn pick_directory(&self) -> Result<Option<String>, String> {
         self.0
@@ -68,6 +78,33 @@ impl<R: Runtime> AndroidDestination<R> {
             .map_err(|error| error.to_string())
     }
 
+    pub async fn pick_send_directory(&self) -> Result<Option<Vec<AndroidSelectedFile>>, String> {
+        self.0
+            .run_mobile_plugin_async::<PickFilesResponse>("pickSendDirectory", ())
+            .await
+            .map(|response| response.files)
+            .map_err(|error| error.to_string())
+    }
+
+    /// Open a selected document through the content resolver. Blocks the calling thread.
+    fn open_selected_file(&self, uri: &str) -> std::io::Result<std::fs::File> {
+        use std::os::fd::FromRawFd;
+
+        let response = self
+            .0
+            .run_mobile_plugin::<OpenSelectedFileResponse>(
+                "openSelectedFile",
+                OpenSelectedFileRequest { uri },
+            )
+            .map_err(|error| std::io::Error::other(error.to_string()))?;
+        if response.fd < 0 {
+            return Err(std::io::Error::other("Invalid document descriptor"));
+        }
+        // SAFETY: the plugin runs in this process and detaches the descriptor before
+        // returning it, so this File becomes its only owner.
+        Ok(unsafe { std::fs::File::from_raw_fd(response.fd) })
+    }
+
     pub async fn release_files(&self, paths: &[String]) -> Result<(), String> {
         self.0
             .run_mobile_plugin_async::<()>("releaseFiles", ReleaseFilesRequest { paths })
@@ -87,7 +124,12 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
     Builder::new("destination")
         .setup(|app: &AppHandle<R>, api| {
             let handle = api.register_android_plugin(PLUGIN_IDENTIFIER, "DestinationPlugin")?;
-            app.manage(AndroidDestination(handle));
+            let destination = AndroidDestination(handle);
+            let opener = destination.clone();
+            crate::transfer::source::register_content_opener(move |uri| {
+                opener.open_selected_file(uri)
+            });
+            app.manage(destination);
             Ok(())
         })
         .build()
