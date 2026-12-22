@@ -16,6 +16,7 @@ use crate::transfer::channel::{TransferReceiveStream, TransferSendStream};
 use crate::transfer::fs::{walk_directory, WalkItem};
 use crate::transfer::progress::ProgressTracker;
 use crate::transfer::receiver::TransferRejected;
+use crate::transfer::source::{content_source, open_source};
 
 // Noise max message is 65535. Keep chunks under the limit with overhead.
 const CHUNK_SIZE: usize = 32 * 1024; // 32 KB
@@ -147,7 +148,7 @@ where
 
         // Only send binary data for files
         if item.kind == ItemKind::File {
-            let mut file = tokio::fs::File::open(&item.absolute_path).await?;
+            let mut file = open_source(&item.absolute_path).await?;
             let mut buf = vec![0u8; CHUNK_SIZE];
 
             loop {
@@ -352,6 +353,20 @@ fn collect_items(
     let mut all_items = Vec::new();
 
     for input in inputs {
+        if let Some(source) = content_source(input) {
+            all_items.push(WalkItem {
+                absolute_path: input.clone(),
+                relative_path: input
+                    .file_name()
+                    .and_then(|name| name.to_str())
+                    .unwrap_or("unknown")
+                    .to_string(),
+                kind: ItemKind::File,
+                size: source.size,
+            });
+            continue;
+        }
+
         let metadata = std::fs::metadata(input)
             .map_err(|error| format!("Selected transfer input could not be read: {error}"))?;
 
@@ -451,5 +466,38 @@ mod tests {
 
         assert!(!error.contains(sentinel));
         assert!(error.starts_with("Selected transfer input could not be read:"));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn staged_android_documents_keep_names_sizes_and_folder_layout() {
+        // Mutation captured: treating staged documents as ordinary symlinks drops them from
+        // folders and reports single files as missing.
+        use std::os::unix::fs::symlink;
+
+        let root = std::env::temp_dir().join(format!("dukto-staged-{}", uuid::Uuid::new_v4()));
+        let folder = root.join("Trip");
+        std::fs::create_dir_all(folder.join("empty")).unwrap();
+        std::fs::create_dir_all(folder.join("day 1")).unwrap();
+        symlink(
+            "dukto-content:5:content://docs/1",
+            folder.join("day 1/a.pdf"),
+        )
+        .unwrap();
+        symlink("/etc/hosts", folder.join("outside")).unwrap();
+        let single = root.join("photo.jpg");
+        symlink("dukto-content:9:content://media/2", &single).unwrap();
+
+        let items = collect_items(&[folder, single]).unwrap();
+        let summary: Vec<_> = items
+            .iter()
+            .map(|item| (item.relative_path.as_str(), item.size))
+            .collect();
+
+        assert_eq!(
+            summary,
+            [("Trip/day 1/a.pdf", 5), ("Trip/empty", 0), ("photo.jpg", 9)]
+        );
+        std::fs::remove_dir_all(root).unwrap();
     }
 }

@@ -8,7 +8,7 @@ interface AndroidFileSelectionEvent {
 	files: FileMetadataInfo[] | null;
 }
 
-function pickAndroidFiles(media: boolean): Promise<FileMetadataInfo[] | null> {
+function pickAndroidItems(directory: boolean, media: boolean): Promise<FileMetadataInfo[] | null> {
 	return new Promise((resolve, reject) => {
 		let unlisten: (() => void) | undefined;
 		void listen<AndroidFileSelectionEvent>("files:selected", ({ payload }) => {
@@ -18,7 +18,7 @@ function pickAndroidFiles(media: boolean): Promise<FileMetadataInfo[] | null> {
 		})
 			.then((stopListening) => {
 				unlisten = stopListening;
-				return invoke("open_send_file_picker", { media, multiple: true });
+				return invoke("open_send_file_picker", { directory, media, multiple: true });
 			})
 			.catch((error) => {
 				unlisten?.();
@@ -41,7 +41,7 @@ export async function pickSendItems(
 	media = false,
 ): Promise<FileMetadataInfo[] | null> {
 	if (directory && !supportsFolderSelection(currentPlatform)) return null;
-	if (currentPlatform === "android" && !directory) return pickAndroidFiles(media);
+	if (currentPlatform === "android") return pickAndroidItems(directory, media);
 
 	const selected = await open({
 		multiple: true,
