@@ -65,13 +65,12 @@ dukto-admission = { path = "../crates/dukto-admission" }
 iroh = { version = "1.2", default-features = false, features = ["test-utils", "tls-ring"] }
 tauri = { version = "2.12", features = ["test"] }
 
-[target.'cfg(target_os = "android")'.dependencies]
+[target.'cfg(any(target_os = "android", target_vendor = "apple"))'.dependencies]
 libc = "0.2"
 
 [target.'cfg(target_os = "ios")'.dependencies]
 objc2 = "0.6"
 objc2-ui-kit = { version = "0.3", default-features = false, features = ["UIApplication", "UIDevice"] }
-zeroconf = "0.18"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [], optional = true }
