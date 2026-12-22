@@ -1,6 +1,11 @@
 import { listen } from "@tauri-apps/api/event";
 import { createStore, produce } from "solid-js/store";
-import { cancelTransfer as cancelNativeTransfer, respondTransfer } from "~/helpers/tauri";
+import {
+	type FileMetadataInfo,
+	cancelTransfer as cancelNativeTransfer,
+	releaseSelectedFiles,
+	respondTransfer,
+} from "~/helpers/tauri";
 import type { TransferSlot } from "~/routes/-components/peers/peer-card";
 import type { PeerIdentity } from "~/stores/peers";
 import { formatBytes } from "~/utils/format";
@@ -68,6 +73,8 @@ export interface ActiveTransfer {
 	current_item_name?: string;
 	item_names?: string[];
 	items?: TransferItemState[];
+	/** Selected files of an outgoing transfer, kept until it completes or is dismissed. */
+	files?: FileMetadataInfo[];
 }
 
 const [transfers, setTransfers] = createStore<Record<string, ActiveTransfer>>({});
@@ -76,6 +83,7 @@ const [incomingRequest, setIncomingRequest] = createStore<{
 	queue: IncomingRequest[];
 }>({ current: null, queue: [] });
 const respondingTo = new Set<string>();
+const retrying = new Set<string>();
 const retiredTransferIds = new Set<string>();
 const MAX_RETIRED_TRANSFER_IDS = 1024;
 
@@ -90,6 +98,14 @@ function retireTransferId(transferId: string) {
 function formatTransferSpeed(speedBps?: number) {
 	if (!speedBps || speedBps <= 0) return undefined;
 	return `${formatBytes(speedBps)}/s`;
+}
+
+function canRetry(transfer?: ActiveTransfer) {
+	return (
+		transfer?.direction === "send" &&
+		(transfer.status === "error" || transfer.status === "rejected") &&
+		Boolean(transfer.files?.length)
+	);
 }
 
 function toTransferSlot(transfer: ActiveTransfer): TransferSlot {
@@ -112,6 +128,7 @@ function toTransferSlot(transfer: ActiveTransfer): TransferSlot {
 		currentItemName: transfer.current_item_name,
 		itemNames: transfer.item_names,
 		items: transfer.items,
+		retryable: canRetry(transfer),
 	};
 }
 
@@ -213,9 +230,13 @@ function startOrMergeSendTransfer(
 	peerDeviceId: string,
 	bytesTotal?: number,
 	peer?: PeerIdentity,
-	itemNames?: string[],
+	files?: FileMetadataInfo[],
 ) {
-	if (retiredTransferIds.has(transferId)) return;
+	if (retiredTransferIds.has(transferId)) {
+		// The transfer ended before its files were recorded, so nothing else releases them.
+		if (files) releaseFiles(files);
+		return;
+	}
 	setTransfers(transferId, (prev) => {
 		const status = isTerminal(prev?.status)
 			? prev.status
@@ -234,8 +255,9 @@ function startOrMergeSendTransfer(
 			speed_bps: prev?.speed_bps,
 			error: prev?.error,
 			completed_at: prev?.completed_at,
-			item_names: itemNames ?? prev?.item_names,
+			item_names: files?.map((file) => file.name) ?? prev?.item_names,
 			items: prev?.items,
+			files: files ?? prev?.files,
 		};
 	});
 }
@@ -289,8 +311,33 @@ function clearTransfer(transferId: string) {
 	);
 }
 
+function releaseFiles(files: FileMetadataInfo[]) {
+	void releaseSelectedFiles(files.map((file) => file.path)).catch((error) => {
+		console.error("Could not release selected files", error);
+	});
+}
+
 function dismissPeerTransfer(transferId: string) {
+	if (retrying.has(transferId)) return;
+	const transfer = transfers[transferId];
+	if (canRetry(transfer)) releaseFiles(transfer.files ?? []);
 	clearTransfer(transferId);
+}
+
+/** Send the files of a failed transfer again. The new transfer replaces the failed one. */
+async function retrySendTransfer(transferId: string, send: (paths: string[]) => Promise<string>) {
+	const failed = transfers[transferId];
+	if (!canRetry(failed) || retrying.has(transferId)) return;
+	const { bytes_total, peer, peer_device_id } = failed;
+	const files = (failed.files ?? []).map((file) => ({ ...file }));
+	retrying.add(transferId);
+	try {
+		const nextId = await send(files.map((file) => file.path));
+		clearTransfer(transferId);
+		startSendTransfer(nextId, bytes_total, peer_device_id, peer, files);
+	} finally {
+		retrying.delete(transferId);
+	}
 }
 
 // Register start before progress so a fast transfer is attributed to its sender
@@ -484,9 +531,9 @@ function startSendTransfer(
 	bytesTotal: number,
 	peerDeviceId: string,
 	peer?: PeerIdentity,
-	itemNames?: string[],
+	files?: FileMetadataInfo[],
 ) {
-	startOrMergeSendTransfer(transferId, peerDeviceId, bytesTotal, peer, itemNames);
+	startOrMergeSendTransfer(transferId, peerDeviceId, bytesTotal, peer, files);
 }
 
 async function respondToIncoming(accepted: boolean) {
@@ -529,5 +576,6 @@ export {
 	getPeerTransfers,
 	getUndiscoveredTransferPeers,
 	rejectIncoming,
+	retrySendTransfer,
 	startSendTransfer,
 };

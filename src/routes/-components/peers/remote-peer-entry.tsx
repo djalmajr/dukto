@@ -34,7 +34,7 @@ import {
 	sendToInternetSession,
 } from "~/helpers/tauri";
 import SendPreview from "~/routes/-components/transfers/send-preview";
-import { startSendTransfer } from "~/routes/-stores/transfers";
+import { retrySendTransfer, startSendTransfer } from "~/routes/-stores/transfers";
 import type { PeerIdentity } from "~/stores/peers";
 import CarbonCircleDash from "~icons/carbon/circle-dash";
 import CarbonClose from "~icons/carbon/close";
@@ -283,9 +283,25 @@ function RemotePeerEntry(props: RemotePeerEntryProps) {
 				totalSize,
 				peer?.device_id ?? current.peer_id,
 				peer ?? undefined,
-				files.map((file) => file.name),
+				files,
 			);
 			setSelectedFiles([]);
+		} catch (reason) {
+			setError(String(reason));
+		} finally {
+			setPendingAction(null);
+		}
+	}
+
+	async function retryTransfer(transferId: string) {
+		const current = session();
+		if (pending() || current?.status.state !== "ready" || !current.can_send) return;
+		setPendingAction("send");
+		setError(null);
+		try {
+			await retrySendTransfer(transferId, (paths) =>
+				sendToInternetSession(current.session_id, paths),
+			);
 		} catch (reason) {
 			setError(String(reason));
 		} finally {
@@ -635,6 +651,11 @@ function RemotePeerEntry(props: RemotePeerEntryProps) {
 						onDisconnect={isConnected() ? () => void disconnect() : undefined}
 						onAbortTransfer={props.onAbortTransfer}
 						onDismissTransfer={props.onDismissTransfer}
+						onRetryTransfer={
+							session()?.can_send && session()?.status.state === "ready"
+								? (id) => void retryTransfer(id)
+								: undefined
+						}
 						expandedContent={
 							selectedFiles().length > 0 ? (
 								<div aria-busy={pending()}>
