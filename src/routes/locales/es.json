@@ -96,6 +96,7 @@
 	"transferCancelled": "Transferencia cancelada.",
 	"diskFull": "No hay suficiente espacio en disco.",
 	"permissionDenied": "Sin permiso para acceder al archivo o la carpeta.",
+	"storageAccessDenied": "Permite el acceso al almacenamiento para recibir archivos. Si Android no lo solicita, actívalo en los ajustes del sistema.",
 	"fileNotFound": "Archivo o carpeta no encontrado.",
 	"peerUnavailable": "El dispositivo no está disponible. Comprueba la conexión e inténtalo de nuevo.",
 	"incompatibleProtocol": "Versiones incompatibles. Actualiza Dukto en ambos dispositivos.",

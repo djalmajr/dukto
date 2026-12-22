@@ -132,8 +132,37 @@ async fn rename_no_replace(source: &Path, destination: &Path) -> Result<(), std:
         .map_err(|error| std::io::Error::other(error.to_string()))?
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "android", target_os = "linux"))]
 fn rename_no_replace_sync(source: &Path, destination: &Path) -> Result<(), std::io::Error> {
+    const EINVAL: i32 = 22;
+    const ENOSYS: i32 = 38;
+    const EOPNOTSUPP: i32 = 95;
+
+    match renameat2_no_replace(source, destination) {
+        // Some filesystems do not support RENAME_NOREPLACE. One of them is sdcardfs, which holds
+        // the shared folders on Android 10 and earlier.
+        Err(error) if matches!(error.raw_os_error(), Some(EINVAL | ENOSYS | EOPNOTSUPP)) => {
+            rename_over_reservation(source, destination)
+        }
+        result => result,
+    }
+}
+
+/// Claim the destination name with an exclusive create, then rename over that empty file.
+/// An existing destination makes the create fail, so its contents are never replaced.
+#[cfg(any(test, target_os = "android", target_os = "linux"))]
+fn rename_over_reservation(source: &Path, destination: &Path) -> Result<(), std::io::Error> {
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(destination)?;
+    std::fs::rename(source, destination).inspect_err(|_| {
+        let _ = std::fs::remove_file(destination);
+    })
+}
+
+#[cfg(target_os = "linux")]
+fn renameat2_no_replace(source: &Path, destination: &Path) -> Result<(), std::io::Error> {
     use std::ffi::CString;
     use std::os::unix::ffi::OsStrExt;
 
@@ -175,7 +204,7 @@ unsafe extern "C" {
 }
 
 #[cfg(target_os = "android")]
-fn rename_no_replace_sync(source: &Path, destination: &Path) -> Result<(), std::io::Error> {
+fn renameat2_no_replace(source: &Path, destination: &Path) -> Result<(), std::io::Error> {
     use std::ffi::CString;
     use std::os::unix::ffi::OsStrExt;
 
@@ -187,7 +216,7 @@ fn rename_no_replace_sync(source: &Path, destination: &Path) -> Result<(), std::
     let destination = CString::new(destination.as_os_str().as_bytes())
         .map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidInput, "NUL in path"))?;
 
-    // Android's libc only exports renameat2 from API 30, while Dukto supports API 24.
+    // Android's libc only exports renameat2 from API 30, while Dukto supports API 26.
     // Calling the Linux syscall directly keeps the no-replace guarantee without raising
     // the minimum Android version or risking an ordinary rename overwriting another file.
     // SAFETY: both C strings live through the syscall and all arguments match renameat2(2).
@@ -390,6 +419,37 @@ mod tests {
         assert_eq!(fs::read(&first.0).unwrap(), first.1);
         assert_eq!(fs::read(&second.0).unwrap(), second.1);
         assert_eq!(fs::read_dir(&dir).unwrap().count(), 2);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn reserved_rename_publishes_without_overwriting_existing_data() {
+        // Mutation captured: a plain rename without the exclusive create destroys the original.
+        let dir = temp_dir("reserved-rename");
+        let source = dir.join("source");
+        let destination = dir.join("payload.bin");
+        fs::write(&source, b"complete payload").unwrap();
+        fs::write(&destination, b"pre-existing").unwrap();
+
+        let error = rename_over_reservation(&source, &destination).unwrap_err();
+        assert_eq!(error.kind(), std::io::ErrorKind::AlreadyExists);
+        assert_eq!(fs::read(&destination).unwrap(), b"pre-existing");
+        assert_eq!(fs::read(&source).unwrap(), b"complete payload");
+
+        let free = dir.join("payload (1).bin");
+        rename_over_reservation(&source, &free).unwrap();
+        assert_eq!(fs::read(&free).unwrap(), b"complete payload");
+        assert!(!source.exists());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn failed_reserved_rename_leaves_no_empty_file() {
+        // Mutation captured: keeping the reservation leaves an empty file the user never received.
+        let dir = temp_dir("reserved-rename-failure");
+        let destination = dir.join("payload.bin");
+        assert!(rename_over_reservation(&dir.join("missing"), &destination).is_err());
+        assert!(!destination.exists());
         fs::remove_dir_all(dir).unwrap();
     }
 

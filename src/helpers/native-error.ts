@@ -12,6 +12,7 @@ export function nativeErrorKey(
 	if (/transfer rejected|rejected by receiver/.test(message)) return "transferRejected";
 	if (/transfer cancel/.test(message)) return "transferCancelled";
 	if (/no space left|disk full|not enough space/.test(message)) return "diskFull";
+	if (/storage access was not granted/.test(message)) return "storageAccessDenied";
 	if (/permission denied|access is denied|access denied/.test(message)) return "permissionDenied";
 	if (/no such file|cannot find the file|cannot find the path/.test(message)) return "fileNotFound";
 	if (

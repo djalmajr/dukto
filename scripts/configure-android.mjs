@@ -52,6 +52,20 @@ async function configureManifest() {
 		}
 	}
 
+	// Android 10 and earlier need both to save received files in shared folders.
+	if (!manifest.includes("android.permission.WRITE_EXTERNAL_STORAGE")) {
+		manifest = manifest.replace(
+			/(\s*<uses-permission android:name="android\.permission\.INTERNET" \/>)/,
+			'$1\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />',
+		);
+	}
+	if (!manifest.includes("android:requestLegacyExternalStorage")) {
+		manifest = manifest.replace(
+			/<application\b/,
+			'<application\n        android:requestLegacyExternalStorage="true"',
+		);
+	}
+
 	manifest = manifest
 		.replace(
 			/\s*<!-- AndroidTV support -->\s*<uses-feature[^>]*android\.software\.leanback[^>]*\/>/g,
@@ -70,6 +84,16 @@ async function configureManifest() {
 	for (const permission of permissions) {
 		requireMatch(manifest, new RegExp(permission.replaceAll(".", "\\.")), `Missing ${permission}`);
 	}
+	requireMatch(
+		manifest,
+		/<uses-permission android:name="android\.permission\.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" \/>/,
+		"Storage permission must stop at Android 10",
+	);
+	requireMatch(
+		manifest,
+		/<application\s[^>]*android:requestLegacyExternalStorage="true"/,
+		"Android 10 must use shared folders directly",
+	);
 	if (manifest.includes("LEANBACK_LAUNCHER") || manifest.includes("android.software.leanback")) {
 		throw new Error("Android TV declarations were not removed");
 	}
@@ -248,10 +272,15 @@ async function configureSdk() {
 	requireMatch(gradle, /compileSdk\s*=\s*37\b/, "Android compileSdk must be 37");
 	const targetSdk = /^(\s*targetSdk\s*=\s*)(?:36|37)(?=\s*$)/m;
 	requireMatch(gradle, targetSdk, "Android targetSdk must be 36 or 37 before configuration");
+	const minSdk = /^(\s*minSdk\s*=\s*)\d+(?=\s*$)/m;
+	requireMatch(gradle, minSdk, "Android minSdk was not found");
+	// Tauri uses a class that only exists from Android 8 (API 26), so older versions cannot start.
 	// Keep LAN discovery available on Android 17 until the app handles local network permission.
 	await writeFile(
 		gradlePath,
-		gradle.replace(targetSdk, (_, assignment) => `${assignment}36`),
+		gradle
+			.replace(targetSdk, (_, assignment) => `${assignment}36`)
+			.replace(minSdk, (_, assignment) => `${assignment}26`),
 		"utf8",
 	);
 }

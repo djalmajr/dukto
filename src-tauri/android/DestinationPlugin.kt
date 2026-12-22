@@ -1,8 +1,10 @@
 package app.dukto
 
+import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Environment
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
@@ -13,9 +15,12 @@ import androidx.activity.result.contract.ActivityResultContracts.PickMultipleVis
 import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageAndVideo
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
+import app.tauri.PermissionState
 import app.tauri.annotation.ActivityCallback
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
+import app.tauri.annotation.Permission
+import app.tauri.annotation.PermissionCallback
 import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSArray
@@ -42,7 +47,16 @@ class OpenSelectedFileArgs {
   lateinit var uri: String
 }
 
-@TauriPlugin
+private const val STORAGE_PERMISSION = "storage"
+
+@TauriPlugin(
+  permissions = [
+    Permission(
+      strings = [Manifest.permission.WRITE_EXTERNAL_STORAGE],
+      alias = STORAGE_PERMISSION,
+    ),
+  ],
+)
 class DestinationPlugin(private val activity: Activity) : Plugin(activity) {
   private data class PendingSelection(
     val invoke: Invoke,
@@ -57,6 +71,26 @@ class DestinationPlugin(private val activity: Activity) : Plugin(activity) {
     selectedFilesRoot.deleteRecursively()
     selectedFilesRoot.mkdirs()
   }
+
+  /**
+   * Android 10 and earlier require a runtime permission to save received files in shared folders.
+   * Later versions let the app create its own files there, and do not offer this permission.
+   */
+  @Command
+  fun ensureStorageAccess(invoke: Invoke) {
+    if (hasStorageAccess()) invoke.resolve()
+    else requestPermissionForAlias(STORAGE_PERMISSION, invoke, "storageAccessResult")
+  }
+
+  @PermissionCallback
+  fun storageAccessResult(invoke: Invoke) {
+    if (hasStorageAccess()) invoke.resolve()
+    else invoke.reject("Storage access was not granted")
+  }
+
+  private fun hasStorageAccess() =
+    Build.VERSION.SDK_INT > Build.VERSION_CODES.Q ||
+      getPermissionState(STORAGE_PERMISSION) == PermissionState.GRANTED
 
   @Command
   fun pickDirectory(invoke: Invoke) {

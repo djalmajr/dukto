@@ -3,6 +3,7 @@
 	"productName": "Dukto Share",
 	"bundle": {
 		"android": {
+			"minSdkVersion": 26,
 			"versionCode": 2006
 		}
 	},
