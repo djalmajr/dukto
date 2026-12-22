@@ -29,7 +29,10 @@ beforeAll(async () => {
 			if (command === "release_selected_files") released.push(args.paths);
 		},
 	}));
-	store = await import("./transfers");
+	// The query loads a separate store, so its listeners use the mocks above even when
+	// another test file loaded the store first.
+	const isolatedStore = "./transfers?retry";
+	store = await import(isolatedStore);
 });
 
 beforeEach(() => {
