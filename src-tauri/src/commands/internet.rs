@@ -814,13 +814,18 @@ pub async fn send_to_internet_session<R: tauri::Runtime>(
             let _ = handle.emit("internet:session-updated", with_status(&ready, next_status));
         }
 
-        #[cfg(target_os = "android")]
-        if let Err(error) = super::release_android_selected_files(&handle, &selected_paths).await {
-            tracing::warn!(%error, transfer_id = %tid, "Could not release selected Android files");
-        }
-        #[cfg(target_os = "ios")]
-        if let Err(error) = super::release_ios_selected_files(&selected_paths).await {
-            tracing::warn!(%error, transfer_id = %tid, "Could not release selected iOS files");
+        #[cfg(any(target_os = "android", target_os = "ios"))]
+        if super::selection_is_finished(result.is_ok(), control.is_cancelled()) {
+            #[cfg(target_os = "android")]
+            if let Err(error) =
+                super::release_android_selected_files(&handle, &selected_paths).await
+            {
+                tracing::warn!(%error, transfer_id = %tid, "Could not release selected Android files");
+            }
+            #[cfg(target_os = "ios")]
+            if let Err(error) = super::release_ios_selected_files(&selected_paths).await {
+                tracing::warn!(%error, transfer_id = %tid, "Could not release selected iOS files");
+            }
         }
 
         if control.is_cancelled() {

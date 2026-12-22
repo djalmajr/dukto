@@ -80,6 +80,7 @@
 	"dismissError": "Dismiss error",
 	"abortTransfer": "Cancel transfer",
 	"dismissTransfer": "Dismiss transfer",
+	"retryTransfer": "Try again",
 	"hostActions": "Actions for {{name}} ({{host}})",
 	"dropFilesToSend": "Drop files to send",
 	"selectRecipient": "Select recipient",

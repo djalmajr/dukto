@@ -23,6 +23,7 @@ interface PeerListProps {
 	dropTargetId?: string;
 	onAbortTransfer?: (transferId: string) => void;
 	onDismissTransfer?: (transferId: string) => void;
+	onRetryTransfer?: (peer: PeerInfo, transferId: string) => void;
 }
 
 function PeerList(props: PeerListProps) {
@@ -121,6 +122,13 @@ function PeerList(props: PeerListProps) {
 								if (currentPeer) props.onAddMedia?.(currentPeer);
 							};
 						};
+						const retryTransfer = () => {
+							if (!availablePeer() || !props.onRetryTransfer) return undefined;
+							return (transferId: string) => {
+								const currentPeer = availablePeer();
+								if (currentPeer) props.onRetryTransfer?.(currentPeer, transferId);
+							};
+						};
 						const onClick = () => {
 							if (!availablePeer() || !props.onPeerSelect) return undefined;
 							return () => {
@@ -145,6 +153,7 @@ function PeerList(props: PeerListProps) {
 										onClick={onClick()}
 										onAbortTransfer={(id) => props.onAbortTransfer?.(id)}
 										onDismissTransfer={(id) => props.onDismissTransfer?.(id)}
+										onRetryTransfer={retryTransfer()}
 									/>
 								)}
 							</Show>

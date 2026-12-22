@@ -55,6 +55,7 @@ Show a preview of the host card under the pointer and reorder the list as the pr
 - Show one progress row for every selected top-level file or folder in both directions, with its platform icon, name, transferred and total bytes, percentage, and progress bar. Keep same-named items independent by their stable transfer item IDs.
 - While receiving, show the current file or folder name beneath the transfer status. Update it when the next item starts, including empty files, and do not expose its full path.
 - Keep the per-item list visible after completion until the transfer is manually dismissed. Waiting items start at 0%, and empty items reach 100% only after an explicit completion event.
+- A failed outgoing transfer offers an outlined Try again button while the device is available. It sends the same items again and replaces the failed entry. The items stay selected until the transfer completes or the user dismisses it.
 - Do not remove visible keyboard focus from interactive controls.
 
 ## Dialog behavior
