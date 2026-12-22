@@ -15,7 +15,7 @@ const app = host<TransfersApp, Action, null, Snapshot>({
 });
 
 /** What the interface must show for each native phase. */
-const EXPECTED_STATUS = {
+const EXPECTED_STATUS: Record<string, string[]> = {
 	started: ["waiting_approval", "active"],
 	accepted: ["active"],
 	complete: ["complete"],
