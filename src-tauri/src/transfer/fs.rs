@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::protocol::types::ItemKind;
+use crate::transfer::source::content_source;
 
 const MAX_DEPTH: usize = 100;
 
@@ -14,7 +15,7 @@ pub struct WalkItem {
 }
 
 /// Walk a directory recursively and return a flat list of items.
-/// Symlinks are skipped. Max depth is 100.
+/// Symlinks are skipped, except documents staged by the Android picker. Max depth is 100.
 pub fn walk_directory(root: &Path) -> Result<Vec<WalkItem>, Box<dyn std::error::Error>> {
     let mut items = Vec::new();
     walk_recursive(root, root, 0, &mut items)?;
@@ -40,8 +41,11 @@ fn walk_recursive(
         let path = entry.path();
         let metadata = entry.metadata()?;
 
-        // Skip symlinks
-        if metadata.is_symlink() {
+        let content = metadata
+            .is_symlink()
+            .then(|| content_source(&path))
+            .flatten();
+        if metadata.is_symlink() && content.is_none() {
             continue;
         }
 
@@ -50,6 +54,17 @@ fn walk_recursive(
             .map_err(|e| format!("strip_prefix failed: {}", e))?
             .to_string_lossy()
             .replace('\\', "/");
+
+        if let Some(source) = content {
+            has_children = true;
+            items.push(WalkItem {
+                absolute_path: path,
+                relative_path: rel,
+                kind: ItemKind::File,
+                size: source.size,
+            });
+            continue;
+        }
 
         if metadata.is_file() {
             has_children = true;
