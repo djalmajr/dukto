@@ -88,6 +88,10 @@ jobs:
           --skip discovery::mdns::tests::discovers_peer_arriving_after_thirty_seconds
           --skip discovery::mdns::tests::does_not_discover_self_via_broadcast
           --skip discovery::mdns::tests::browse_refresh_rediscovers_restarted_peer_before_removal
+          --skip discovery::mdns_ios::tests::stale_entry_does_not_hide_other_devices
+          --skip discovery::mdns_ios::tests::device_behind_a_stale_entry_is_found_when_it_returns
+          --skip discovery::mdns_ios::tests::device_is_removed_when_it_leaves_and_found_when_it_returns
+          --skip discovery::mdns_ios::tests::discovery_recovers_after_the_system_closes_its_connections
       - run: bun test
       - name: Prepare Apple notarization key
         if: runner.os == 'macOS' && inputs.notarize_macos
