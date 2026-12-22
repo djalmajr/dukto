@@ -20,6 +20,7 @@
 		"lint": "biome check . && tsc --noEmit",
 		"lint:fix": "biome check --write .",
 		"test": "bun test",
+		"test:tear": "node scripts/test-races.mjs",
 		"vite:dev": "vite",
 		"vite:build": "vite build"
 	},
@@ -43,6 +44,7 @@
 		"tailwind-merge": "^3.5.0"
 	},
 	"devDependencies": {
+		"@anomaly/tear": "0.4.0",
 		"@biomejs/biome": "^1.9",
 		"@iconify/json": "^2.2.452",
 		"@tailwindcss/vite": "^4",
