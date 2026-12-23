@@ -399,7 +399,9 @@ mod tests {
     };
     use crate::state::device::DeviceIdentity;
     use crate::transfer::quic::create_endpoint;
-    use crate::transfer::sender::send_transfer_full;
+    use crate::transfer::sender::{
+        send_transfer_full, send_transfer_with_cancellation, CancellableSendCallbacks,
+    };
     use std::io::Read;
     use std::net::SocketAddr;
     use tokio::sync::oneshot;
@@ -472,6 +474,98 @@ mod tests {
         assert!(receiver.await.unwrap());
         client.close(0u32.into(), b"test complete");
         tokio::fs::remove_dir_all(directory).await.unwrap();
+    }
+
+    /// Every byte arrived, and the receiver did not confirm yet. Returns the error of the sender.
+    async fn end_while_the_sender_waits_for_the_receipt(receiver_leaves: bool) -> String {
+        let directory = temp_dir();
+        let source = directory.join("source.bin");
+        let destination = directory.join("received");
+        std::fs::write(&source, b"last file").unwrap();
+
+        let server = create_endpoint("127.0.0.1:0".parse::<SocketAddr>().unwrap()).unwrap();
+        let address = server.local_addr().unwrap();
+        let (written_sender, written) = oneshot::channel();
+        let receiver = tokio::spawn(async move {
+            let connection = server.accept().await.unwrap().await.unwrap();
+            let (mut send, mut recv) = connection.accept_bi().await.unwrap();
+            let mut noise = handshake_responder(&mut send, &mut recv).await.unwrap();
+            let mut written_sender = Some(written_sender);
+            let _ = receive_transfer_with_accept(
+                &mut send,
+                &mut recv,
+                &mut noise,
+                &destination,
+                |_| async { true },
+                |progress| {
+                    if !progress
+                        .item_progress
+                        .as_ref()
+                        .is_some_and(|item| item.completed)
+                    {
+                        return;
+                    }
+                    if receiver_leaves {
+                        connection.close(1u32.into(), b"gone");
+                    } else if let Some(written) = written_sender.take() {
+                        let _ = written.send(());
+                        std::thread::sleep(std::time::Duration::from_secs(5));
+                    }
+                },
+            )
+            .await;
+        });
+
+        let client = create_endpoint("127.0.0.1:0".parse::<SocketAddr>().unwrap()).unwrap();
+        let connection = client.connect(address, "localhost").unwrap().await.unwrap();
+        let (mut send, mut recv) = connection.open_bi().await.unwrap();
+        let mut noise = handshake_initiator(&mut send, &mut recv).await.unwrap();
+        let identity = DeviceIdentity {
+            device_id: "receipt-test-sender".into(),
+            display_name: "Receipt test".into(),
+            hostname: "localhost".into(),
+            platform: "test".into(),
+        };
+        let error = tokio::time::timeout(
+            std::time::Duration::from_secs(10),
+            send_transfer_with_cancellation(
+                &mut send,
+                &mut recv,
+                &mut noise,
+                &[source],
+                "receipt",
+                &identity,
+                CancellableSendCallbacks {
+                    cancelled: async move {
+                        if written.await.is_err() {
+                            std::future::pending::<()>().await;
+                        }
+                    },
+                    on_progress: |_: &_| {},
+                    on_accepted: || {},
+                },
+            ),
+        )
+        .await
+        .expect("the sender should not wait without an end")
+        .unwrap_err()
+        .to_string();
+        client.close(0u32.into(), b"test complete");
+        receiver.await.unwrap();
+        tokio::fs::remove_dir_all(directory).await.unwrap();
+        error
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn the_wait_for_the_receipt_ends_when_the_receiver_is_gone() {
+        let error = end_while_the_sender_waits_for_the_receipt(true).await;
+        assert!(!error.to_lowercase().contains("cancelled"), "{error}");
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn the_wait_for_the_receipt_ends_when_the_sender_cancels() {
+        let error = end_while_the_sender_waits_for_the_receipt(false).await;
+        assert!(error.to_lowercase().contains("cancelled"), "{error}");
     }
 
     #[tokio::test]
