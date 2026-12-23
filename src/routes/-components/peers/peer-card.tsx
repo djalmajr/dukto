@@ -138,6 +138,7 @@ function TransferRow(props: {
 		const timer = setTimeout(() => setStalled(true), STALLED_AFTER_MS);
 		onCleanup(() => clearTimeout(timer));
 	});
+	const isUnanswered = () => stalled() && expectsBytes(props.slot);
 	const itemPercent = (item: TransferItemSlot) => {
 		if (item.completed) return 100;
 		if (item.bytes_total <= 0) return 0;
@@ -148,7 +149,7 @@ function TransferRow(props: {
 		const dir = props.slot.direction;
 		const arrow = dir === "send" ? "\u2191" : "\u2193";
 		if (isWaiting()) return `${arrow} ${t("waitingForApproval")}`;
-		if (stalled() && expectsBytes(props.slot)) return `${arrow} ${t("noAnswer")}`;
+		if (isUnanswered()) return `${arrow} ${t("noAnswer")}`;
 		if (isActive()) return `${arrow} ${dir === "send" ? t("sending") : t("receiving")}`;
 		if (isDone()) return `${arrow} ${dir === "send" ? t("sent") : t("received")}`;
 		return `${arrow} ${t("failed")}`;
@@ -181,7 +182,8 @@ function TransferRow(props: {
 						&middot; {props.slot.speed}
 					</Show>
 				</span>
-				<Show when={!isError()}>
+				{/* On a phone, the text about the other device needs the whole line. */}
+				<Show when={!isError() && !isUnanswered()}>
 					<span class="shrink-0 tabular-nums text-muted-foreground">
 						<Show when={isActive()} fallback={formatBytes(props.slot.bytesTotal)}>
 							{formatProgress(props.slot.bytesSent, props.slot.bytesTotal)}
