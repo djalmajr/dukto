@@ -76,6 +76,14 @@ test("a click without a pointer, as from a screen reader, counts from itself", (
 	expect(guard.allows(click(20_000))).toBe(true);
 });
 
+test("an early press does not hold back a later click without a pointer", () => {
+	const guard = guardAt(10_000);
+	guard.pointerDown(pointer(1, 10_100));
+	guard.pointerEnd(pointer(1, 10_600));
+	expect(guard.allows(click(11_099))).toBe(false);
+	expect(guard.allows(click(11_100))).toBe(true);
+});
+
 test("a key counts from itself, also right after an early press", () => {
 	const guard = guardAt(10_000);
 	guard.pointerDown(pointer(1, 10_100));
