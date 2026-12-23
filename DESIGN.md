@@ -34,6 +34,7 @@ The page covers the whole screen on touch layouts, including the area behind the
 - Use Carbon icons throughout the application UI. The internet-peer action and internet platform marker use `carbon:direct-link`.
 - On desktop, place an open-folder action beside the internet-peer action. It opens the configured receive destination in the native file manager and is omitted on mobile.
 - Title-bar icon buttons stay transparent at rest and use the same subtle neutral hover surface as dialog close controls.
+- In the tray, macOS and Omarchy show only the logo, in the color of the system bar. Windows and other Linux desktops show the app icon. It has straight arrows, because the bar shows it at 13 pixels, where the arrows of the logo blur.
 - Preserve space for native macOS traffic lights. Windows uses custom minimize, disabled-maximize, and close controls on the right when native decorations are disabled.
 
 ## Content and host cards
