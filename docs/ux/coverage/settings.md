@@ -14,6 +14,7 @@ See [how to read this map](README.md).
 | C2 | gap | rust |  |  | Change the name with update_identity and read it from a second discovery. |
 | C3 | test | e2e | `tests/e2e/settings.e2e.ts` | `change-the-device-name: an empty name is refused with a message` |  |
 | C4 | test | e2e | `tests/e2e/settings.e2e.ts` | `change-the-device-name: text that is being typed is not lost when another setting changes` |  |
+| C5 | test | e2e | `tests/e2e/settings.e2e.ts` | `change-the-device-name: the message follows the language and leaves when a name is typed` |  |
 
 ## change-the-destination-folder
 
@@ -27,6 +28,7 @@ See [how to read this map](README.md).
 | C3 | gap | unit |  |  | Return null from the picker and check that nothing is saved. |
 | C4 | gap | e2e |  |  | Return an error from the picker and read the message. |
 | C5 | gap | rust |  |  | Change the setting between two transfers through TransferServer. |
+| C6 | test | e2e | `tests/e2e/settings.e2e.ts` | `change-the-destination-folder: a long path shows the name of the folder` |  |
 
 ## change-the-look-and-language
 

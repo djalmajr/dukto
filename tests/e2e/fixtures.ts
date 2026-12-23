@@ -152,6 +152,36 @@ export async function watchRequests(tauri: TauriFixtures["tauri"]) {
 	return senders;
 }
 
+/** Shows a transfer that only the page knows, to control each event of it. */
+export async function startFakeReceive(tauri: TauriFixtures["tauri"]) {
+	const id = `fake-${Date.now()}`;
+	const emit = async (event: string, payload: unknown) => {
+		await tauri.evalJs(
+			`window.__TAURI__.event.emit(${JSON.stringify(event)}, ${JSON.stringify(payload)}).then(() => true)`,
+		);
+	};
+	const sender = { device_id: id, display_name: "Fake sender", hostname: "", platform: "linux" };
+	await emit("transfer:incoming", {
+		transfer_id: id,
+		sender_device_id: id,
+		sender,
+		item_count: 1,
+		total_size: 10_000_000,
+	});
+	await emit("transfer:accepted", id);
+	return {
+		progress: (bytes: number) =>
+			emit("transfer:progress", {
+				transfer_id: id,
+				bytes_sent: bytes,
+				bytes_total: 10_000_000,
+				speed_bps: 2 * 1024 * 1024,
+				percent: bytes / 100_000,
+			}),
+		fail: (error: string) => emit("transfer:receive-error", { transfer_id: id, error }),
+	};
+}
+
 /**
  * Presses Tab where the focus is. The engine needs a locator for a key, and it starts from the top
  * of the page when the focus is on a dialog instead of a control. A browser goes on from the dialog.

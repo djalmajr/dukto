@@ -13,7 +13,7 @@ See [how to read this map](README.md).
 | C2 | test | contract | `src/routes/-components/peers/peer-card-hostname-contract.test.ts` | `activates file actions by pointer or keyboard without forwarding the gesture to the host` |  |
 | C2 | gap | e2e |  |  | Open, move, choose, and close with keys only. |
 | C3 | gap | e2e |  |  | Follow the active element through a whole send. |
-| C4 | gap | e2e |  |  | The state text of a transfer is not in a live region today. |
+| C4 | gap | e2e |  |  | The row is the same as in a receive, but no test sends from the app. |
 | C5 | gap | e2e |  |  | Read each state as text in the accessibility tree. |
 
 ## answer-with-the-keyboard
@@ -30,6 +30,8 @@ See [how to read this map](README.md).
 | C3 | test | e2e | `tests/e2e/keyboard.e2e.ts` | `answer-with-the-keyboard: the focus returns to the control from before the request` |  |
 | C3 | test | e2e | `tests/e2e/keyboard.e2e.ts` | `answer-with-the-keyboard: a request over Settings takes the focus and gives it back` |  |
 | C4 | test | e2e | `tests/e2e/keyboard.e2e.ts` | `answer-with-the-keyboard: an answer that fails is announced` |  |
+| C5 | test | e2e | `tests/e2e/keyboard.e2e.ts` | `answer-with-the-keyboard: each state of the transfer is announced, without the speed` | With events that the test creates |
+| C5 | test | e2e | `tests/e2e/keyboard.e2e.ts` | `answer-with-the-keyboard: the end of a receive is announced` |  |
 
 ## use-settings-with-the-keyboard
 

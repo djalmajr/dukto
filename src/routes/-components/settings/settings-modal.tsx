@@ -81,6 +81,15 @@ function SettingsModal(props: SettingsModalProps) {
 	const [upToDateToastVisible, setUpToDateToastVisible] = createSignal(false);
 	let toastTimer: ReturnType<typeof setTimeout> | undefined;
 
+	// The end of a long path has the name of the folder, so the field shows that part.
+	let destinationInput: HTMLInputElement | undefined;
+	const showFolderName = () => {
+		if (destinationInput) destinationInput.scrollLeft = destinationInput.scrollWidth;
+	};
+	const destinationSize = new ResizeObserver(showFolderName);
+	createEffect(on(() => props.destinationDir, showFolderName));
+	onCleanup(() => destinationSize.disconnect());
+
 	const blockedKey = (change: NotificationChange) =>
 		change === "blocked" ? "notificationsBlocked" : null;
 	const notificationsToggle = createSettingToggle(async (enabled) =>
@@ -136,7 +145,7 @@ function SettingsModal(props: SettingsModalProps) {
 	const saveDisplayName = async () => {
 		const nextName = displayName().trim();
 		if (!nextName) {
-			setDisplayNameError(t("userNameRequired"));
+			setDisplayNameError("userNameRequired");
 			return;
 		}
 		setSavingDisplayName(true);
@@ -145,7 +154,7 @@ function SettingsModal(props: SettingsModalProps) {
 			await props.onChangeDisplayName(nextName);
 			setDisplayName(nextName);
 		} catch {
-			setDisplayNameError(t("userNameSaveFailed"));
+			setDisplayNameError("userNameSaveFailed");
 		} finally {
 			setSavingDisplayName(false);
 		}
@@ -157,7 +166,7 @@ function SettingsModal(props: SettingsModalProps) {
 		try {
 			await props.onChangeDestination();
 		} catch {
-			setDestinationError(t("destinationFolderChangeFailed"));
+			setDestinationError("destinationFolderChangeFailed");
 		} finally {
 			setChangingDestination(false);
 		}
@@ -220,7 +229,10 @@ function SettingsModal(props: SettingsModalProps) {
 										aria-labelledby={userNameId}
 										value={displayName()}
 										maxlength={64}
-										onInput={(event) => setDisplayName(event.currentTarget.value)}
+										onInput={(event) => {
+											setDisplayName(event.currentTarget.value);
+											setDisplayNameError(null);
+										}}
 										onKeyDown={(event) => {
 											if (event.key === "Enter") {
 												event.preventDefault();
@@ -242,9 +254,7 @@ function SettingsModal(props: SettingsModalProps) {
 								</Button>
 							</div>
 							<Show when={displayNameError()}>
-								{(message) => (
-									<output class="block text-xs text-error-foreground">{message()}</output>
-								)}
+								{(key) => <output class="block text-xs text-error-foreground">{t(key())}</output>}
 							</Show>
 						</div>
 						<div class="space-y-1.5">
@@ -256,6 +266,12 @@ function SettingsModal(props: SettingsModalProps) {
 									<TextFieldInput
 										aria-labelledby={saveFilesToId}
 										disabled
+										ref={(element: HTMLInputElement) => {
+											destinationInput = element;
+											destinationSize.disconnect();
+											destinationSize.observe(element);
+										}}
+										title={props.destinationDir}
 										value={props.destinationDir}
 									/>
 								</TextField>
@@ -268,9 +284,7 @@ function SettingsModal(props: SettingsModalProps) {
 								</Button>
 							</div>
 							<Show when={destinationError()}>
-								{(message) => (
-									<output class="block text-xs text-error-foreground">{message()}</output>
-								)}
+								{(key) => <output class="block text-xs text-error-foreground">{t(key())}</output>}
 							</Show>
 						</div>
 						<div class="space-y-1.5">

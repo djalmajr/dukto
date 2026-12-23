@@ -8,6 +8,7 @@ import {
 	expectSent,
 	failNextAnswer,
 	readDescription,
+	startFakeReceive,
 	test,
 	waitToAnswer,
 	watchRequests,
@@ -332,3 +333,48 @@ test(
 		expect(readFileSync(path.join(destination, name)).equals(content)).toBe(true);
 	},
 );
+
+test("accept-a-transfer: a long name of the sender is shown whole", async ({
+	app,
+	screen,
+	send,
+	tauri,
+}) => {
+	await app.open();
+	const from = "Notebook of the meeting room on the second floor of the building";
+	const sending = send(`${randomUUID()}.bin`, randomBytes(1024), { from });
+	const request = screen.getByRole("dialog", "Incoming transfer");
+	await expect(request).toBeVisible({ timeout: 15_000 });
+
+	const hidden = await tauri.evalJs(`(() => {
+		const name = document.querySelector("[role=dialog] p[title]");
+		return {
+			text: name.innerText,
+			title: name.title,
+			width: name.scrollWidth - name.clientWidth,
+			height: name.scrollHeight - name.clientHeight,
+		};
+	})()`);
+	expect(hidden).toEqual({ text: from, title: from, width: 0, height: 0 });
+
+	await answer(tauri, request, "Reject");
+	await expectRejected(sending);
+});
+
+test("stop-or-lose-a-receive: the speed leaves when the bytes stop coming", async ({
+	app,
+	screen,
+	tauri,
+}) => {
+	await app.open();
+	const transfer = await startFakeReceive(tauri);
+	await transfer.progress(1_000_000);
+	const speed = screen.getByText("2.0 MB/s", { exact: false });
+	await expect(speed).toBeVisible();
+
+	await expect(speed).toBeHidden({ timeout: 10_000 });
+	await expect(screen.getByText("Receiving...", { exact: false })).toBeVisible();
+
+	await transfer.progress(2_000_000);
+	await expect(speed).toBeVisible();
+});

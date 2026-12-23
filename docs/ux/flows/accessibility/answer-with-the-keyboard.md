@@ -30,3 +30,4 @@ The request was answered with full information.
 - **C2** The sender's name is part of what is announced.
 - **C3** The focus stays inside the dialog and returns to the previous control.
 - **C4** An error in the answer is announced.
+- **C5** Receiving, received, and failed are announced, without the changes of the speed.

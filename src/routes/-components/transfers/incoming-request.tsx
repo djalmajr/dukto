@@ -119,7 +119,10 @@ function IncomingRequestDialog(props: IncomingRequestProps) {
 								<PlatformIcon platform={req().sender.platform} class="size-[22px]" />
 							</span>
 							<div id={senderId} class="min-w-0 flex-1">
-								<p class="truncate text-sm leading-5 font-semibold tracking-[-0.15px]">
+								<p
+									class="line-clamp-2 break-words text-sm leading-5 font-semibold tracking-[-0.15px]"
+									title={req().sender.name}
+								>
 									{req().sender.name}
 								</p>
 								<Show when={req().sender.hostname}>

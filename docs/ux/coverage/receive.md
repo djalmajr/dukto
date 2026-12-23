@@ -25,6 +25,7 @@ See [how to read this map](README.md).
 | C8 | test | rust | `src-tauri/tests/receiver_path_safety.rs` | `receiver_rejects_symlinked_parent_without_writing_outside_destination` |  |
 | C8 | test | rust | `src-tauri/src/transfer/safe_destination.rs` | `safe_destination_rejects_symlink_parent_without_touching_external_files` |  |
 | C8 | test | tear | `src-tauri/src/transfer/safe_destination.rs` | `any_received_path_stays_inside_the_destination` |  |
+| C9 | test | e2e | `tests/e2e/receive.e2e.ts` | `accept-a-transfer: a long name of the sender is shown whole` |  |
 
 ## reject-a-transfer
 
@@ -113,6 +114,7 @@ See [how to read this map](README.md).
 | C3 | gap | rust |  |  | Interrupt a batch in its second file and check the first. |
 | C4 | test | unit | `src/helpers/native-error.test.ts` | `native failures map to actionable translation keys` | Only the message |
 | C4 | gap | rust |  |  | Write to a destination that returns StorageFull. |
+| C5 | test | e2e | `tests/e2e/receive.e2e.ts` | `stop-or-lose-a-receive: the speed leaves when the bytes stop coming` | With events that the test creates |
 
 ## allow-storage-on-android
 

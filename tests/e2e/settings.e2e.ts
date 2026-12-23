@@ -29,6 +29,45 @@ test("change-the-device-name: an empty name is refused with a message", async ({
 	expect(await tauri.invoke("get_device_info")).toEqual(before);
 });
 
+test("change-the-device-name: the message follows the language and leaves when a name is typed", async ({
+	app,
+	screen,
+}) => {
+	await app.open();
+	await screen.getByRole("button", "Settings").tap();
+	const name = screen.getByRole("dialog").getByRole("textbox").first();
+	await expect(name).not.toHaveValue("");
+	await name.fill("");
+	await name.press("Enter");
+	await expect(screen.getByText("Enter a user name.")).toBeVisible();
+
+	await screen.getByRole("tab", "Português").tap();
+	const message = screen.getByText("Informe um nome de usuário.");
+	await expect(message).toBeVisible();
+
+	await name.fill("Living room");
+	await expect(message).toBeHidden();
+});
+
+test("change-the-destination-folder: a long path shows the name of the folder", async ({
+	app,
+	destination,
+	screen,
+	tauri,
+}) => {
+	await app.open();
+	await screen.getByRole("button", "Settings").tap();
+	await expect(screen.getByRole("dialog", "Settings")).toBeVisible();
+
+	const field = () =>
+		tauri.evalJs(`(() => {
+			const field = document.querySelector("[role=dialog] input[disabled]");
+			const hidden = field.scrollWidth - field.clientWidth;
+			return { title: field.title, long: hidden > 0, atEnd: Math.abs(hidden - field.scrollLeft) <= 1 };
+		})()`);
+	await expect.poll(field).toEqual({ title: destination, long: true, atEnd: true });
+});
+
 test("change-the-device-name: text that is being typed is not lost when another setting changes", async ({
 	app,
 	screen,

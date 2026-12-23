@@ -9,6 +9,7 @@ import {
 	failNextAnswer,
 	pressTab,
 	readDescription,
+	startFakeReceive,
 	test,
 } from "./fixtures.ts";
 
@@ -152,6 +153,40 @@ test("answer-with-the-keyboard: a request over Settings takes the focus and give
 	await settings.getByRole("button", "Close").press("Enter");
 	await expect(settings).toBeHidden();
 	await expect(settingsButton).toBeFocused();
+});
+
+test("answer-with-the-keyboard: each state of the transfer is announced, without the speed", async ({
+	app,
+	tauri,
+}) => {
+	await app.open();
+	const transfer = await startFakeReceive(tauri);
+	await transfer.progress(1_000_000);
+	// A screen reader announces a change inside a live region that was already on the page.
+	const announced = () =>
+		tauri.evalJs(`(() => {
+			window.e2eState ??= document.querySelector(".shadow-card output");
+			return window.e2eState?.isConnected ? window.e2eState.innerText : null;
+		})()`);
+	await expect.poll(announced).toBe("↓ Receiving...");
+
+	await transfer.fail("connection lost");
+
+	await expect.poll(announced).toBe("↓ Failed");
+});
+
+test("answer-with-the-keyboard: the end of a receive is announced", async ({
+	app,
+	screen,
+	send,
+	tauri,
+}) => {
+	await app.open();
+	const sending = send(`${randomUUID()}.bin`, randomBytes(300 * 1024));
+	await answer(tauri, screen.getByRole("dialog", "Incoming transfer"), "Accept", "Enter");
+	await expectSent(sending);
+
+	await expect(screen.getByRole("status").getByText("Received", { exact: false })).toBeVisible();
 });
 
 test("use-settings-with-the-keyboard: Tab reaches every control and Enter on Close closes the dialog", async ({
