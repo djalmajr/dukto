@@ -120,7 +120,7 @@ function IncomingRequestDialog(props: IncomingRequestProps) {
 							</span>
 							<div id={senderId} class="min-w-0 flex-1">
 								<p
-									class="line-clamp-2 break-words text-sm leading-5 font-semibold tracking-[-0.15px]"
+									class="line-clamp-4 break-words text-sm leading-5 font-semibold tracking-[-0.15px]"
 									title={req().sender.name}
 								>
 									{req().sender.name}

@@ -10,7 +10,7 @@ This applies to every change to the app, the command-line tool, the shared crate
 
 Check each one first and record the version. A missing precondition makes the item that needs it BLOCKED.
 
-- Bun: `bun --version`. CI uses 1.4.0. With Bun 1.5.0, `remote-session-status.test.ts` fails.
+- Bun: `bun --version`. CI uses 1.4.0. With Bun 1.4.4 and 1.5.0, `remote-session-status.test.ts` fails.
 - Node.js: `node --version`. The end-to-end tests need 24.8 or newer, or 22.22.3 or newer on 22.
 - Dependencies: `bun install --frozen-lockfile`.
 - Route types: `src/routeTree.gen.ts` exists. `bun run vite:build` creates it.

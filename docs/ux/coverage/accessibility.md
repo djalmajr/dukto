@@ -32,6 +32,7 @@ See [how to read this map](README.md).
 | C4 | test | e2e | `tests/e2e/keyboard.e2e.ts` | `answer-with-the-keyboard: an answer that fails is announced` |  |
 | C5 | test | e2e | `tests/e2e/keyboard.e2e.ts` | `answer-with-the-keyboard: each state of the transfer is announced, without the speed` | With events that the test creates |
 | C5 | test | e2e | `tests/e2e/keyboard.e2e.ts` | `answer-with-the-keyboard: the end of a receive is announced` |  |
+| C5 | gap | e2e |  |  | End a receive while Settings or another request is open. The page behind a dialog is hidden from screen readers. |
 
 ## use-settings-with-the-keyboard
 

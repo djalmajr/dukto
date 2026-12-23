@@ -367,7 +367,7 @@ test("accept-a-transfer: a long name of the sender is shown whole", async ({
 	tauri,
 }) => {
 	await app.open();
-	const from = "Notebook of the meeting room on the second floor of the building";
+	const from = "W".repeat(64); // The longest name, with the widest letter.
 	const sending = send(`${randomUUID()}.bin`, randomBytes(1024), { from });
 	const request = screen.getByRole("dialog", "Incoming transfer");
 	await expect(request).toBeVisible({ timeout: 15_000 });

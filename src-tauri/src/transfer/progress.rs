@@ -266,6 +266,17 @@ mod tests {
     }
 
     #[test]
+    fn a_file_of_a_sender_without_a_list_gets_the_saved_name() {
+        let mut header = header();
+        header.selected_items.clear();
+        let mut tracker = ProgressTracker::new(&header).unwrap();
+        tracker.begin_entry(&metadata(8), 0).unwrap();
+        tracker.saved_as(Path::new("/received/nested/file (1).txt"));
+        let items = tracker.finish_entry(8).unwrap().items.unwrap();
+        assert_eq!(items[0].name, "file (1).txt");
+    }
+
+    #[test]
     fn a_folder_keeps_its_name_when_a_file_inside_gets_another_one() {
         let mut tracker = ProgressTracker::new(&header()).unwrap();
         tracker.begin_entry(&metadata(3), 0).unwrap();

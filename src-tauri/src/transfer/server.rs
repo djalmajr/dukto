@@ -824,7 +824,7 @@ mod tests {
         let sender = harness.send("one", 5);
         harness.wait_for_request("one").await;
         sender.abort();
-        harness.wait_for_end().await;
+        harness.wait_for_end_within(IDLE_LIMIT + WAIT).await;
         let calls = harness.android_calls("one", "withdraw").await;
         assert_eq!(calls, ["show", "withdraw"]);
     }
@@ -959,7 +959,7 @@ mod tests {
             let abandoned = harness.send("two", 5);
             let two = wait_for_shown(&server, 2).await[1];
             abandoned.abort();
-            harness.wait_for_end().await;
+            harness.wait_for_end_within(IDLE_LIMIT + WAIT).await;
             wait_until("the abandoned one", || server.closed() == [one, two]).await;
         }
 
