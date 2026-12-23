@@ -73,9 +73,8 @@ async function configureManifest() {
 		);
 	}
 
-	// The notification plugin restores scheduled notifications at boot, and Dukto has none. Its
-	// receiver starts the process before the first unlock, when Android skips the setup that Tauri
-	// needs, so opening Dukto later stops at the splash screen.
+	// The notification plugin restores scheduled notifications at boot, and Dukto has none. Without
+	// this, Android starts the Dukto process at every restart for nothing.
 	if (!manifest.includes("xmlns:tools=")) {
 		manifest = manifest.replace(
 			/<manifest\b/,
