@@ -186,7 +186,7 @@ test("answer-with-the-keyboard: the end of a receive is announced", async ({
 	await answer(tauri, screen.getByRole("dialog", "Incoming transfer"), "Accept", "Enter");
 	await expectSent(sending);
 
-	await expect(screen.getByRole("status").getByText("Received", { exact: false })).toBeVisible();
+	await expect(screen.getByRole("status")).toHaveText("↓ Received");
 });
 
 test("use-settings-with-the-keyboard: Tab reaches every control and Enter on Close closes the dialog", async ({
