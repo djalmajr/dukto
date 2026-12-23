@@ -11,7 +11,7 @@ Desktop and phones share the same components and colors but not the same sizes. 
 | Buttons and text fields | 32 pixels high, 12-pixel text, 6-pixel radius | 44 pixels high, 14-pixel text, 8-pixel radius |
 | Icon buttons | 28 pixels, 16-pixel icon | 44 pixels, 20-pixel icon |
 | Segmented controls | 32 pixels high | 44 pixels high |
-| Switches | 36 by 20 pixels, 4-pixel radius, 2-pixel radius on the thumb | Same size, with a 44-pixel row |
+| Switches | 32 by 18 pixels, 4-pixel radius, 2-pixel radius on the thumb | Same size, with a 44-pixel row |
 | Menu items | 30 pixels high, 168-pixel menu | 44 pixels high, 236-pixel menu |
 | Dialogs | Centered, 12-pixel radius | Bottom sheet with a drag handle |
 
