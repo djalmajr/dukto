@@ -86,8 +86,9 @@ export async function sendToPeer(
 	return invoke<string>("send_to_peer", { deviceId, paths, peerAddress, peerPort });
 }
 
-export async function respondTransfer(transferId: string, accepted: boolean): Promise<void> {
-	return invoke<void>("respond_transfer", { transferId, accepted });
+/** Resolves to `false` when the request was already answered or has ended. */
+export async function respondTransfer(transferId: string, accepted: boolean): Promise<boolean> {
+	return invoke<boolean>("respond_transfer", { transferId, accepted });
 }
 
 export async function cancelTransfer(transferId: string): Promise<void> {

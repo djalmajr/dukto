@@ -77,7 +77,9 @@ struct RequestAnswer {
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 pub(crate) async fn answer_request(server: &TransferServer, payload: &str) {
     match serde_json::from_str::<RequestAnswer>(payload) {
-        Ok(answer) => server.respond(&answer.transfer_id, answer.accepted).await,
+        Ok(answer) => {
+            server.respond(&answer.transfer_id, answer.accepted).await;
+        }
         Err(error) => tracing::warn!(%error, "Invalid answer from the notification"),
     }
 }
