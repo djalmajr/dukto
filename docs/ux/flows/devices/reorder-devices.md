@@ -29,4 +29,4 @@ The chosen order is kept, also for devices that are away.
 - **C2** Escape or a canceled pointer restores the previous order.
 - **C3** The order survives a restart, and an absent device returns to its place.
 - **C4** A device that leaves during a drag does not change the other devices.
-- **C5** When the order cannot be saved, "Could not save the host order. Please try again." is shown and the old order returns.
+- **C5** When the order cannot be saved, "Could not save the order of the devices. Please try again." is shown and the old order returns.

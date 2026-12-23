@@ -14,11 +14,11 @@ Let a person on another network connect to this device.
 
 ## Steps
 
-1. In the title bar, **select Add internet peer** → the dialog offers Create invite and a field for a link.
+1. In the title bar, **select Add device over the internet** → the dialog offers Create invite and a field for a link.
 2. **Select Create invite** → a QR code, an 8-digit code, and "Waiting for the other device" are shown.
 3. **Select Copy link** → "Invitation link copied" is shown.
 4. **Select Share QR code** → the share sheet opens, or the image is copied when sharing is not available.
-5. **Wait for the other person to open the link** → the dialog closes and their device appears in the list with Direct or Relay.
+5. **Wait for the other person to open the link** → the dialog closes and their device appears in the list with Direct or Via server.
 
 ## Expected result
 

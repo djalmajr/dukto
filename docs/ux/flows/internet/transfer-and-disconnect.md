@@ -18,7 +18,7 @@ Exchange several files and then end the connection.
 2. **Accept on the other device** → the transfer ends with "Sent" and the card stays.
 3. **Send a file in the other direction** → it works in the same connection.
 4. **Reject one transfer** → the card stays.
-5. In the title bar, **select Add internet peer** → the dialog says that an internet peer is already connected.
+5. In the title bar, **select Add device over the internet** → the dialog says that a device is already connected over the internet.
 6. **Open the actions menu and choose Disconnect** → the card leaves on both devices.
 
 ## Expected result
