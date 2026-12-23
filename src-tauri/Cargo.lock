@@ -1515,6 +1515,7 @@ name = "dukto"
 version = "0.2.6"
 dependencies = [
  "base64 0.22.1",
+ "block2",
  "clap",
  "dashmap",
  "dirs 6.0.0",

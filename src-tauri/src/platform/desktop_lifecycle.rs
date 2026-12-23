@@ -275,6 +275,8 @@ fn create_tray<R: Runtime>(
 /// Start following the settings. Needs `AppState` to be managed already. A
 /// tray failure is only logged, and the saved option stays as it is.
 pub fn init<R: Runtime>(app: &AppHandle<R>) {
+    #[cfg(target_os = "macos")]
+    show_window_on_activation(app);
     app.manage(DesktopLifecycle::<DesktopTray<R>>::new());
     let _ = apply_settings(app);
 }
@@ -300,10 +302,44 @@ pub fn set_language<R: Runtime>(app: &AppHandle<R>, language: String) -> Result<
         })
 }
 
+/// Clicking a notification only activates the app: macOS sends no reopen event.
+/// Closing the window hides the app, so the click always activates it.
+#[cfg(target_os = "macos")]
+fn show_window_on_activation<R: Runtime>(app: &AppHandle<R>) {
+    use objc2_foundation::{NSNotification, NSNotificationCenter, NSString};
+
+    let app = app.clone();
+    let block = block2::RcBlock::new(move |_: std::ptr::NonNull<NSNotification>| {
+        let hidden = app
+            .get_webview_window(MAIN_WINDOW)
+            .is_some_and(|window| !window.is_visible().unwrap_or(true));
+        if hidden {
+            show_main_window(&app);
+        }
+    });
+    // SAFETY: AppKit posts this notification on the main thread, and without a
+    // queue the block runs there too. The center keeps the observer until the
+    // app exits.
+    unsafe {
+        NSNotificationCenter::defaultCenter().addObserverForName_object_queue_usingBlock(
+            Some(&NSString::from_str(
+                "NSApplicationDidBecomeActiveNotification",
+            )),
+            None,
+            None,
+            &block,
+        );
+    }
+}
+
 pub fn show_main_window<R: Runtime>(app: &AppHandle<R>) {
     let Some(window) = app.get_webview_window(MAIN_WINDOW) else {
         return;
     };
+    #[cfg(target_os = "macos")]
+    if let Err(error) = app.show() {
+        tracing::warn!(%error, "Could not unhide the app");
+    }
     let result = window
         .show()
         .and_then(|()| window.unminimize())
@@ -330,7 +366,15 @@ pub fn handle_run_event<R: Runtime>(app: &AppHandle<R>, event: &RunEvent) {
                 return;
             };
             match window.hide() {
-                Ok(()) => api.prevent_close(),
+                Ok(()) => {
+                    api.prevent_close();
+                    // macOS shows no notification for the active app, and only
+                    // an inactive app gets the activation event of a click.
+                    #[cfg(target_os = "macos")]
+                    if let Err(error) = app.hide() {
+                        tracing::warn!(%error, "Could not return the focus to the previous app");
+                    }
+                }
                 Err(error) => tracing::warn!(%error, "Could not hide the main window"),
             }
         }
