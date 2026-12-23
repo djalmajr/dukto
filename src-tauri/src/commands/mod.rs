@@ -733,7 +733,8 @@ pub async fn cancel_transfer(
     Ok(())
 }
 
-/// Respond to an incoming transfer request (accept or reject).
+/// Respond to an incoming transfer request (accept or reject). Returns `false`
+/// when the request was already answered or has ended.
 #[tauri::command]
 #[cfg_attr(not(target_os = "android"), allow(unused_variables))]
 pub async fn respond_transfer(
@@ -741,7 +742,7 @@ pub async fn respond_transfer(
     server: State<'_, Arc<TransferServer>>,
     transfer_id: String,
     accepted: bool,
-) -> Result<(), String> {
+) -> Result<bool, String> {
     // Without storage access the request stays pending, so the user can still accept or reject it.
     #[cfg(target_os = "android")]
     if accepted {
@@ -752,8 +753,7 @@ pub async fn respond_transfer(
             .ensure_storage_access()
             .await?;
     }
-    server.respond(&transfer_id, accepted).await;
-    Ok(())
+    Ok(server.respond(&transfer_id, accepted).await)
 }
 
 /// Metadata about a file or directory, returned to the frontend.
