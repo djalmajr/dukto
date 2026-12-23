@@ -119,7 +119,7 @@ See [how to read this map](README.md).
 | C5 | test | e2e | `tests/e2e/receive.e2e.ts` | `stop-or-lose-a-receive: the speed leaves when the bytes stop coming` | With events that the test creates |
 | C6 | test | e2e | `tests/e2e/receive.e2e.ts` | `stop-or-lose-a-receive: the card says when the other device goes silent and when it is back` | With a frozen sender |
 | C6 | test | rust | `src-tauri/src/transfer/silence.rs` | `a_connection_without_data_is_not_silent_but_a_stopped_device_is` | The connection of the local network |
-| C6 | gap | e2e |  |  | Send from the app to a device that freezes, and over the internet. |
+| C6 | gap | e2e |  |  | Receive over the internet from a device that freezes. |
 
 ## allow-storage-on-android
 

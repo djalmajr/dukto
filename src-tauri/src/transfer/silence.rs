@@ -62,9 +62,12 @@ async fn watch(
     let mut heard = Instant::now();
     let mut silent = false;
     loop {
+        let checked = Instant::now();
         tokio::time::sleep(check_every).await;
+        // This device was paused, so it could not hear the other one.
+        let paused = checked.elapsed() > check_every * 3;
         let current = received();
-        if current != count {
+        if current != count || paused {
             count = current;
             heard = Instant::now();
         }
@@ -81,6 +84,28 @@ mod tests {
 
     use super::*;
     use crate::transfer::quic::create_endpoint;
+
+    /// A phone pauses an app that leaves the screen. The time that it slept is not a silence.
+    #[tokio::test]
+    async fn a_pause_of_this_device_is_not_a_silence_of_the_other_one() {
+        let (report, reports) = mpsc::channel();
+        let watch = tokio::spawn(watch(
+            || 0,
+            Duration::from_millis(50),
+            Duration::from_millis(1_000),
+            move |silent| report.send(silent).unwrap(),
+        ));
+        tokio::time::sleep(Duration::from_millis(100)).await;
+
+        // The test runs on one thread, so this stops the watch as well.
+        std::thread::sleep(Duration::from_millis(1_500));
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert!(reports.try_recv().is_err());
+
+        tokio::time::sleep(Duration::from_millis(1_500)).await;
+        assert_eq!(reports.try_recv(), Ok(true));
+        watch.abort();
+    }
 
     /// The other device stops for some seconds, as when it sleeps or leaves the network. A thread
     /// that is blocked answers nothing, so its connection is as silent as a real one.

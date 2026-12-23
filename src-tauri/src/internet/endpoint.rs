@@ -578,6 +578,32 @@ mod tests {
         client.close().await;
     }
 
+    /// The notice about a silent device depends on this, also while no file is on its way.
+    #[tokio::test]
+    async fn an_idle_connection_still_receives_packets() {
+        let config =
+            || InternetEndpointConfig::default().with_bind_addr("127.0.0.1:0".parse().unwrap());
+        let server = InternetEndpoint::bind(config()).await.unwrap();
+        let client = InternetEndpoint::bind(config()).await.unwrap();
+        let (address, id) = (server.address(), server.endpoint_id());
+        let (accepted, connected) =
+            tokio::join!(server.accept(), client.connect_verified(address, id));
+        let channels = [accepted.unwrap(), connected.unwrap()];
+        // The first packets of the connection are not the ones that keep it alive.
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        for _ in 0..2 {
+            let before = channels
+                .each_ref()
+                .map(|channel| channel.received_packets());
+            tokio::time::sleep(Duration::from_secs(7)).await;
+            for (channel, before) in channels.iter().zip(before) {
+                assert!(channel.received_packets() > before);
+            }
+        }
+        client.close().await;
+        server.close().await;
+    }
+
     #[tokio::test]
     async fn expected_endpoint_mismatch_is_rejected_before_connecting() {
         let server = InternetEndpoint::bind(
