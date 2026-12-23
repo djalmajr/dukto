@@ -303,7 +303,7 @@ pub fn set_language<R: Runtime>(app: &AppHandle<R>, language: String) -> Result<
 }
 
 /// Clicking a notification only activates the app: macOS sends no reopen event.
-/// Closing the window leaves the app active, so this does not bring it back.
+/// Closing the window hides the app, so the click always activates it.
 #[cfg(target_os = "macos")]
 fn show_window_on_activation<R: Runtime>(app: &AppHandle<R>) {
     use objc2_foundation::{NSNotification, NSNotificationCenter, NSString};
@@ -336,6 +336,10 @@ pub fn show_main_window<R: Runtime>(app: &AppHandle<R>) {
     let Some(window) = app.get_webview_window(MAIN_WINDOW) else {
         return;
     };
+    #[cfg(target_os = "macos")]
+    if let Err(error) = app.show() {
+        tracing::warn!(%error, "Could not unhide the app");
+    }
     let result = window
         .show()
         .and_then(|()| window.unminimize())
@@ -362,7 +366,15 @@ pub fn handle_run_event<R: Runtime>(app: &AppHandle<R>, event: &RunEvent) {
                 return;
             };
             match window.hide() {
-                Ok(()) => api.prevent_close(),
+                Ok(()) => {
+                    api.prevent_close();
+                    // macOS shows no notification for the active app, and only
+                    // an inactive app gets the activation event of a click.
+                    #[cfg(target_os = "macos")]
+                    if let Err(error) = app.hide() {
+                        tracing::warn!(%error, "Could not return the focus to the previous app");
+                    }
+                }
                 Err(error) => tracing::warn!(%error, "Could not hide the main window"),
             }
         }
