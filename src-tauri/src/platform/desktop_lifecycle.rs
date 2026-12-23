@@ -334,8 +334,9 @@ pub fn handle_run_event<R: Runtime>(app: &AppHandle<R>, event: &RunEvent) {
                 Err(error) => tracing::warn!(%error, "Could not hide the main window"),
             }
         }
+        // macOS delivers links without a reopen event, so show the invitation too.
         #[cfg(target_os = "macos")]
-        RunEvent::Reopen { .. } => show_main_window(app),
+        RunEvent::Reopen { .. } | RunEvent::Opened { .. } => show_main_window(app),
         _ => {}
     }
 }
