@@ -30,3 +30,15 @@ bun run site:build
 ~~~
 
 `bun run build` creates desktop bundles for the current platform. The site commands type-check and build the public website. Platform installers and signed updater artifacts are produced by the release workflow.
+
+## Branches and pull requests
+
+Each version has a branch named `release/<version>`, created from `main`. Open a pull request against the release branch in progress, not against `main`. An urgent or independent change can still go straight to `main`.
+
+| Pull request | What CI runs |
+| --- | --- |
+| To `release/<version>` | `validate` and the desktop tests on Linux |
+| From the release to `main`, as a draft | The same |
+| From the release to `main`, ready for review | Everything, on Linux, Windows, and macOS |
+
+Keep the pull request of the release as a draft while changes are still going in. Merge it only when it contains the current `main` and every check passed on its last commit. Nothing is tested again after the merge. Then create the tag `v<version>` on the merge commit, and only delete the release branch when the tag is on GitHub.
