@@ -103,8 +103,43 @@ impl<R: Runtime> DesktopTray<R> {
         })?);
 
         let icon = builder.build(app)?;
+        #[cfg(target_os = "linux")]
+        if std::env::var_os("OMARCHY_PATH").is_some() {
+            if let Err(error) = follow_bar_color(app, &icon) {
+                tracing::warn!(%error, "Could not use the tray icon that follows the theme");
+            }
+        }
         Ok(Self { icon, open, quit })
     }
+}
+
+/// Omarchy paints an icon in the color of its bar when the name ends in
+/// `-symbolic`. Other desktops keep the app icon, because one that does not
+/// paint it could show white on white.
+#[cfg(target_os = "linux")]
+const SYMBOLIC_ICON: &str = "dukto-symbolic";
+
+/// Tauri always names the icon file itself, so the name is changed afterwards.
+#[cfg(target_os = "linux")]
+fn follow_bar_color<R: Runtime>(app: &AppHandle<R>, icon: &TrayIcon<R>) -> tauri::Result<()> {
+    let folder = app.path().runtime_dir()?.join("tray-icon");
+    write_symbolic_icon(&folder)?;
+    icon.with_inner_tray_icon(move |icon| {
+        // SAFETY: the pointer is valid during this call. The value only wraps
+        // the pointer of the indicator and frees nothing, so a copy is fine.
+        let mut indicator = unsafe { std::ptr::read(icon.app_indicator()) };
+        indicator.set_icon_theme_path(&folder.to_string_lossy());
+        indicator.set_icon_full(SYMBOLIC_ICON, "Dukto");
+    })
+}
+
+#[cfg(target_os = "linux")]
+fn write_symbolic_icon(folder: &std::path::Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(folder)?;
+    std::fs::write(
+        folder.join(SYMBOLIC_ICON).with_extension("svg"),
+        include_bytes!("../../icons/tray/dukto-symbolic.svg"),
+    )
 }
 
 /// Stops App Nap from slowing the network down. The Mac can still sleep.
@@ -525,6 +560,19 @@ mod tests {
     use super::*;
     use crate::state::device::DeviceIdentity;
     use crate::state::settings::Settings;
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn symbolic_icon_is_written_with_the_name_that_omarchy_paints() {
+        let folder = std::env::temp_dir().join(format!("dukto-tray-{}", uuid::Uuid::new_v4()));
+        write_symbolic_icon(&folder).unwrap();
+        // Again, as in a second start.
+        write_symbolic_icon(&folder).unwrap();
+        let icon = std::fs::read_to_string(folder.join("dukto-symbolic.svg")).unwrap();
+        std::fs::remove_dir_all(&folder).unwrap();
+        assert!(SYMBOLIC_ICON.ends_with("-symbolic"));
+        assert!(icon.starts_with("<svg"));
+    }
 
     #[derive(Clone, Default)]
     struct FakeTray {
