@@ -67,6 +67,32 @@ async function configureManifest() {
 		);
 	}
 
+	// The notification plugin restores scheduled notifications at boot, and Dukto has none. Its
+	// receiver starts the process before the first unlock, when Android skips the setup that Tauri
+	// needs, so opening Dukto later stops at the splash screen.
+	if (!manifest.includes("xmlns:tools=")) {
+		manifest = manifest.replace(
+			/<manifest\b/,
+			'<manifest xmlns:tools="http://schemas.android.com/tools"',
+		);
+	}
+	if (!manifest.includes("android.permission.RECEIVE_BOOT_COMPLETED")) {
+		manifest = manifest.replace(
+			/(\s*<uses-permission android:name="android\.permission\.INTERNET" \/>)/,
+			'$1\n    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" tools:node="remove" />',
+		);
+	}
+	if (!manifest.includes("app.tauri.notification.LocalNotificationRestoreReceiver")) {
+		manifest = manifest.replace(
+			/(\s*)<\/application>/,
+			`
+
+        <receiver
+            android:name="app.tauri.notification.LocalNotificationRestoreReceiver"
+            tools:node="remove" />$1</application>`,
+		);
+	}
+
 	manifest = manifest
 		.replace(
 			/\s*<!-- AndroidTV support -->\s*<uses-feature[^>]*android\.software\.leanback[^>]*\/>/g,
@@ -94,6 +120,16 @@ async function configureManifest() {
 		manifest,
 		/<application\s[^>]*android:requestLegacyExternalStorage="true"/,
 		"Android 10 must use shared folders directly",
+	);
+	requireMatch(
+		manifest,
+		/<uses-permission android:name="android\.permission\.RECEIVE_BOOT_COMPLETED" tools:node="remove" \/>/,
+		"Dukto must not ask to start at boot",
+	);
+	requireMatch(
+		manifest,
+		/<receiver\s+android:name="app\.tauri\.notification\.LocalNotificationRestoreReceiver"\s+tools:node="remove" \/>/,
+		"Dukto must not start at boot",
 	);
 	if (manifest.includes("LEANBACK_LAUNCHER") || manifest.includes("android.software.leanback")) {
 		throw new Error("Android TV declarations were not removed");
