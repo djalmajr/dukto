@@ -34,7 +34,6 @@ test("errors and plural item counts follow the selected language", async () => {
 
 test("internet transfer copy is localized and compact at the stacked breakpoint", () => {
 	expect(pt.internetTransferTitle).toBe("Transferir pela internet");
-	expect(es.remoteStatusReadyRelay).toContain("relay");
 	expect(en.remoteStatusReadyDirect).toBe("Connected directly");
 
 	const actionKeys = [
@@ -48,5 +47,13 @@ test("internet transfer copy is localized and compact at the stacked breakpoint"
 	] as const;
 	for (const locale of [en, pt, es]) {
 		for (const key of actionKeys) expect(locale[key].length).toBeLessThanOrEqual(24);
+	}
+});
+
+test("the texts use no network jargon", () => {
+	for (const locale of [en, pt, es]) {
+		for (const text of Object.values(locale)) {
+			expect(text.replace(/{{\w+}}/g, "")).not.toMatch(/\b(peers?|relay|hosts?|feed)\b/i);
+		}
 	}
 });

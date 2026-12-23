@@ -15,7 +15,7 @@ Understand that the connection ended and connect again.
 ## Steps
 
 1. **Turn off the network of the other device** → the internet card leaves and "Connection lost." is shown.
-2. **Select Add internet peer** → Create invite is offered again.
+2. **Select Add device over the internet** → Create invite is offered again.
 
 ## Expected result
 
