@@ -72,6 +72,7 @@ Show a preview of the host card under the pointer and reorder the list as the pr
 - Cancel and Send share the width of the card with an 8-pixel gap.
 - File removal is always visible.
 - Show separate progress, rate, and cancellation controls for each transfer.
+- When the other device goes silent, replace the state and the rate with a text that it does not answer, and go back when it returns. Use the signal of the connection, not the bytes, because a device that writes a file to the disk also stops the bytes.
 - Keep send and receive states distinguishable by color and text: blue bars for sending, green for receiving. An active transfer keeps the neutral card border; a failed one uses a red border.
 - While waiting for confirmation, show the total size and a pulsing bar, without the item list.
 - Keep completed outgoing transfers visible until the user dismisses them. Show the names of sent files and folders beneath the transfer status, without exposing their full paths; long lists scroll within the card.

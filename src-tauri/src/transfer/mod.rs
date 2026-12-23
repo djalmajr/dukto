@@ -11,4 +11,6 @@ pub mod sender;
 #[cfg(feature = "app-common")]
 pub mod server;
 pub mod session;
+#[cfg(feature = "app-common")]
+pub(crate) mod silence;
 pub mod source;

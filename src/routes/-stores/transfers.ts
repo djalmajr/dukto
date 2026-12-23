@@ -68,6 +68,8 @@ export interface ActiveTransfer {
 	bytes_sent: number;
 	bytes_total: number;
 	speed_bps?: number;
+	/** Nothing comes from the other device, not even the packets that keep the connection alive. */
+	silent?: boolean;
 	error?: string;
 	completed_at?: number;
 	current_item_name?: string;
@@ -128,6 +130,7 @@ function toTransferSlot(transfer: ActiveTransfer): TransferSlot {
 		bytesSent: transfer.bytes_sent,
 		bytesTotal: transfer.bytes_total,
 		speed: formatTransferSpeed(transfer.speed_bps),
+		silent: transfer.silent,
 		errorMsg: transfer.error,
 		currentItemName: transfer.current_item_name,
 		itemNames: transfer.item_names,
@@ -263,6 +266,7 @@ function startOrMergeSendTransfer(
 			bytes_sent: prev?.bytes_sent ?? 0,
 			bytes_total: prev && prev.bytes_total > 0 ? prev.bytes_total : (bytesTotal ?? 0),
 			speed_bps: prev?.speed_bps,
+			silent: prev?.silent,
 			error: prev?.error,
 			completed_at: prev?.completed_at,
 			item_names: files?.map((file) => file.name) ?? prev?.item_names,
@@ -284,6 +288,7 @@ function startOrMergeReceiveTransfer(request: IncomingRequest) {
 		bytes_sent: prev?.bytes_sent ?? 0,
 		bytes_total: prev && prev.bytes_total > 0 ? prev.bytes_total : request.total_size,
 		speed_bps: prev?.speed_bps,
+		silent: prev?.silent,
 		error: prev?.error,
 		completed_at: prev?.completed_at,
 		current_item_name: prev?.current_item_name,
@@ -412,6 +417,11 @@ listen<TransferProgress>("transfer:progress", (event) => {
 					: (progress.item_name ?? prev?.current_item_name),
 		};
 	});
+});
+
+listen<{ transfer_id: string; silent: boolean }>("transfer:silent", (event) => {
+	if (transfers[event.payload.transfer_id])
+		setTransfers(event.payload.transfer_id, "silent", event.payload.silent);
 });
 
 listen<IncomingRequest>("transfer:incoming", (event) => {

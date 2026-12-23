@@ -125,6 +125,14 @@ test("keeps concurrent transfers independent and incoming approvals ordered and 
 			percent: 0,
 			item_name: "large.mov",
 		});
+		emit("transfer:silent", { transfer_id: "incoming-1", silent: true });
+		expect(store.getPeerTransfers("peer-incoming-1")?.[0]?.silent).toBe(true);
+		emit("transfer:silent", { transfer_id: "incoming-1", silent: false });
+		expect(store.getPeerTransfers("peer-incoming-1")?.[0]?.silent).toBe(false);
+		// A transfer that left the screen does not come back.
+		emit("transfer:silent", { transfer_id: "unknown", silent: true });
+		expect(store.transfers.unknown).toBeUndefined();
+
 		// Mutation captured: dropping item_name from receive progress hides the file being received.
 		expect(store.getPeerTransfers("peer-incoming-1")?.[0]?.currentItemName).toBe("large.mov");
 		emit("transfer:progress", {

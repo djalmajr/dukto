@@ -30,3 +30,4 @@ The folder has only complete files.
 - **C3** Files that were complete before the interruption stay.
 - **C4** A full disk shows "Not enough disk space." and leaves no incomplete file.
 - **C5** The speed leaves the screen when no bytes come for five seconds.
+- **C6** When nothing comes from the other device for about twelve seconds, the card says that it does not answer, and goes back when it is there again. A slow write to the disk on either device does not count.
