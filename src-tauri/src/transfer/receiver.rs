@@ -411,6 +411,69 @@ mod tests {
         directory
     }
 
+    /// The receiver confirms only after the last file is on the disk, which takes long on a slow one.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn the_sender_waits_while_the_last_file_is_written_to_a_slow_disk() {
+        let directory = temp_dir();
+        let source = directory.join("source.bin");
+        let destination = directory.join("received");
+        std::fs::write(&source, b"last file").unwrap();
+
+        let server = create_endpoint("127.0.0.1:0".parse::<SocketAddr>().unwrap()).unwrap();
+        let address = server.local_addr().unwrap();
+        let receiver_destination = destination.clone();
+        let receiver = tokio::spawn(async move {
+            let connection = server.accept().await.unwrap().await.unwrap();
+            let (mut send, mut recv) = connection.accept_bi().await.unwrap();
+            let mut noise = handshake_responder(&mut send, &mut recv).await.unwrap();
+            receive_transfer_with_accept(
+                &mut send,
+                &mut recv,
+                &mut noise,
+                &receiver_destination,
+                |_| async { true },
+                |progress| {
+                    if progress
+                        .item_progress
+                        .as_ref()
+                        .is_some_and(|item| item.completed)
+                    {
+                        std::thread::sleep(std::time::Duration::from_secs(33));
+                    }
+                },
+            )
+            .await
+            .is_ok()
+        });
+
+        let client = create_endpoint("127.0.0.1:0".parse::<SocketAddr>().unwrap()).unwrap();
+        let connection = client.connect(address, "localhost").unwrap().await.unwrap();
+        let (mut send, mut recv) = connection.open_bi().await.unwrap();
+        let mut noise = handshake_initiator(&mut send, &mut recv).await.unwrap();
+        let identity = DeviceIdentity {
+            device_id: "slow-disk-test-sender".into(),
+            display_name: "Slow disk test".into(),
+            hostname: "localhost".into(),
+            platform: "test".into(),
+        };
+        let sent = send_transfer_full(
+            &mut send,
+            &mut recv,
+            &mut noise,
+            &[source],
+            "slow-disk",
+            &identity,
+            |_| {},
+            || {},
+        )
+        .await;
+
+        assert_eq!(sent.map_err(|error| error.to_string()), Ok(9));
+        assert!(receiver.await.unwrap());
+        client.close(0u32.into(), b"test complete");
+        tokio::fs::remove_dir_all(directory).await.unwrap();
+    }
+
     #[tokio::test]
     async fn large_file_roundtrip_confirms_every_byte_after_acceptance() {
         const FILE_SIZE: usize = 64 * 1024 * 1024;
