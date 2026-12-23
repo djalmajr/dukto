@@ -12,8 +12,8 @@ See [how to read this map](README.md).
 | C1 | test | rust | `src-tauri/src/state/app_state.rs` | `saved_display_name_overrides_the_system_identity` |  |
 | C2 | test | rust | `src-tauri/src/discovery/mdns_ios.rs` | `device_stays_while_another_service_announces_it` | Only that the device stays listed |
 | C2 | gap | rust |  |  | Change the name with update_identity and read it from a second discovery. |
-| C3 | gap | e2e |  |  | Clear the field, press Enter, and read the message. |
-| C4 | gap | e2e |  |  | Type a name, move a switch, and compare the field. |
+| C3 | test | e2e | `tests/e2e/settings.e2e.ts` | `change-the-device-name: an empty name is refused with a message` |  |
+| C4 | test | e2e | `tests/e2e/settings.e2e.ts` | `change-the-device-name: text that is being typed is not lost when another setting changes` |  |
 
 ## change-the-destination-folder
 

@@ -11,7 +11,7 @@ This applies to every change to the app, the command-line tool, the shared crate
 Check each one first and record the version. A missing precondition makes the item that needs it BLOCKED.
 
 - Bun: `bun --version`. CI uses 1.4.0. With Bun 1.5.0, `remote-session-status.test.ts` fails.
-- Node.js: `node --version`.
+- Node.js: `node --version`. The end-to-end tests need 24.8 or newer, or 22.22.3 or newer on 22.
 - Dependencies: `bun install --frozen-lockfile`.
 - Route types: `src/routeTree.gen.ts` exists. `bun run vite:build` creates it.
 - For native changes, the stable Rust toolchain and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/).
@@ -21,7 +21,7 @@ Check each one first and record the version. A missing precondition makes the it
 - unit: `bun run test`
 - integration: manual: the CI jobs `validate` and `Desktop` run the `cargo test` commands in `.github/workflows/ci.yml` on Linux, Windows, and macOS
 - contract: n/a: the app publishes no API for other projects. The Rust tests of the transfer header check compatibility with older versions.
-- e2e: n/a: the project has no end-to-end runner yet. The criteria that need one are in the [coverage map](docs/ux/coverage/README.md), and people follow the [manual UI tests](docs/guides/manual-ui-tests.md) until then.
+- e2e: `bun run test:e2e` on macOS or Linux, on a computer with a screen. It covers a few flows so far. The [coverage map](docs/ux/coverage/README.md) lists the criteria that still need a test, and people follow the [manual UI tests](docs/guides/manual-ui-tests.md) for them.
 - mutation: n/a: the project has no mutation tool. `bun run test:tear` replays the failures of 17 planted defects.
 - design: manual: compare the changed screens with `DESIGN.md` in both themes, on desktop and touch sizes
 
@@ -34,7 +34,8 @@ Check each one first and record the version. A missing precondition makes the it
 5. Native tests (required when Rust code changes): the CI jobs `validate`, `Desktop`, and `desktop-update-guard`. Evidence: the link to the green run on the commit.
 6. Discovery on a real network (required when `src-tauri/src/discovery` changes): CI skips the tests that need multicast, so run the discovery tests on a computer with a network. Evidence: the test output.
 7. Two devices (required when a transfer, the native file dialogs, or the window behavior change): the matching part of the [manual UI tests](docs/guides/manual-ui-tests.md). Evidence: the direction, the case, and the observed result.
-8. Flows (required when something that a person sees or does changes): the changed flows in [docs/ux](docs/ux/README.md), with their criteria and coverage lines in the same change. Evidence: the names of the flows and the tests that were added.
+8. End-to-end tests (required when the receive dialog, Settings, the app startup, or `tests/e2e` change): `bun run test:e2e`. Evidence: the totals, with 0 failures, and the version of the operating system.
+9. Flows (required when something that a person sees or does changes): the changed flows in [docs/ux](docs/ux/README.md), with their criteria and coverage lines in the same change. Evidence: the names of the flows and the tests that were added.
 
 ## Evidence
 

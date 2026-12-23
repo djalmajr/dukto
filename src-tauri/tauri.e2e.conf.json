@@ -1,0 +1,47 @@
+{
+	"$schema": "https://raw.githubusercontent.com/nicokosi/tauri-v2-schemas/main/tauri.conf.json",
+	"identifier": "app.dukto.e2e",
+	"build": {
+		"features": ["e2e"],
+		"devUrl": null
+	},
+	"app": {
+		"withGlobalTauri": true,
+		"windows": [
+			{
+				"title": "Dukto (e2e)",
+				"width": 600,
+				"minWidth": 480,
+				"maxWidth": 640,
+				"height": 600,
+				"minHeight": 360,
+				"resizable": true,
+				"maximizable": false,
+				"fullscreen": false,
+				"center": true,
+				"focus": false,
+				"incognito": true,
+				"titleBarStyle": "Overlay",
+				"trafficLightPosition": { "x": 9, "y": 23 },
+				"hiddenTitle": true
+			}
+		],
+		"security": {
+			"capabilities": [
+				"default",
+				"desktop",
+				{
+					"identifier": "e2e",
+					"description": "Lets the end-to-end tests drive the app",
+					"windows": ["main"],
+					"permissions": ["mcp-bridge:default"]
+				}
+			]
+		}
+	},
+	"plugins": {
+		"updater": {
+			"endpoints": ["https://127.0.0.1:9/latest.json"]
+		}
+	}
+}

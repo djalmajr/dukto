@@ -10,10 +10,11 @@ See [how to read this map](README.md).
 | --- | --- | --- | --- | --- | --- |
 | C1 | test | rust | `src-tauri/tests/transfer_e2e.rs` | `transfer_header_delivers_sender_identity_over_quic` |  |
 | C1 | test | rust | `src-tauri/src/transfer/server.rs` | `accepted_transfer_notifies_the_request_and_the_result` | The event and the count |
-| C1 | gap | e2e |  |  | Emit a request and read the dialog. |
+| C1 | test | e2e | `tests/e2e/receive.e2e.ts` | `accept-a-transfer: the file is saved only after Accept` |  |
 | C2 | gap | e2e |  |  | Do both and check that no answer was sent. |
 | C3 | test | rust | `src-tauri/tests/transfer_e2e.rs` | `transfer_rejected_by_receiver` | Through the refusal |
 | C3 | test | rust | `src-tauri/tests/internet_transfer_e2e.rs` | `rejection_and_cancellation_are_bounded_on_direct_and_relay_paths` | Through the refusal |
+| C3 | test | e2e | `tests/e2e/receive.e2e.ts` | `accept-a-transfer: the file is saved only after Accept` |  |
 | C4 | test | rust | `src-tauri/src/transfer/receiver.rs` | `large_file_roundtrip_confirms_every_byte_after_acceptance` |  |
 | C4 | test | rust | `src-tauri/src/transfer/server.rs` | `accepted_transfer_notifies_the_request_and_the_result` |  |
 | C5 | test | unit | `src/routes/-stores/transfers.test.ts` | `keeps concurrent transfers independent and incoming approvals ordered and recoverable` |  |
@@ -31,6 +32,7 @@ See [how to read this map](README.md).
 | Criterion | State | Layer | File | Test | Note |
 | --- | --- | --- | --- | --- | --- |
 | C1 | test | rust | `src-tauri/tests/transfer_e2e.rs` | `transfer_rejected_by_receiver` |  |
+| C1 | test | e2e | `tests/e2e/receive.e2e.ts` | `reject-a-transfer: Reject saves nothing and tells the sender` |  |
 | C2 | test | rust | `src-tauri/src/transfer/server.rs` | `rejected_transfer_notifies_only_the_request` |  |
 | C2 | test | unit | `src/routes/-stores/transfers.test.ts` | `keeps concurrent transfers independent and incoming approvals ordered and recoverable` | The sending side |
 | C3 | test | tear | `tests/races/requests.tear.ts` | `incoming requests are answered once and leave the screen when they end` |  |

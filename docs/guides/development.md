@@ -19,6 +19,27 @@ The development command runs the Tauri desktop shell with the Vite frontend. Fro
 
 For focused interface iteration, keep deterministic state and validation in testable helpers, then validate the complete flow in the desktop or mobile shell. Use the real application for native dialogs, network transfers, operating-system integration, and final accessibility checks.
 
+## End-to-end tests
+
+~~~sh
+bun run test:e2e
+~~~
+
+The command builds the interface, `dukto-cli`, and a test version of the desktop app, opens the app, and drives it through its window. It runs on macOS and Linux and needs Node.js 24.8 or newer, or 22.22.3 or newer on 22.
+
+The test app stays apart from the Dukto that you use. The `e2e` Cargo feature and `src-tauri/tauri.e2e.conf.json` give it another identifier and window title, a private page storage, and a debugging bridge that listens only on this computer, on port 9523. The feature does not compile in release builds. `e2e.config.ts` sets these variables, and the test app does not start without the first three:
+
+| Variable | Value |
+| --- | --- |
+| `DUKTO_E2E_QUIC_PORT` | The UDP port that receives transfers. The app stops if the port is in use. |
+| `DUKTO_E2E_DATA_DIR` | The absolute path of the folder for the settings and the device identity |
+| `DUKTO_E2E_DESTINATION_DIR` | The absolute path of the folder for received files |
+| `DUKTO_E2E_DISCOVERY` | `off`, the default, neither announces the app nor looks for devices. `lan` uses the network. |
+
+On macOS, the window stays almost entirely off the screen, in the bottom right corner, and never takes the focus. Keep the screen unlocked during the run, because macOS stops drawing the page of a locked screen.
+
+Start the title of each test with the ID of its flow in the [usage catalog](../ux/README.md). The log of the builds and of the app is in `.tmp/e2e-tauri`.
+
 ## Build and validate
 
 ~~~sh

@@ -20,7 +20,7 @@ A criterion with only `test` lines is covered. One with both kinds is partly cov
 | `tear-property-front`, `tear-property-rust` | A rule for every generated input, for gaps |
 | `tear-model-front`, `tear-model-rust` | Sequences of actions, for gaps |
 | `tear-concurrency-front`, `tear-concurrency-rust` | Actions that overlap, for gaps |
-| `e2e` | The interface or the whole app, for gaps. The project has no end-to-end runner yet. |
+| `e2e` | The whole app, driven through its window by `bun run test:e2e` |
 
 ## What the audit checks
 

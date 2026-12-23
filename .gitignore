@@ -3,6 +3,8 @@
 !.env.example
 
 # Temporary files
+.e2e/
+.tmp/
 .cache
 .dirinfo
 .tanstack

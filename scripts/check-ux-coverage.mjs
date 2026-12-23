@@ -5,7 +5,7 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 
 const PLATFORMS = ["macos", "windows", "linux", "android", "ios"];
-const TEST_LAYERS = ["unit", "contract", "rust", "tear"];
+const TEST_LAYERS = ["unit", "contract", "rust", "tear", "e2e"];
 const GAP_LAYERS = [
 	"unit",
 	"rust",
