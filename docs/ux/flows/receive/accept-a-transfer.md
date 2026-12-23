@@ -35,3 +35,4 @@ The files are in the destination folder with the same content.
 - **C7** A sender that is not in the list still gets a card during the transfer.
 - **C8** A sender cannot write outside the destination folder.
 - **C9** A long name of the sender is shown whole.
+- **C10** A file whose name is taken shows the name it was saved with.

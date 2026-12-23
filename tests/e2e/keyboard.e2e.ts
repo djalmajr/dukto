@@ -295,6 +295,22 @@ test("use-settings-with-the-keyboard: arrows and Space change options without lo
 	expect(await tauri.invoke("get_settings")).toMatchObject({ notifications: true });
 });
 
+test("use-settings-with-the-keyboard: Escape closes the dialog and returns the focus", async ({
+	app,
+	screen,
+}) => {
+	await app.open();
+	const open = screen.getByRole("button", "Settings");
+	await open.press("Enter");
+	const settings = screen.getByRole("dialog", "Settings");
+	await expect(settings).toBeVisible();
+
+	await settings.getByRole("textbox").first().press("Escape");
+
+	await expect(settings).toBeHidden();
+	await expect(open).toBeFocused();
+});
+
 test("use-settings-with-the-keyboard: the message for an empty name is announced", async ({
 	app,
 	screen,

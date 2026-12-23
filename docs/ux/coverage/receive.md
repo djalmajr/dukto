@@ -26,6 +26,8 @@ See [how to read this map](README.md).
 | C8 | test | rust | `src-tauri/src/transfer/safe_destination.rs` | `safe_destination_rejects_symlink_parent_without_touching_external_files` |  |
 | C8 | test | tear | `src-tauri/src/transfer/safe_destination.rs` | `any_received_path_stays_inside_the_destination` |  |
 | C9 | test | e2e | `tests/e2e/receive.e2e.ts` | `accept-a-transfer: a long name of the sender is shown whole` |  |
+| C10 | test | e2e | `tests/e2e/receive.e2e.ts` | `accept-a-transfer: a file whose name is taken shows the name it was saved with` |  |
+| C10 | test | rust | `src-tauri/src/transfer/progress.rs` | `a_file_saved_under_another_name_is_announced_once_with_it` |  |
 
 ## reject-a-transfer
 

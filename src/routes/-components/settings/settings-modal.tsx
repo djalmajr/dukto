@@ -213,10 +213,7 @@ function SettingsModal(props: SettingsModalProps) {
 	return (
 		<>
 			<Dialog open={props.open} onOpenChange={(open) => !open && props.onClose()}>
-				<DialogContent
-					class="w-4/5 max-w-none"
-					onEscapeKeyDown={(event: Event) => event.preventDefault()}
-				>
+				<DialogContent class="w-4/5 max-w-none">
 					<DialogTitle class="min-h-7 pr-10">{t("settings")}</DialogTitle>
 					<div class="grid gap-4 touch:gap-5">
 						<div class="space-y-1.5">

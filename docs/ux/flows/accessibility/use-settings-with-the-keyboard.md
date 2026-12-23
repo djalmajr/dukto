@@ -29,5 +29,5 @@ The options changed and the focus is where it started.
 - **C1** Every control has a name, including User name and Save files to.
 - **C2** The switches keep the focus while a change is saved.
 - **C3** Messages below the fields are announced.
-- **C4** The dialog can be closed with the keyboard and returns the focus.
+- **C4** The dialog can be closed with the keyboard, also with Escape, and returns the focus.
 - **C5** Text has enough contrast in both themes.

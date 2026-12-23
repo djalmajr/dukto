@@ -1,4 +1,4 @@
-use std::{collections::HashSet, time::Instant};
+use std::{collections::HashSet, path::Path, time::Instant};
 
 use crate::protocol::types::{
     ItemKind, ItemMetadata, TransferHeader, TransferItemDescriptor, TransferItemProgress,
@@ -14,6 +14,7 @@ pub(super) struct ProgressTracker {
     index: usize,
     entries_completed: u32,
     item_start: u64,
+    renamed: bool,
     started: Instant,
 }
 
@@ -54,6 +55,7 @@ impl ProgressTracker {
             index: 0,
             entries_completed: 0,
             item_start: 0,
+            renamed: false,
             started: Instant::now(),
         })
     }
@@ -131,6 +133,21 @@ impl ProgressTracker {
         }
     }
 
+    /// Keeps the name that a selected file got on the disk, which changes when another file has it.
+    /// The files of a folder stay under the name of the folder.
+    pub fn saved_as(&mut self, path: &Path) {
+        let Some(item) = self.items.get_mut(self.index) else {
+            return;
+        };
+        let Some(name) = path.file_name().map(|name| name.to_string_lossy()) else {
+            return;
+        };
+        if item.kind == ItemKind::File && item.name != name {
+            item.name = name.into_owned();
+            self.renamed = true;
+        }
+    }
+
     pub fn finish_entry(&mut self, bytes: u64) -> Result<TransferProgress, String> {
         let item = self
             .items
@@ -141,7 +158,10 @@ impl ProgressTracker {
         if completed && bytes.saturating_sub(self.item_start) != item.size_bytes {
             return Err("Selected item byte count does not match manifest".into());
         }
-        let progress = self.snapshot(bytes, completed);
+        let mut progress = self.snapshot(bytes, completed);
+        if std::mem::take(&mut self.renamed) {
+            progress.items = Some(vec![item.clone()]);
+        }
         if completed {
             self.index += 1;
             self.entries_completed = 0;
@@ -216,6 +236,41 @@ mod tests {
         );
         tracker.begin_entry(&metadata(4), 3).unwrap();
         assert!(tracker.finish_entry(7).is_err());
+    }
+
+    #[test]
+    fn a_file_saved_under_another_name_is_announced_once_with_it() {
+        let mut header = header();
+        header.selected_items = ["notes.txt", "other.txt"]
+            .map(|name| TransferItemDescriptor {
+                item_id: name.into(),
+                name: name.into(),
+                kind: ItemKind::File,
+                size_bytes: 4,
+                item_count: 1,
+            })
+            .into();
+        let mut tracker = ProgressTracker::new(&header).unwrap();
+        tracker.begin_entry(&metadata(4), 0).unwrap();
+        tracker.saved_as(Path::new("/received/notes (1).txt"));
+        let items = tracker.finish_entry(4).unwrap().items.unwrap();
+        assert_eq!(items.len(), 1);
+        assert_eq!(
+            (items[0].item_id.as_str(), items[0].name.as_str()),
+            ("notes.txt", "notes (1).txt")
+        );
+
+        tracker.begin_entry(&metadata(4), 4).unwrap();
+        tracker.saved_as(Path::new("/received/other.txt"));
+        assert!(tracker.finish_entry(8).unwrap().items.is_none());
+    }
+
+    #[test]
+    fn a_folder_keeps_its_name_when_a_file_inside_gets_another_one() {
+        let mut tracker = ProgressTracker::new(&header()).unwrap();
+        tracker.begin_entry(&metadata(3), 0).unwrap();
+        tracker.saved_as(Path::new("/received/folder/file (1).txt"));
+        assert!(tracker.finish_entry(3).unwrap().items.is_none());
     }
 
     #[test]

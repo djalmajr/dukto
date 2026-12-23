@@ -334,6 +334,31 @@ test(
 	},
 );
 
+test("accept-a-transfer: a file whose name is taken shows the name it was saved with", async ({
+	app,
+	destination,
+	screen,
+	send,
+	tauri,
+}) => {
+	await app.open();
+	const id = randomUUID();
+	const first = randomBytes(1024);
+	const second = randomBytes(2048);
+	const request = screen.getByRole("dialog", "Incoming transfer");
+	for (const [content, saved] of [
+		[first, `${id}.bin`],
+		[second, `${id} (1).bin`],
+	] as const) {
+		const sending = send(`${id}.bin`, content);
+		await expect(request).toBeVisible({ timeout: 15_000 });
+		await answer(tauri, request, "Accept");
+		await expectSent(sending);
+		await expect(screen.getByText(saved, { exact: true })).toBeVisible();
+		expect(readFileSync(path.join(destination, saved)).equals(content)).toBe(true);
+	}
+});
+
 test("accept-a-transfer: a long name of the sender is shown whole", async ({
 	app,
 	screen,

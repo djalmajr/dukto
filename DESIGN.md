@@ -90,7 +90,7 @@ All app dialogs use the same neutral black, 40%-opacity overlay with a subtle bl
 
 All desktop dialog surfaces use the same 12-pixel corner radius and 20-pixel content padding at every window size. Keep these values in the shared dialog component, not in individual dialogs.
 
-Settings has an overlay and closes through its close control or a click on the overlay. Incoming transfer requests show the sender's platform, name, and hostname. They require an explicit accept or reject action, have no close control, and do not dismiss through the overlay.
+Settings has an overlay and closes through its close control, a click on the overlay, or Escape. Incoming transfer requests show the sender's platform, name, and hostname. They require an explicit accept or reject action, have no close control, and do not dismiss through the overlay.
 
 Place the outlined Check for updates action directly below the background receiving row. Keep the Settings footer informational, with the current version aligned left and Privacy aligned right. A successful manual check that finds no update appears as a transient toast; never persist that message in the dialog or show it after an automatic startup check.
 

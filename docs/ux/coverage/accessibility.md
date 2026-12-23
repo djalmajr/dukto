@@ -46,6 +46,7 @@ See [how to read this map](README.md).
 | C3 | test | e2e | `tests/e2e/keyboard.e2e.ts` | `use-settings-with-the-keyboard: the message for an empty name is announced` | Only this message |
 | C3 | gap | e2e |  |  | Cause each of the other messages and find its live region. |
 | C4 | test | e2e | `tests/e2e/keyboard.e2e.ts` | `use-settings-with-the-keyboard: Tab reaches every control and Enter on Close closes the dialog` | Only that it closes |
+| C4 | test | e2e | `tests/e2e/keyboard.e2e.ts` | `use-settings-with-the-keyboard: Escape closes the dialog and returns the focus` |  |
 | C4 | test | unit | `src/components/ui/dialog-focus.test.ts` | `each dialog returns the focus to what had it before` | Only the choice of the control |
 | C4 | test | e2e | `tests/e2e/keyboard.e2e.ts` | `use-settings-with-the-keyboard: fields and groups are named after their labels, and closing returns the focus` |  |
 | C4 | test | e2e | `tests/e2e/keyboard.e2e.ts` | `use-settings-with-the-keyboard: a click that does not focus the button still gets the focus back` | Opened with a click |
