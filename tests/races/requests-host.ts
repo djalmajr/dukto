@@ -6,7 +6,10 @@ type Store = typeof import("~/routes/-stores/transfers");
 /** What the native side is doing with one incoming transfer. */
 type Phase =
 	| "waiting"
+	/** An answer counted, and `transfer:accepted` is on its way. */
+	| "accepting"
 	| "receiving"
+	/** An answer counted, and `transfer:rejected` is on its way. */
 	| "refusing"
 	| "complete"
 	| "failed"
@@ -19,6 +22,13 @@ interface NativeRequest {
 	id: string;
 	peer: string;
 	phase: Phase;
+	/** The first answer given on the notification, whether it counted or not. */
+	notified?: "accept" | "reject";
+	/**
+	 * For a request withdrawn by its sender: whether an answer had already taken it off the screen
+	 * without a transfer. While that answer is still being processed, both outcomes are right.
+	 */
+	leftBefore?: "yes" | "no" | "unknown";
 }
 
 interface Answer {
@@ -27,8 +37,12 @@ interface Answer {
 	accepted: boolean;
 	/** Whether the native side has handled the answer. The reply may still be on its way. */
 	handled: boolean;
+	/** What the native side replies: whether this answer was the one that counted. */
+	counted: boolean;
 	state: "sent" | "replied" | "failed";
-	resolve: () => void;
+	/** Whether the interface has finished with the reply. */
+	settled: boolean;
+	resolve: (counted: boolean) => void;
 	reject: (reason: string) => void;
 }
 
@@ -36,31 +50,35 @@ export type Action =
 	| { op: "arrive"; peer: string }
 	| { op: "accept" | "reject" }
 	| { op: "handle" | "reply" | "break"; answer: string }
-	| { op: "expire" | "withdraw" | "refuse"; request: string }
+	| { op: "accept on notification" | "reject on notification"; request: string }
+	| { op: "expire" | "withdraw" | "start" | "refuse"; request: string }
 	| { op: "progress" | "complete" | "fail"; request: string }
 	| { op: "cancel" | "dismiss"; request: string };
 
 export interface Snapshot {
 	native: NativeRequest[];
-	answers: { id: string; request: string; handled: boolean; state: Answer["state"] }[];
+	answers: Pick<Answer, "id" | "request" | "accepted" | "handled" | "counted" | "state">[];
 	/** The request on the screen first, and then the ones behind it. */
 	shown: string[];
 	/** Requests that wait while no request is on the screen. */
 	hidden: string[];
+	/** The transfers on every card. A transfer without a sender has an empty `peer`. */
 	rows: { id: string; peer: string; status: string }[];
 	dismissed: string[];
 	/** Answers that went to a request other than the one on the screen. */
 	misdirected: string[];
 }
 
-const PEERS = ["peer-a", "peer-b"];
+const CARDS = ["peer-a", "peer-b", ""];
 let trial = 0;
 
 /**
  * The real transfer store and the real Tauri client, with the Rust side replaced at the IPC
- * boundary. The replacement follows `handle_authenticated_incoming`, `respond` and
- * `cancel_transfer`: an answer to a request that already ended does nothing, a refusal and the time
- * limit emit `transfer:rejected`, and a cancelled transfer emits nothing else.
+ * boundary. The replacement follows `handle_authenticated_incoming`, `TransferServer::respond`,
+ * `respond_transfer` and `cancel_transfer`: only the first answer counts, wherever it was given, and
+ * `respond_transfer` returns whether it did. An acceptance emits `transfer:accepted` before anything
+ * else about the transfer, a refusal and the time limit emit `transfer:rejected`, and a cancelled
+ * transfer emits nothing else. The event and the reply travel separately, in any order.
  */
 export class RequestsApp {
 	private readonly native: NativeRequest[] = [];
@@ -109,16 +127,23 @@ export class RequestsApp {
 				if (!answer || answer.state !== "sent" || answer.handled) return;
 				answer.handled = true;
 				const request = this.request(answer.request);
-				if (request.phase === "waiting") {
-					request.phase = answer.accepted ? "receiving" : "refusing";
-				}
+				answer.counted = this.decide(request, answer.accepted);
 				return;
 			}
 			case "reply": {
 				const answer = this.answers.find((candidate) => candidate.id === action.answer);
 				if (!answer || answer.state !== "sent" || !answer.handled) return;
 				answer.state = "replied";
-				answer.resolve();
+				answer.resolve(answer.counted);
+				return;
+			}
+			// Android answers from its notification, without the interface.
+			case "accept on notification":
+			case "reject on notification": {
+				const request = this.request(action.request);
+				const accepted = action.op === "accept on notification";
+				request.notified ??= accepted ? "accept" : "reject";
+				this.decide(request, accepted);
 				return;
 			}
 			// Android refuses an accept without storage access, and the request keeps waiting.
@@ -133,17 +158,26 @@ export class RequestsApp {
 				if (!this.advance(action.request, "waiting", "expired")) return;
 				await emit("transfer:rejected", action.request);
 				return;
+			case "start":
+				if (!this.advance(action.request, "accepting", "receiving")) return;
+				await emit("transfer:accepted", action.request);
+				return;
 			case "refuse":
 				if (!this.advance(action.request, "refusing", "refused")) return;
 				await emit("transfer:rejected", action.request);
 				return;
-			case "withdraw":
-				if (!this.advance(action.request, "waiting", "withdrawn")) return;
+			// The sender can also leave after an answer, before its event.
+			case "withdraw": {
+				const request = this.request(action.request);
+				if (!["waiting", "accepting", "refusing"].includes(request.phase)) return;
+				request.phase = "withdrawn";
+				request.leftBefore = this.leftScreen(request.id);
 				await emit("transfer:receive-error", {
 					transfer_id: action.request,
 					error: "Transfer cancelled by the remote peer",
 				});
 				return;
+			}
 			case "progress":
 				if (this.request(action.request).phase !== "receiving") return;
 				await emit("transfer:progress", {
@@ -184,15 +218,17 @@ export class RequestsApp {
 		const waiting = queue.map((request) => request.transfer_id);
 		return {
 			native: this.native.map((request) => ({ ...request })),
-			answers: this.answers.map(({ id, request, handled, state }) => ({
+			answers: this.answers.map(({ id, request, accepted, handled, counted, state }) => ({
 				id,
 				request,
+				accepted,
 				handled,
+				counted,
 				state,
 			})),
 			shown: current ? [current.transfer_id, ...waiting] : [],
 			hidden: current ? [] : waiting,
-			rows: PEERS.flatMap((peer) =>
+			rows: CARDS.flatMap((peer) =>
 				(this.store.getPeerTransfers(peer) ?? []).map(({ id, status }) => ({ id, peer, status })),
 			),
 			dismissed: [...this.dismissed],
@@ -205,21 +241,29 @@ export class RequestsApp {
 		const shown = this.store.incomingRequest.current?.transfer_id;
 		const sent = this.answers.length;
 		// The dialog shows a failed answer as a message, so the store must reject.
-		void (accepted ? this.store.acceptIncoming() : this.store.rejectIncoming()).catch(() => {});
-		for (const answer of this.answers.slice(sent)) {
+		const answering = accepted ? this.store.acceptIncoming() : this.store.rejectIncoming();
+		const given = this.answers.slice(sent);
+		void answering
+			.catch(() => {})
+			.then(() => {
+				for (const answer of given) answer.settled = true;
+			});
+		for (const answer of given) {
 			if (answer.request !== shown) this.misdirected.add(answer.request);
 		}
 	}
 
 	private async invoke(command: string, args: Record<string, unknown>) {
 		if (command === "respond_transfer") {
-			return new Promise<void>((resolve, reject) => {
+			return new Promise<boolean>((resolve, reject) => {
 				this.answers.push({
 					id: `answer-${this.answers.length + 1}`,
 					request: args.transferId as string,
 					accepted: args.accepted as boolean,
 					handled: false,
+					counted: false,
 					state: "sent",
+					settled: false,
 					resolve,
 					reject,
 				});
@@ -227,7 +271,11 @@ export class RequestsApp {
 		}
 		if (command === "cancel_transfer") {
 			const id = args.transferId as string;
-			if (!this.advance(id, "receiving", "cancelled")) {
+			// The transfer can be on its card before `transfer:accepted` arrives.
+			if (
+				!this.advance(id, "receiving", "cancelled") &&
+				!this.advance(id, "accepting", "cancelled")
+			) {
 				throw new Error(`Transfer ${id} is not active`);
 			}
 			await emit("transfer:cancelled", id);
@@ -235,6 +283,19 @@ export class RequestsApp {
 		}
 		// The store releases the files of failed sends. A receive has none.
 		throw new Error(`Unexpected command ${command}`);
+	}
+
+	/** Takes the first answer and tells whether this was the one. */
+	private decide(request: NativeRequest, accepted: boolean): boolean {
+		return this.advance(request.id, "waiting", accepted ? "accepting" : "refusing");
+	}
+
+	private leftScreen(id: string): NativeRequest["leftBefore"] {
+		const answer = this.answers.find(
+			(candidate) => candidate.request === id && candidate.state === "replied",
+		);
+		if (!answer || (answer.counted && answer.accepted)) return "no";
+		return answer.settled ? "yes" : "unknown";
 	}
 
 	/** A round can offer the same step twice, but the native side only takes it once. */

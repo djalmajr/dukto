@@ -30,6 +30,7 @@ jobs:
       - run: bun run lint
       - run: bun run site:check
       - run: bun test --isolate
+      - run: bun run test:tear
       - run: bun run site:build
       - run: node scripts/check-site.mjs
       - run: cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check

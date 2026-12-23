@@ -18,6 +18,7 @@ See [how to read this map](README.md).
 | C4 | test | rust | `src-tauri/src/transfer/receiver.rs` | `large_file_roundtrip_confirms_every_byte_after_acceptance` |  |
 | C4 | test | rust | `src-tauri/src/transfer/server.rs` | `accepted_transfer_notifies_the_request_and_the_result` |  |
 | C5 | test | unit | `src/routes/-stores/transfers.test.ts` | `keeps concurrent transfers independent and incoming approvals ordered and recoverable` |  |
+| C5 | test | tear | `tests/races/requests.tear.ts` | `incoming requests are answered once and leave the screen when they end` |  |
 | C6 | test | unit | `src/routes/-stores/transfers.test.ts` | `keeps concurrent transfers independent and incoming approvals ordered and recoverable` | Only that the request stays |
 | C6 | gap | e2e |  |  | Make respond_transfer fail and read the message. |
 | C7 | test | unit | `src/routes/-stores/transfers.test.ts` | `keeps concurrent transfers independent and incoming approvals ordered and recoverable` |  |
@@ -35,7 +36,7 @@ See [how to read this map](README.md).
 | C1 | test | e2e | `tests/e2e/receive.e2e.ts` | `reject-a-transfer: Reject saves nothing and tells the sender` |  |
 | C2 | test | rust | `src-tauri/src/transfer/server.rs` | `rejected_transfer_notifies_only_the_request` |  |
 | C2 | test | unit | `src/routes/-stores/transfers.test.ts` | `keeps concurrent transfers independent and incoming approvals ordered and recoverable` | The sending side |
-| C3 | test | tear | `tests/races/requests.tear.ts` | `incoming requests are answered once and leave the screen when they end` |  |
+| C3 | test | tear | `tests/races/requests.tear.ts` | `incoming requests are answered once and leave the screen when they end` | Also when the notification answers first |
 | C4 | test | rust | `src-tauri/src/commands/internet.rs` | `only_per_transfer_outcomes_keep_the_authenticated_session_ready` | The classification |
 | C4 | gap | rust |  |  | Refuse one transfer in a real session and complete the next one. |
 
@@ -58,8 +59,10 @@ See [how to read this map](README.md).
 | --- | --- | --- | --- | --- | --- |
 | C1 | test | unit | `src/routes/-stores/transfers.test.ts` | `keeps concurrent transfers independent and incoming approvals ordered and recoverable` |  |
 | C2 | test | unit | `src/routes/-stores/transfers.test.ts` | `keeps concurrent transfers independent and incoming approvals ordered and recoverable` |  |
+| C2 | test | tear | `tests/races/requests.tear.ts` | `incoming requests are answered once and leave the screen when they end` |  |
 | C3 | test | unit | `src/routes/-stores/transfers.test.ts` | `keeps concurrent transfers independent and incoming approvals ordered and recoverable` |  |
-| C4 | test | tear | `tests/races/requests.tear.ts` | `incoming requests are answered once and leave the screen when they end` |  |
+| C3 | test | tear | `tests/races/requests.tear.ts` | `incoming requests are answered once and leave the screen when they end` |  |
+| C4 | test | tear | `tests/races/requests.tear.ts` | `incoming requests are answered once and leave the screen when they end` | With answers on the screen and on the notification |
 
 ## keep-both-files-with-the-same-name
 

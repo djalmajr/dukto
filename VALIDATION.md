@@ -22,7 +22,7 @@ Check each one first and record the version. A missing precondition makes the it
 - integration: manual: the CI jobs `validate` and `Desktop` run the `cargo test` commands in `.github/workflows/ci.yml` on Linux, Windows, and macOS
 - contract: n/a: the app publishes no API for other projects. The Rust tests of the transfer header check compatibility with older versions.
 - e2e: `bun run test:e2e` on macOS or Linux, on a computer with a screen. It covers a few flows so far. The [coverage map](docs/ux/coverage/README.md) lists the criteria that still need a test, and people follow the [manual UI tests](docs/guides/manual-ui-tests.md) for them.
-- mutation: n/a: the project has no mutation tool. `bun run test:tear` replays the failures of 17 planted defects.
+- mutation: n/a: the project has no mutation tool. `bun run test:tear` replays the failures of 20 planted defects.
 - design: manual: compare the changed screens with `DESIGN.md` in both themes, on desktop and touch sizes
 
 ## Items
@@ -30,7 +30,7 @@ Check each one first and record the version. A missing precondition makes the it
 1. Format, lint, and types (required): `bun run lint`. Evidence: the output and exit code 0.
 2. Unit tests (required): `bun run test`. Evidence: the totals, with 0 failures.
 3. Usage catalog (required): `bun run ux:audit`. Evidence: the line with the totals and exit code 0.
-4. Order of transfer events (required when `src/routes/-stores/transfers.ts`, `src/helpers/tauri.ts`, or the send commands change): `bun run test:tear`. Evidence: every replay and the search pass.
+4. Order of transfer events (required when `src/routes/-stores/transfers.ts`, `src/helpers/tauri.ts`, the send commands, or the way `TransferServer` handles answers change): `bun run test:tear`. Evidence: every replay and the search pass.
 5. Native tests (required when Rust code changes): the CI jobs `validate`, `Desktop`, and `desktop-update-guard`. Evidence: the link to the green run on the commit.
 6. Discovery on a real network (required when `src-tauri/src/discovery` changes): CI skips the tests that need multicast, so run the discovery tests on a computer with a network. Evidence: the test output.
 7. Two devices (required when a transfer, the native file dialogs, or the window behavior change): the matching part of the [manual UI tests](docs/guides/manual-ui-tests.md). Evidence: the direction, the case, and the observed result.
