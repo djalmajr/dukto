@@ -1,4 +1,4 @@
-import { For, type JSX, Show } from "solid-js";
+import { For, type JSX, Show, createEffect, createMemo, createSignal, onCleanup } from "solid-js";
 import PlatformIcon from "~/components/platform-icon";
 import { Button } from "~/components/ui/button";
 import {
@@ -21,6 +21,9 @@ import CarbonImage from "~icons/carbon/image";
 import CarbonLogout from "~icons/carbon/logout";
 import CarbonOverflowMenuVertical from "~icons/carbon/overflow-menu-vertical";
 import CarbonRenew from "~icons/carbon/renew";
+
+/** How long the last speed stays on the screen after the bytes stop coming. */
+const STALLED_AFTER_MS = 5_000;
 
 export interface TransferSlot {
 	id: string;
@@ -86,7 +89,10 @@ function PeerIdentity(props: {
 			</span>
 			<div class="min-w-0 flex-1">
 				<div class="flex min-w-0 items-center gap-2">
-					<p class="truncate text-sm font-semibold leading-5 tracking-[-0.15px]">
+					<p
+						class="truncate text-sm font-semibold leading-5 tracking-[-0.15px]"
+						title={props.peer.display_name}
+					>
 						{props.peer.display_name}
 					</p>
 					<Show when={props.badge}>
@@ -126,6 +132,14 @@ function TransferRow(props: {
 	const isAborting = () => isWaiting() || isActive();
 	const isError = () => props.slot.status === "error";
 	const isDone = () => props.slot.status === "complete";
+	const bytesSent = createMemo(() => props.slot.bytesSent);
+	const [stalled, setStalled] = createSignal(false);
+	createEffect(() => {
+		bytesSent();
+		setStalled(false);
+		const timer = setTimeout(() => setStalled(true), STALLED_AFTER_MS);
+		onCleanup(() => clearTimeout(timer));
+	});
 	const itemPercent = (item: TransferItemSlot) => {
 		if (item.completed) return 100;
 		if (item.bytes_total <= 0) return 0;
@@ -161,8 +175,12 @@ function TransferRow(props: {
 						"text-error-foreground": isError(),
 					}}
 				>
-					{label()}
-					<Show when={isActive() && props.slot.speed}> &middot; {props.slot.speed}</Show>
+					{/* The speed stays out, or a screen reader would read it at every change. */}
+					<output>{label()}</output>
+					<Show when={isActive() && !stalled() && props.slot.speed}>
+						{" "}
+						&middot; {props.slot.speed}
+					</Show>
 				</span>
 				<Show when={!isError()}>
 					<span class="shrink-0 tabular-nums text-muted-foreground">

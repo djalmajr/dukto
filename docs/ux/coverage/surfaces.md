@@ -1,0 +1,36 @@
+# Surfaces
+
+Every screen, dialog, and message that a person can reach. A new one needs a line here and a flow.
+
+| Surface | Source | Flows |
+| --- | --- | --- |
+| Empty device list | `src/components/empty-state.tsx` | `find-nearby-device` |
+| Device list and order | `src/routes/-components/peers/host-order.tsx` | `reorder-devices`, `reorder-with-the-keyboard` |
+| Message when the order cannot be saved | `src/routes/-components/peers/peer-list.tsx` | `reorder-devices` |
+| Device card and actions menu | `src/routes/-components/peers/peer-card.tsx` | `send-files-from-menu`, `send-with-the-keyboard`, `transfer-and-disconnect` |
+| Drop highlight | `src/routes/-components/transfers/drop-zone.tsx` | `send-by-drag-and-drop` |
+| Preview of the selection | `src/routes/-components/transfers/send-preview.tsx` | `change-selection-before-sending`, `send-from-phone-library` |
+| Transfer rows: waiting, active, completed, failed | `src/routes/-components/peers/peer-card.tsx` | `send-files-from-menu`, `send-to-several-devices`, `send-refused-or-expired`, `send-without-network`, `cancel-a-send`, `stop-or-lose-a-receive` |
+| Error message above the list | `src/components/error-display.tsx` | `send-files-from-menu`, `postpone-an-update` |
+| Incoming transfer dialog | `src/routes/-components/transfers/incoming-request.tsx` | `accept-a-transfer`, `reject-a-transfer`, `let-a-request-expire`, `answer-several-requests`, `allow-storage-on-android`, `answer-with-the-keyboard` |
+| Title bar and phone header | `src/routes/__root.tsx` | `open-the-received-files`, `change-the-device-name`, `invite-by-link-or-qr` |
+| Window buttons on Windows | `src/components/window-controls.tsx` | `close-the-window-and-keep-receiving`, `close-the-window-and-quit` |
+| Message when the folder cannot be opened | `src/routes/__root.tsx` | `open-the-received-files` |
+| Internet dialog: create or paste | `src/routes/-components/peers/remote-peer-entry.tsx` | `invite-by-link-or-qr`, `join-by-link` |
+| Internet dialog: invitation with QR code | `src/routes/-components/peers/remote-peer-entry.tsx` | `invite-by-link-or-qr`, `cancel-or-expire-an-invitation` |
+| Internet dialog: pairing code | `src/routes/-components/peers/remote-peer-entry.tsx` | `confirm-a-pairing-code` |
+| Internet dialog: already connected | `src/routes/-components/peers/remote-peer-entry.tsx` | `transfer-and-disconnect` |
+| State of the invitation | `src/routes/-components/peers/remote-session-status.tsx` | `cancel-or-expire-an-invitation` |
+| Internet card, with Direct or Relay | `src/routes/-components/peers/remote-peer-entry.tsx` | `join-by-link`, `transfer-and-disconnect`, `lose-the-internet-connection` |
+| Internet messages: copied, shared, failed | `src/routes/-components/peers/remote-peer-entry.tsx` | `invite-by-link-or-qr`, `join-by-link`, `lose-the-internet-connection` |
+| Settings | `src/routes/-components/settings/settings-modal.tsx` | `change-the-device-name`, `change-the-destination-folder`, `change-the-look-and-language`, `turn-notifications-on-and-off`, `turn-background-receiving-on-and-off`, `read-the-privacy-policy`, `keep-dukto-open-on-iphone`, `use-settings-with-the-keyboard` |
+| Messages of the switches | `src/routes/-components/settings/setting-switch.tsx` | `close-the-window-and-quit`, `allow-notifications-on-a-phone`, `receive-in-background-on-android` |
+| Message with the latest version | `src/routes/-components/settings/settings-modal.tsx` | `check-for-updates` |
+| Update dialog | `src/routes/-components/settings/update-available-dialog.tsx` | `install-an-update`, `postpone-an-update` |
+| Tray icon and menu | `src-tauri/src/platform/desktop_lifecycle.rs` | `use-the-tray-menu`, `close-the-window-and-keep-receiving` |
+| System notifications | `src-tauri/src/notifications.rs` | `answer-from-a-notification` |
+| Notification permission of the system | `src/helpers/notification-permission.ts` | `allow-notifications-on-a-phone`, `receive-in-background-on-android` |
+| Storage permission and pickers on Android | `src-tauri/android/DestinationPlugin.kt` | `allow-storage-on-android`, `change-the-destination-folder`, `send-from-phone-library` |
+| Old WebView dialog on Android | `src-tauri/android/WebViewCheck.kt` | `update-an-old-android-webview` |
+
+`src/routes/-components/transfers/peer-selector.tsx` has a device picker that no screen uses, so it has no flow.

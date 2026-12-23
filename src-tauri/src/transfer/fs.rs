@@ -140,18 +140,24 @@ pub fn sanitize_name(name: &str) -> String {
         .map(|c| if c.is_control() { '_' } else { c })
         .collect();
 
-    // Windows reserved names
+    // Windows drops trailing dots and spaces, so remove them before looking for
+    // a reserved name.
+    sanitized = sanitized.trim_end_matches(['.', ' ']).to_string();
+
+    // Windows reserved names. It also ignores spaces before the extension.
     let reserved = [
         "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
         "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
     ];
-    let name_upper = sanitized.split('.').next().unwrap_or("").to_uppercase();
+    let name_upper = sanitized
+        .split('.')
+        .next()
+        .unwrap_or("")
+        .trim_end()
+        .to_uppercase();
     if reserved.contains(&name_upper.as_str()) {
         sanitized = format!("_{}", sanitized);
     }
-
-    // Trim trailing dots and spaces (Windows issue)
-    sanitized = sanitized.trim_end_matches(['.', ' ']).to_string();
 
     if sanitized.is_empty() {
         sanitized = "_unnamed".to_string();
@@ -194,6 +200,7 @@ pub fn resolve_conflict(path: &Path) -> PathBuf {
 mod tests {
     use super::*;
     use std::fs;
+    use tear_pbt::prelude::*;
 
     fn temp_dir(suffix: &str) -> PathBuf {
         let dir =
@@ -306,6 +313,8 @@ mod tests {
         assert_eq!(sanitize_name("CON.txt"), "_CON.txt");
         assert_eq!(sanitize_name("nul"), "_nul");
         assert_eq!(sanitize_name("COM1"), "_COM1");
+        assert_eq!(sanitize_name("CON "), "_CON");
+        assert_eq!(sanitize_name("CON .txt"), "_CON .txt");
     }
 
     #[test]
@@ -378,5 +387,70 @@ mod tests {
         );
 
         fs::remove_dir_all(&dir).ok();
+    }
+
+    // --- any received name ---
+
+    fn received_name() -> Gen<String> {
+        let similar =
+            gens::constant_from(["a_", "a?", "a:", "A_", "a_ ", "a_.", "\u{e9}_", "e\u{301}?"])
+                .map(str::to_string);
+        let pieces = gens::constant_from(["a", "_", "?", ".", " ", "\u{7}", ".txt"]);
+        gens::frequency([
+            (2, similar),
+            (1, gens::vec(pieces, 0..=4).map(|pieces| pieces.concat())),
+            (1, gens::string().max_len(8)),
+        ])
+    }
+
+    #[test]
+    fn different_names_never_resolve_to_the_same_file() {
+        let names = gens::unique_vec(received_name(), 2..=4);
+        property(names, |cx, names: Vec<String>| {
+            let dir = temp_dir("names");
+            let mut saved = Vec::new();
+            for name in &names {
+                let requested = dir.join(sanitize_name(name));
+                let path = resolve_conflict(&requested);
+                if path != requested {
+                    cx.collect("renamed");
+                }
+                // A name with a separator needs a folder that only the receiver creates.
+                if fs::write(&path, name).is_ok() {
+                    saved.push((path, name));
+                }
+            }
+            for (path, name) in saved {
+                prop_assert_eq!(&fs::read_to_string(path).unwrap(), name);
+            }
+            fs::remove_dir_all(dir).unwrap();
+        })
+        .cover("renamed", 15.0)
+        .failure_dir("none")
+        .check();
+    }
+
+    /// A clean name must not need more cleaning.
+    #[test]
+    fn sanitized_names_are_already_clean() {
+        property(received_name(), |_, name: String| {
+            let clean = sanitize_name(&name);
+            prop_assert_eq!(sanitize_name(&clean), clean);
+        })
+        .failure_dir("none")
+        .check();
+    }
+
+    #[test]
+    fn reserved_windows_names_are_always_changed() {
+        let reserved = gens::constant_from(["CON", "nul", "Aux", "COM1", "LPT9"]);
+        let suffix = gens::constant_from(["", ".", " ", ".txt", " .txt", ".."]);
+        property(gens::tuple((reserved, suffix)), |_, (reserved, suffix)| {
+            let clean = sanitize_name(&format!("{reserved}{suffix}"));
+            let stem = clean.split('.').next().unwrap_or_default();
+            prop_assert_ne!(stem.trim_end(), reserved);
+        })
+        .failure_dir("none")
+        .check();
     }
 }

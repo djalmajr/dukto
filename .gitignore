@@ -3,6 +3,8 @@
 !.env.example
 
 # Temporary files
+.e2e/
+.tmp/
 .cache
 .dirinfo
 .tanstack
@@ -49,3 +51,4 @@ app-icon.png
 # CLAUDE.md files (except root)
 **/CLAUDE.md
 !/CLAUDE.md
+.tear-failures/

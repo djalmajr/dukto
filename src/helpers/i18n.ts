@@ -1,3 +1,4 @@
+import { invoke } from "@tauri-apps/api/core";
 import i18n from "i18next";
 import LanguageDetector from "i18next-browser-languagedetector";
 import { createSignal } from "solid-js";
@@ -23,11 +24,21 @@ i18n.use(LanguageDetector).init({
 	supportedLngs: ["en", "es", "pt"],
 });
 
+/** The tray menu and the notifications are written by the native side. */
+function sendLanguageToNative(lang: string) {
+	invoke("set_language", { language: lang }).catch((error) => {
+		console.error("Could not set the native language", error);
+	});
+}
+
+sendLanguageToNative(i18n.language);
+
 const [language, setLanguage] = createSignal(i18n.language);
 
 export function changeLanguage(lang: string) {
 	i18n.changeLanguage(lang);
 	setLanguage(lang);
+	sendLanguageToNative(lang);
 }
 
 export function t(key: string, options?: Record<string, unknown>): string {
