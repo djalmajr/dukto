@@ -63,7 +63,9 @@ mod app_runner {
 
         #[cfg(target_os = "android")]
         {
-            builder = builder.plugin(crate::platform::android_destination::init());
+            builder = builder
+                .plugin(crate::platform::android_destination::init())
+                .plugin(crate::platform::android_background::init());
         }
 
         #[cfg(all(
@@ -243,6 +245,8 @@ mod app_runner {
             .expect("error while building Dukto")
             .run(|app, event| {
                 crate::notifications::handle_run_event(&event);
+                #[cfg(target_os = "android")]
+                crate::platform::android_background::handle_run_event(app, &event);
                 #[cfg(all(
                     feature = "desktop",
                     not(any(target_os = "ios", target_os = "android"))

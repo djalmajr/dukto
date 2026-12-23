@@ -7,14 +7,17 @@ use tauri::{AppHandle, Manager, RunEvent, Runtime, WindowEvent};
 use tauri_plugin_notification::Notification;
 
 use crate::native_text::native_text;
+use crate::platform::android_background::{self, Call};
 use crate::state::app_state::AppState;
 use crate::state::device::DeviceIdentity;
 
 const MAIN_WINDOW: &str = "main";
 const MAX_NAME_CHARS: usize = 64;
 
-/// Focus reported by the event loop. Android has no way to ask for it.
-static FOCUSED: AtomicBool = AtomicBool::new(true);
+/// Focus reported by the event loop. Android has no way to ask for it. Windows
+/// gives it to the web view, so asking the window always says no. An app may
+/// open in the background on Windows, but not on Android.
+static FOCUSED: AtomicBool = AtomicBool::new(!cfg!(target_os = "windows"));
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NotificationKind {
@@ -40,11 +43,16 @@ fn is_direction_mark(character: char) -> bool {
     )
 }
 
+/// Not allowed in XML, which Windows uses for notifications.
+fn is_invalid_in_xml(character: char) -> bool {
+    matches!(character, '\u{fffe}' | '\u{ffff}')
+}
+
 /// Make a name from the network safe to show on one short line.
 fn clean_name(name: &str) -> String {
     let single_line: String = name
         .chars()
-        .filter(|character| !is_direction_mark(*character))
+        .filter(|character| !is_direction_mark(*character) && !is_invalid_in_xml(*character))
         .map(|character| match character {
             // Unicode line and paragraph separators are not control characters.
             '\u{2028}' | '\u{2029}' => ' ',
@@ -113,30 +121,125 @@ fn escape_markup(body: &str) -> String {
         .replace('>', "&gt;")
 }
 
-/// Notify on a separate thread, so that a slow or failing notification never
-/// affects the transfer.
-pub fn notify<R: Runtime>(
+/// The notification of a request that waits for an answer. Dropping it takes
+/// the notification away, however the request ended.
+pub struct RequestNotification<R: Runtime> {
+    app: AppHandle<R>,
+    transfer_id: String,
+    shown: Option<tauri::async_runtime::JoinHandle<()>>,
+}
+
+impl<R: Runtime> Drop for RequestNotification<R> {
+    fn drop(&mut self) {
+        let app = self.app.clone();
+        let transfer_id = std::mem::take(&mut self.transfer_id);
+        let shown = self.shown.take();
+        tauri::async_runtime::spawn(async move {
+            // It may still be on its way to the system.
+            if let Some(shown) = shown {
+                let _ = shown.await;
+            }
+            android_background::send(&app, Call::WithdrawRequest { transfer_id });
+        });
+    }
+}
+
+#[must_use = "the notification goes away when this is dropped"]
+pub fn notify_incoming<R: Runtime>(
     app: &AppHandle<R>,
-    kind: NotificationKind,
+    transfer_id: &str,
+    item_count: u32,
+    sender: Option<DeviceIdentity>,
+) -> RequestNotification<R> {
+    let shown = notify(
+        app,
+        NotificationKind::Incoming,
+        transfer_id,
+        item_count,
+        sender,
+    );
+    RequestNotification {
+        app: app.clone(),
+        transfer_id: transfer_id.to_owned(),
+        shown: Some(shown),
+    }
+}
+
+pub fn notify_received<R: Runtime>(
+    app: &AppHandle<R>,
+    transfer_id: &str,
     item_count: u32,
     sender: Option<DeviceIdentity>,
 ) {
+    notify(
+        app,
+        NotificationKind::Received,
+        transfer_id,
+        item_count,
+        sender,
+    );
+}
+
+/// Notify on a separate thread, so that a slow or failing notification never
+/// affects the transfer.
+fn notify<R: Runtime>(
+    app: &AppHandle<R>,
+    kind: NotificationKind,
+    transfer_id: &str,
+    item_count: u32,
+    sender: Option<DeviceIdentity>,
+) -> tauri::async_runtime::JoinHandle<()> {
     let app = app.clone();
+    let transfer_id = transfer_id.to_owned();
     tauri::async_runtime::spawn_blocking(move || {
         let settings = app.state::<AppState>().get_settings();
         if !should_notify(settings.notifications, is_focused(&app)) {
             return;
         }
-        let message = message(
-            kind,
-            settings.language.as_deref(),
-            item_count,
-            sender.as_ref(),
-        );
-        if let Err(error) = show(&app, message) {
+        let language = settings.language.as_deref();
+        let message = message(kind, language, item_count, sender.as_ref());
+        if uses_android_background(&app) {
+            let call = android_call(kind, language, transfer_id, message);
+            android_background::send(&app, call);
+        } else if let Err(error) = show(&app, message) {
             tracing::warn!(%error, ?kind, "Could not show the notification");
         }
-    });
+    })
+}
+
+fn uses_android_background<R: Runtime>(app: &AppHandle<R>) -> bool {
+    #[cfg(test)]
+    if app
+        .try_state::<android_background::test_support::Recorder>()
+        .is_some()
+    {
+        return true;
+    }
+    let _ = app;
+    cfg!(target_os = "android")
+}
+
+fn android_call(
+    kind: NotificationKind,
+    language: Option<&str>,
+    transfer_id: String,
+    Message { title, body }: Message,
+) -> Call {
+    let texts = native_text(language);
+    match kind {
+        NotificationKind::Incoming => Call::ShowRequest {
+            transfer_id,
+            title,
+            body,
+            accept: texts.accept,
+            reject: texts.reject,
+        },
+        NotificationKind::Received => Call::ShowReceived {
+            transfer_id,
+            title,
+            body,
+        },
+    }
 }
 
 fn show<R: Runtime>(app: &AppHandle<R>, mut message: Message) -> Result<(), String> {
@@ -166,8 +269,22 @@ fn is_focused<R: Runtime>(app: &AppHandle<R>) -> bool {
     if cfg!(target_os = "android") {
         return FOCUSED.load(Ordering::SeqCst);
     }
-    app.get_webview_window(MAIN_WINDOW)
-        .is_some_and(|window| window.is_focused().unwrap_or(false))
+    let Some(window) = app.get_webview_window(MAIN_WINDOW) else {
+        return false;
+    };
+    if cfg!(target_os = "windows") {
+        return reported_focus_counts(
+            FOCUSED.load(Ordering::SeqCst),
+            window.is_visible().unwrap_or(false),
+            window.is_minimized().unwrap_or(true),
+        );
+    }
+    window.is_focused().unwrap_or(false)
+}
+
+/// The last report may be older than the window being hidden or minimized.
+fn reported_focus_counts(reported: bool, visible: bool, minimized: bool) -> bool {
+    reported && visible && !minimized
 }
 
 fn focus_change(event: &RunEvent) -> Option<bool> {
@@ -206,10 +323,23 @@ pub fn permission<R: Runtime>(app: &AppHandle<R>) -> Result<String, String> {
 
 /// Blocks on mobile until the user answers. Never call it on the main thread.
 pub fn request_permission<R: Runtime>(app: &AppHandle<R>) -> Result<String, String> {
-    notification(app)?
-        .request_permission()
-        .map(|state| permission_name(state).to_owned())
-        .map_err(|error| error.to_string())
+    request_unless_granted(permission(app)?, || {
+        notification(app)?
+            .request_permission()
+            .map(|state| permission_name(state).to_owned())
+            .map_err(|error| error.to_string())
+    })
+}
+
+/// Android never answers a request for a permission it already granted.
+fn request_unless_granted(
+    current: String,
+    request: impl FnOnce() -> Result<String, String>,
+) -> Result<String, String> {
+    if current == "granted" {
+        return Ok(current);
+    }
+    request()
 }
 
 #[cfg(test)]
@@ -347,6 +477,73 @@ mod tests {
             body(1, Some(&sender)),
             format!("1 item from {}", "a".repeat(64))
         );
+    }
+
+    #[test]
+    fn characters_that_windows_rejects_are_removed_from_names() {
+        let sender = device("\u{fffe}A\u{ffff}na", "la\u{ffff}b\u{fffd}");
+        assert_eq!(body(1, Some(&sender)), "1 item from Ana@lab\u{fffd}");
+        let sender = device("\u{fffe}", "\u{ffff}");
+        assert_eq!(body(1, Some(&sender)), "1 item from another device");
+    }
+
+    #[test]
+    fn reported_focus_counts_only_for_a_window_on_screen() {
+        assert!(reported_focus_counts(true, true, false));
+        assert!(!reported_focus_counts(false, true, false));
+        assert!(!reported_focus_counts(true, false, false));
+        assert!(!reported_focus_counts(true, true, true));
+    }
+
+    #[test]
+    fn permission_is_requested_only_when_it_is_not_granted() {
+        let granted = request_unless_granted("granted".into(), || panic!("it never answers"));
+        assert_eq!(granted, Ok("granted".to_owned()));
+        for (current, answer) in [
+            ("denied", Ok("granted".to_owned())),
+            ("prompt", Ok("denied".to_owned())),
+            ("denied", Err("no activity".to_owned())),
+        ] {
+            assert_eq!(
+                request_unless_granted(current.into(), || answer.clone()),
+                answer
+            );
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn request_is_withdrawn_only_after_it_was_shown() {
+        use std::time::Duration;
+
+        use android_background::test_support::Recorder;
+        use tauri::test::{mock_builder, mock_context, noop_assets};
+
+        let app = mock_builder()
+            .build(mock_context(noop_assets()))
+            .expect("failed to build the mock app");
+        app.manage(Recorder::default());
+        let show = Call::ShowReceived {
+            transfer_id: "one".into(),
+            title: "slow".into(),
+            body: String::new(),
+        };
+        let (handle, slow) = (app.handle().clone(), show.clone());
+        let shown = tauri::async_runtime::spawn_blocking(move || {
+            std::thread::sleep(Duration::from_millis(300));
+            android_background::send(&handle, slow);
+        });
+        drop(RequestNotification {
+            app: app.handle().clone(),
+            transfer_id: "one".into(),
+            shown: Some(shown),
+        });
+
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        let calls = app.state::<Recorder>().0.lock().unwrap().clone();
+        let withdraw = Call::WithdrawRequest {
+            transfer_id: "one".into(),
+        };
+        assert_eq!(calls, [show, withdraw]);
     }
 
     #[test]
