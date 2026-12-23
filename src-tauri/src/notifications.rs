@@ -32,10 +32,19 @@ pub fn should_notify(enabled: bool, focused: bool) -> bool {
     enabled && !focused
 }
 
+/// Invisible characters that can reorder the text around them.
+fn is_direction_mark(character: char) -> bool {
+    matches!(
+        character,
+        '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'
+    )
+}
+
 /// Make a name from the network safe to show on one short line.
 fn clean_name(name: &str) -> String {
     let single_line: String = name
         .chars()
+        .filter(|character| !is_direction_mark(*character))
         .map(|character| match character {
             // Unicode line and paragraph separators are not control characters.
             '\u{2028}' | '\u{2029}' => ' ',
@@ -97,6 +106,13 @@ pub fn message(
     }
 }
 
+/// Linux desktops may read the body as markup.
+fn escape_markup(body: &str) -> String {
+    body.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+}
+
 /// Notify on a separate thread, so that a slow or failing notification never
 /// affects the transfer.
 pub fn notify<R: Runtime>(
@@ -123,7 +139,10 @@ pub fn notify<R: Runtime>(
     });
 }
 
-fn show<R: Runtime>(app: &AppHandle<R>, message: Message) -> Result<(), String> {
+fn show<R: Runtime>(app: &AppHandle<R>, mut message: Message) -> Result<(), String> {
+    if cfg!(target_os = "linux") {
+        message.body = escape_markup(&message.body);
+    }
     #[cfg(test)]
     if let Some(sink) = app.try_state::<test_support::Sink>() {
         return (sink.0)(message);
@@ -288,6 +307,56 @@ mod tests {
     fn control_characters_in_names_become_spaces() {
         let sender = device("An\r\na\0B\u{7f}\u{85}C\u{2028}D\u{2029}E\u{1b}", "la\nb");
         assert_eq!(body(1, Some(&sender)), "1 item from An  a B  C D E@la b");
+    }
+
+    #[test]
+    fn direction_marks_are_removed_from_names() {
+        let marks = [
+            '\u{061c}', '\u{200e}', '\u{200f}', '\u{202a}', '\u{202b}', '\u{202c}', '\u{202d}',
+            '\u{202e}', '\u{2066}', '\u{2067}', '\u{2068}', '\u{2069}',
+        ];
+        for mark in marks {
+            let sender = device(
+                &format!("{mark}A{mark}na"),
+                &format!("lab.lo{mark}cal{mark}"),
+            );
+            assert_eq!(
+                body(1, Some(&sender)),
+                "1 item from Ana@lab",
+                "U+{:04X}",
+                u32::from(mark)
+            );
+        }
+        let only_marks: String = marks.iter().collect();
+        assert_eq!(
+            body(1, Some(&device(&only_marks, &only_marks))),
+            "1 item from another device"
+        );
+        // Neighbors of the removed ranges stay.
+        let sender = device("a\u{200d}\u{2010}\u{202f}\u{2065}\u{206a}b", "");
+        assert_eq!(
+            body(1, Some(&sender)),
+            "1 item from a\u{200d}\u{2010}\u{202f}\u{2065}\u{206a}b"
+        );
+    }
+
+    #[test]
+    fn names_are_cut_after_direction_marks_are_removed() {
+        let sender = device(&"\u{202e}a".repeat(100), "");
+        assert_eq!(
+            body(1, Some(&sender)),
+            format!("1 item from {}", "a".repeat(64))
+        );
+    }
+
+    #[test]
+    fn markup_is_escaped_once() {
+        assert_eq!(
+            escape_markup("1 item from <b>A & B</b>@lab"),
+            "1 item from &lt;b&gt;A &amp; B&lt;/b&gt;@lab"
+        );
+        assert_eq!(escape_markup("&lt;b&gt;"), "&amp;lt;b&amp;gt;");
+        assert_eq!(escape_markup("Ana@lab"), "Ana@lab");
     }
 
     #[test]

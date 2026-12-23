@@ -105,6 +105,10 @@ impl AppState {
         if !crate::native_text::is_supported(&language) {
             return Err("unsupported language".to_owned());
         }
+        // The interface sends the language every time it opens.
+        if self.get_settings().language.as_deref() == Some(language.as_str()) {
+            return Ok(());
+        }
         self.update_settings(|settings| settings.language = Some(language))
             .map_err(|error| error.to_string())
     }
@@ -311,6 +315,23 @@ mod tests {
                 Some(language)
             );
         }
+    }
+
+    #[test]
+    fn language_is_written_only_when_it_changes() {
+        let state = make_state();
+        let file = state.data_dir.join("settings.json");
+        state.set_language("pt".into()).unwrap();
+
+        std::fs::write(&file, "untouched").unwrap();
+        state.set_language("pt".into()).unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "untouched");
+
+        state.set_language("es".into()).unwrap();
+        assert_eq!(
+            Settings::load(&state.data_dir).language.as_deref(),
+            Some("es")
+        );
     }
 
     #[test]
