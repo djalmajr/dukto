@@ -116,8 +116,11 @@ impl<R: Runtime> DesktopTray<R> {
 /// Omarchy paints an icon in the color of its bar when the name ends in
 /// `-symbolic`. Other desktops keep the app icon, because one that does not
 /// paint it could show white on white.
+///
+/// Qt also looks up the part before the last hyphen, and before the folder of
+/// the app. That part must not be `dukto`, the name of the installed app icon.
 #[cfg(target_os = "linux")]
-const SYMBOLIC_ICON: &str = "dukto-symbolic";
+const SYMBOLIC_ICON: &str = "dukto_tray-symbolic";
 
 /// Tauri always names the icon file itself, so the name is changed afterwards.
 #[cfg(target_os = "linux")]
@@ -126,8 +129,9 @@ fn follow_bar_color<R: Runtime>(app: &AppHandle<R>, icon: &TrayIcon<R>) -> tauri
     write_symbolic_icon(&folder)?;
     icon.with_inner_tray_icon(move |icon| {
         // SAFETY: the pointer is valid during this call. The value only wraps
-        // the pointer of the indicator and frees nothing, so a copy is fine.
-        let mut indicator = unsafe { std::ptr::read(icon.app_indicator()) };
+        // the pointer of the indicator, and the copy never frees it.
+        let mut indicator =
+            std::mem::ManuallyDrop::new(unsafe { std::ptr::read(icon.app_indicator()) });
         indicator.set_icon_theme_path(&folder.to_string_lossy());
         indicator.set_icon_full(SYMBOLIC_ICON, "Dukto");
     })
@@ -138,7 +142,7 @@ fn write_symbolic_icon(folder: &std::path::Path) -> std::io::Result<()> {
     std::fs::create_dir_all(folder)?;
     std::fs::write(
         folder.join(SYMBOLIC_ICON).with_extension("svg"),
-        include_bytes!("../../icons/tray/dukto-symbolic.svg"),
+        include_bytes!("../../icons/tray/dukto_tray-symbolic.svg"),
     )
 }
 
@@ -568,9 +572,14 @@ mod tests {
         write_symbolic_icon(&folder).unwrap();
         // Again, as in a second start.
         write_symbolic_icon(&folder).unwrap();
-        let icon = std::fs::read_to_string(folder.join("dukto-symbolic.svg")).unwrap();
+        let icon = std::fs::read_to_string(folder.join("dukto_tray-symbolic.svg")).unwrap();
         std::fs::remove_dir_all(&folder).unwrap();
-        assert!(SYMBOLIC_ICON.ends_with("-symbolic"));
+        let (shorter_name, ending) = SYMBOLIC_ICON.rsplit_once('-').unwrap();
+        assert_eq!(ending, "symbolic");
+        assert_ne!(
+            shorter_name, "dukto",
+            "Qt would find the installed app icon"
+        );
         assert!(icon.starts_with("<svg"));
     }
 
