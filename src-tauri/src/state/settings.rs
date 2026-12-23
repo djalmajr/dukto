@@ -1,7 +1,9 @@
 use serde::{Deserialize, Serialize};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 const SETTINGS_FILE: &str = "settings.json";
+const UNFINISHED_FILE: &str = "settings.json.tmp";
 const UNREADABLE_COPY: &str = "settings.json.bak";
 
 /// Theme preference.
@@ -109,12 +111,18 @@ impl Settings {
         settings
     }
 
-    /// Save settings to data_dir.
+    /// Save settings to data_dir. The new file replaces the old one only when
+    /// it is complete, so an interruption keeps the old one.
     pub fn save(&self, data_dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
         std::fs::create_dir_all(data_dir)?;
-        let path = data_dir.join(SETTINGS_FILE);
         let json = serde_json::to_string_pretty(self)?;
-        std::fs::write(path, json)?;
+        let unfinished = data_dir.join(UNFINISHED_FILE);
+        // This also empties a file left by an interrupted save.
+        let mut file = std::fs::File::create(&unfinished)?;
+        file.write_all(json.as_bytes())?;
+        file.sync_all()?;
+        drop(file);
+        std::fs::rename(&unfinished, data_dir.join(SETTINGS_FILE))?;
         Ok(())
     }
 }
@@ -242,6 +250,49 @@ mod tests {
         assert_eq!(loaded.language, None);
         assert!(loaded.notifications);
 
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    fn named(display_name: &str) -> Settings {
+        Settings {
+            display_name: Some(display_name.into()),
+            ..Settings::default()
+        }
+    }
+
+    #[test]
+    fn save_replaces_the_file_instead_of_writing_over_it() {
+        let dir = temp_dir("replace");
+        named("old").save(&dir).unwrap();
+        // A second name for the old file shows whether its content was touched.
+        let old = dir.join("old.json");
+        std::fs::hard_link(dir.join(SETTINGS_FILE), &old).unwrap();
+        let before = std::fs::read(&old).unwrap();
+
+        named("new").save(&dir).unwrap();
+        assert_eq!(std::fs::read(&old).unwrap(), before);
+        assert_eq!(Settings::load(&dir).display_name.as_deref(), Some("new"));
+        assert!(!dir.join("settings.json.tmp").exists());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn interrupted_save_keeps_the_old_file_and_does_not_block_the_next() {
+        let dir = temp_dir("interrupted");
+        named("old").save(&dir).unwrap();
+        let unfinished = dir.join("settings.json.tmp");
+        std::fs::write(&unfinished, "{\"destination_dir\": ".repeat(500)).unwrap();
+        assert_eq!(Settings::load(&dir).display_name.as_deref(), Some("old"));
+
+        named("new").save(&dir).unwrap();
+        assert_eq!(Settings::load(&dir).display_name.as_deref(), Some("new"));
+        assert!(!unfinished.exists());
+        assert!(!dir.join("settings.json.bak").exists());
+
+        // A folder in the way makes the save fail on every system.
+        std::fs::create_dir(&unfinished).unwrap();
+        assert!(named("lost").save(&dir).is_err());
+        assert_eq!(Settings::load(&dir).display_name.as_deref(), Some("new"));
         std::fs::remove_dir_all(&dir).ok();
     }
 

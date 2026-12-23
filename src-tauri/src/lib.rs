@@ -90,6 +90,7 @@ mod app_runner {
             commands::set_display_name,
             commands::set_peer_order,
             commands::set_run_in_background,
+            commands::background_status,
             commands::set_language,
             commands::set_notifications,
             commands::notification_permission,

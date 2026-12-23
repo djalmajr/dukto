@@ -323,6 +323,36 @@ pub fn set_run_in_background(app_handle: tauri::AppHandle, enabled: bool) -> Res
     }
 }
 
+/// Whether closing the window keeps Dukto running: `on`, `off`, or
+/// `trayUnavailable` when the saved option has no effect.
+#[tauri::command]
+pub async fn background_status(app_handle: tauri::AppHandle) -> Result<&'static str, String> {
+    #[cfg(all(
+        feature = "desktop",
+        not(any(target_os = "ios", target_os = "android"))
+    ))]
+    {
+        // Linux asks the desktop, which may take a moment.
+        tauri::async_runtime::spawn_blocking(move || {
+            crate::platform::desktop_lifecycle::background_status(&app_handle)
+        })
+        .await
+        .map_err(|error| error.to_string())
+    }
+    #[cfg(not(all(
+        feature = "desktop",
+        not(any(target_os = "ios", target_os = "android"))
+    )))]
+    {
+        let settings = tauri::Manager::state::<AppState>(&app_handle).get_settings();
+        Ok(if settings.run_in_background {
+            "on"
+        } else {
+            "off"
+        })
+    }
+}
+
 /// Save the language of the native texts and update the fixed notification.
 #[cfg(target_os = "android")]
 #[tauri::command]

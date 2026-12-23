@@ -212,6 +212,18 @@ impl<T: Tray> DesktopLifecycle<T> {
         close_action(self.hides_on_close.load(Ordering::SeqCst) && (self.shows_tray_icons)())
     }
 
+    /// `on`, `off`, or `trayUnavailable` when the option is saved but closing
+    /// the window would quit anyway.
+    fn background_status(&self, state: &AppState) -> &'static str {
+        if !state.get_settings().run_in_background {
+            return "off";
+        }
+        match self.close_action() {
+            CloseAction::Hide => "on",
+            CloseAction::Quit => "trayUnavailable",
+        }
+    }
+
     /// Fails only when the option is on and the icon cannot be shown. In that
     /// case nothing stays active, and closing the window quits.
     fn apply(
@@ -344,6 +356,13 @@ pub fn set_run_in_background<R: Runtime>(app: &AppHandle<R>, enabled: bool) -> R
         })
 }
 
+/// Whether closing the window really keeps Dukto running. Linux may take a
+/// moment to answer, so never call it on the main thread.
+pub fn background_status<R: Runtime>(app: &AppHandle<R>) -> &'static str {
+    app.state::<DesktopLifecycle<DesktopTray<R>>>()
+        .background_status(&app.state::<AppState>())
+}
+
 pub fn set_language<R: Runtime>(app: &AppHandle<R>, language: String) -> Result<(), String> {
     app.state::<DesktopLifecycle<DesktopTray<R>>>()
         .set_language(&app.state::<AppState>(), language, |texts| {
@@ -398,6 +417,60 @@ pub fn show_main_window<R: Runtime>(app: &AppHandle<R>) {
     }
 }
 
+/// Show the window after a click on a notification. `token` proves the click to
+/// the Linux desktop, which may otherwise keep the window behind others.
+#[cfg(any(target_os = "linux", target_os = "windows", test))]
+pub fn show_main_window_from_notification<R: Runtime>(app: &AppHandle<R>, token: Option<String>) {
+    #[cfg(test)]
+    if let Some(shown) = app.try_state::<test_support::ShownWindows>() {
+        shown.0.lock().unwrap().push(token.clone());
+    }
+    #[cfg(target_os = "linux")]
+    if let Some(token) = token {
+        use_activation_token(app, token);
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = token;
+    show_main_window(app);
+}
+
+/// The next focus request spends the token. It is queued before that request.
+#[cfg(target_os = "linux")]
+fn use_activation_token<R: Runtime>(app: &AppHandle<R>, token: String) {
+    use gtk::gdk::prelude::DisplayExtManual;
+    use gtk::glib::object::ObjectType;
+    use gtk::prelude::{GtkWindowExt, WidgetExt};
+
+    let handle = app.clone();
+    let queued = app.run_on_main_thread(move || {
+        let Some(Ok(window)) = handle
+            .get_webview_window(MAIN_WINDOW)
+            .map(|window| window.gtk_window())
+        else {
+            return;
+        };
+        let display = window.display();
+        if !display.backend().is_wayland() {
+            window.set_startup_id(&token);
+            return;
+        }
+        let Ok(token) = std::ffi::CString::new(token) else {
+            return;
+        };
+        // SAFETY: this is the main thread, the display is a Wayland one, and
+        // GTK copies the token.
+        unsafe {
+            gdk_wayland_sys::gdk_wayland_display_set_startup_notification_id(
+                display.as_ptr().cast(),
+                token.as_ptr(),
+            );
+        }
+    });
+    if let Err(error) = queued {
+        tracing::warn!(%error, "Could not use the activation token");
+    }
+}
+
 pub fn handle_run_event<R: Runtime>(app: &AppHandle<R>, event: &RunEvent) {
     match event {
         RunEvent::WindowEvent {
@@ -432,6 +505,14 @@ pub fn handle_run_event<R: Runtime>(app: &AppHandle<R>, event: &RunEvent) {
         RunEvent::Reopen { .. } | RunEvent::Opened { .. } => show_main_window(app),
         _ => {}
     }
+}
+
+#[cfg(test)]
+pub(crate) mod test_support {
+    /// Managed by a test app to see the windows shown by clicks, with their
+    /// tokens.
+    #[derive(Default)]
+    pub(crate) struct ShownWindows(pub(crate) std::sync::Mutex<Vec<Option<String>>>);
 }
 
 #[cfg(test)]
@@ -666,6 +747,32 @@ mod tests {
         assert_eq!(state.saved(), (false, false));
         PANEL.store(true, Ordering::SeqCst);
         assert_eq!(lifecycle.close_action(), CloseAction::Quit);
+    }
+
+    #[test]
+    fn status_is_on_only_while_closing_keeps_the_app() {
+        static PANEL: AtomicBool = AtomicBool::new(true);
+        let state = TestState::new(true);
+        let lifecycle = DesktopLifecycle::new(|| PANEL.load(Ordering::SeqCst));
+        assert_eq!(lifecycle.apply_saved(&state.0, no_tray), unavailable());
+        assert_eq!(lifecycle.background_status(&state.0), "trayUnavailable");
+
+        lifecycle
+            .apply_saved(&state.0, |_| Ok(FakeTray::default()))
+            .unwrap();
+        assert_eq!(lifecycle.background_status(&state.0), "on");
+        PANEL.store(false, Ordering::SeqCst);
+        assert_eq!(lifecycle.background_status(&state.0), "trayUnavailable");
+        assert_eq!(state.saved(), (true, true));
+        PANEL.store(true, Ordering::SeqCst);
+        assert_eq!(lifecycle.background_status(&state.0), "on");
+
+        lifecycle
+            .set_run_in_background(&state.0, false, no_tray)
+            .unwrap();
+        assert_eq!(lifecycle.background_status(&state.0), "off");
+        PANEL.store(false, Ordering::SeqCst);
+        assert_eq!(lifecycle.background_status(&state.0), "off");
     }
 
     #[test]

@@ -65,6 +65,10 @@ dukto-admission = { path = "../crates/dukto-admission" }
 iroh = { version = "1.2", default-features = false, features = ["test-utils", "tls-ring"] }
 tauri = { version = "2.12", features = ["test"] }
 
+# A private D-Bus peer stands in for the notification server.
+[target.'cfg(any(target_os = "linux", target_os = "macos"))'.dev-dependencies]
+zbus = { version = "5", default-features = false, features = ["async-io", "p2p"] }
+
 [target.'cfg(any(target_os = "android", target_vendor = "apple"))'.dependencies]
 libc = "0.2"
 
@@ -77,7 +81,13 @@ objc2-foundation = { version = "0.3", default-features = false, features = ["std
 tauri-plugin-single-instance = { version = "2.4.5", features = ["deep-link"], optional = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+gdkwayland-sys = { version = "0.18", optional = true }
 gio = { version = "0.18", optional = true }
+gtk = { version = "0.18", optional = true }
+zbus = { version = "5", default-features = false, features = ["async-io"], optional = true }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+tauri-winrt-notification = { version = "0.7", optional = true }
 
 [target.'cfg(target_os = "ios")'.dependencies]
 objc2 = "0.6"
@@ -102,9 +112,13 @@ app-common = [
 ]
 desktop = [
 	"app-common",
+	"dep:gdkwayland-sys",
 	"dep:gio",
+	"dep:gtk",
 	"dep:tauri-plugin-single-instance",
 	"dep:tauri-plugin-updater",
+	"dep:tauri-winrt-notification",
+	"dep:zbus",
 	"tauri/tray-icon",
 ]
 mobile = ["app-common"]

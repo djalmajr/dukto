@@ -19,11 +19,13 @@ import {
 	trackNotificationPermission,
 } from "~/stores/notification-permission";
 import {
+	refreshBackgroundStatus,
 	resolvedTheme,
 	setDestinationDir,
 	setTheme,
 	settings,
 	theme,
+	trayUnavailable,
 	updateDisplayName,
 } from "~/stores/settings";
 import { formatDeviceHostname } from "~/utils/device-hostname";
@@ -69,7 +71,9 @@ function RootLayout() {
 
 	createEffect(
 		on(showSettings, (open) => {
-			if (open) void notificationPermission.refresh();
+			if (!open) return;
+			void notificationPermission.refresh();
+			void refreshBackgroundStatus();
 		}),
 	);
 
@@ -219,6 +223,7 @@ function RootLayout() {
 				notificationsAllowed={notificationPermission.allowed()}
 				notificationsReadFailed={notificationPermission.readFailed()}
 				runInBackground={notificationPermission.backgroundActive()}
+				trayUnavailable={trayUnavailable()}
 				onChangeDestination={handleChangeDestination}
 				onChangeDisplayName={handleChangeDisplayName}
 				onChangeTheme={setTheme}

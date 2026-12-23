@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::plugin::PermissionState;
 use tauri::{AppHandle, Manager, RunEvent, Runtime, WindowEvent};
 use tauri_plugin_notification::Notification;
+use tokio::sync::oneshot;
 
 use crate::native_text::native_text;
 use crate::platform::android_background::{self, Call};
@@ -127,6 +128,8 @@ pub struct RequestNotification<R: Runtime> {
     app: AppHandle<R>,
     transfer_id: String,
     shown: Option<tauri::async_runtime::JoinHandle<()>>,
+    /// Never sent. On Linux, the notification waits for this to be dropped.
+    _ended: oneshot::Sender<()>,
 }
 
 impl<R: Runtime> Drop for RequestNotification<R> {
@@ -151,17 +154,20 @@ pub fn notify_incoming<R: Runtime>(
     item_count: u32,
     sender: Option<DeviceIdentity>,
 ) -> RequestNotification<R> {
+    let (request, ended) = oneshot::channel();
     let shown = notify(
         app,
         NotificationKind::Incoming,
         transfer_id,
         item_count,
         sender,
+        Some(ended),
     );
     RequestNotification {
         app: app.clone(),
         transfer_id: transfer_id.to_owned(),
         shown: Some(shown),
+        _ended: request,
     }
 }
 
@@ -177,6 +183,7 @@ pub fn notify_received<R: Runtime>(
         transfer_id,
         item_count,
         sender,
+        None,
     );
 }
 
@@ -188,6 +195,7 @@ fn notify<R: Runtime>(
     transfer_id: &str,
     item_count: u32,
     sender: Option<DeviceIdentity>,
+    ended: Option<oneshot::Receiver<()>>,
 ) -> tauri::async_runtime::JoinHandle<()> {
     let app = app.clone();
     let transfer_id = transfer_id.to_owned();
@@ -201,7 +209,7 @@ fn notify<R: Runtime>(
         if uses_android_background(&app) {
             let call = android_call(kind, language, transfer_id, message);
             android_background::send(&app, call);
-        } else if let Err(error) = show(&app, message) {
+        } else if let Err(error) = show(&app, message, language, ended) {
             tracing::warn!(%error, ?kind, "Could not show the notification");
         }
     })
@@ -242,14 +250,49 @@ fn android_call(
     }
 }
 
-fn show<R: Runtime>(app: &AppHandle<R>, mut message: Message) -> Result<(), String> {
-    if cfg!(target_os = "linux") {
+/// Whether to talk to the notification server of a Linux desktop.
+fn uses_notification_server<R: Runtime>(app: &AppHandle<R>) -> bool {
+    #[cfg(all(test, feature = "desktop", unix))]
+    if app
+        .try_state::<crate::platform::desktop_notification::test_support::Bus>()
+        .is_some()
+    {
+        return true;
+    }
+    let _ = app;
+    cfg!(target_os = "linux")
+}
+
+fn show<R: Runtime>(
+    app: &AppHandle<R>,
+    mut message: Message,
+    language: Option<&str>,
+    ended: Option<oneshot::Receiver<()>>,
+) -> Result<(), String> {
+    let uses_server = uses_notification_server(app);
+    if uses_server {
         message.body = escape_markup(&message.body);
     }
     #[cfg(test)]
     if let Some(sink) = app.try_state::<test_support::Sink>() {
         return (sink.0)(message);
     }
+    #[cfg(all(
+        feature = "desktop",
+        any(target_os = "linux", all(test, target_os = "macos"))
+    ))]
+    if uses_server {
+        let open_label = native_text(language).open;
+        crate::platform::desktop_notification::show(app, message, open_label, ended);
+        return Ok(());
+    }
+    // Only the notification server uses them.
+    let _ = (language, ended);
+    #[cfg(all(feature = "desktop", target_os = "windows"))]
+    {
+        crate::platform::desktop_notification::show(app, message)
+    }
+    #[cfg(not(all(feature = "desktop", target_os = "windows")))]
     notification(app)?
         .builder()
         .title(message.title)
@@ -536,6 +579,7 @@ mod tests {
             app: app.handle().clone(),
             transfer_id: "one".into(),
             shown: Some(shown),
+            _ended: oneshot::channel().0,
         });
 
         tokio::time::sleep(Duration::from_secs(1)).await;

@@ -531,3 +531,128 @@ test("keeps concurrent transfers independent and incoming approvals ordered and 
 		mock.restore();
 	}
 });
+
+let trial = 0;
+
+/** A new store, with the native side replaced. Every answer waits until the test settles it. */
+async function openStore() {
+	const handlers = new Map<string, (event: { payload: unknown }) => void>();
+	const answers: Array<{ resolve: () => void; reject: (error: Error) => void }> = [];
+	mock.module("@tauri-apps/api/event", () => ({
+		listen: async (name: string, callback: (event: { payload: unknown }) => void) => {
+			handlers.set(name, callback);
+			return () => handlers.delete(name);
+		},
+	}));
+	mock.module("@tauri-apps/api/core", () => ({
+		invoke: () =>
+			new Promise<void>((resolve, reject) => {
+				answers.push({ resolve, reject });
+			}),
+	}));
+	const emit = (name: string, payload: unknown) => handlers.get(name)?.({ payload });
+	const ask = (transfer_id: string) =>
+		emit("transfer:incoming", {
+			transfer_id,
+			sender_device_id: `peer-${transfer_id}`,
+			item_count: 1,
+			total_size: 100,
+		});
+	trial += 1;
+	// The query loads a separate store, because the other tests keep their own.
+	const isolated = `./transfers?trial=${trial}`;
+	const store: typeof import("./transfers") = await import(isolated);
+	mock.restore();
+	return {
+		store,
+		emit,
+		ask,
+		answers,
+		asking: () => store.incomingRequest.current?.transfer_id,
+		waiting: () => store.incomingRequest.queue.map((request) => request.transfer_id),
+		status: (id: string) => store.transfers[id]?.status,
+	};
+}
+
+test("a request accepted on its notification leaves the dialog and the next one follows", async () => {
+	const { store, emit, ask, asking, waiting, status } = await openStore();
+	for (const id of ["a", "b", "c", "d"]) ask(id);
+	emit("transfer:accepted", "a");
+	expect(asking()).toBe("b");
+	expect(status("a")).toBe("receiving");
+	expect(store.transfers.a?.peer_device_id).toBe("peer-a");
+
+	// Only the accepted request leaves the queue.
+	emit("transfer:accepted", "c");
+	expect(asking()).toBe("b");
+	expect(waiting()).toEqual(["d"]);
+	expect(status("c")).toBe("receiving");
+	expect(status("b")).toBeUndefined();
+});
+
+test("an answer in the dialog and one on the notification do not add up", async () => {
+	const { store, emit, ask, answers, asking, waiting, status } = await openStore();
+	for (const id of ["b", "d"]) ask(id);
+	// Rejected here while the notification accepted it: the transfer stays visible.
+	const rejecting = store.rejectIncoming();
+	emit("transfer:accepted", "b");
+	expect(asking()).toBe("b");
+	answers.pop()?.resolve();
+	await rejecting;
+	expect(asking()).toBe("d");
+	expect(status("b")).toBe("receiving");
+
+	// Accepted here: the event changes nothing that the dialog does not do itself.
+	const accepting = store.acceptIncoming();
+	ask("e");
+	emit("transfer:accepted", "d");
+	emit("transfer:progress", {
+		transfer_id: "d",
+		bytes_sent: 30,
+		bytes_total: 100,
+		speed_bps: 1,
+		percent: 30,
+	});
+	answers.pop()?.resolve();
+	await accepting;
+	emit("transfer:accepted", "d");
+	expect(asking()).toBe("e");
+	expect(waiting()).toEqual([]);
+	expect(store.transfers.d).toMatchObject({ status: "receiving", percent: 30 });
+
+	// The answer given here failed, but the notification had accepted it.
+	const failing = store.acceptIncoming();
+	emit("transfer:accepted", "e");
+	answers.pop()?.reject(new Error("no storage access"));
+	await expect(failing).rejects.toThrow("no storage access");
+	expect(asking()).toBeUndefined();
+	expect(status("e")).toBe("receiving");
+});
+
+test("a request accepted before the dialog could open does not open it", async () => {
+	const { emit, ask, asking, status } = await openStore();
+	emit("transfer:accepted", "f");
+	ask("f");
+	expect(asking()).toBeUndefined();
+	expect(status("f")).toBe("receiving");
+});
+
+for (const [name, event, payload, ending] of [
+	["rejected or expired", "transfer:rejected", "one", undefined],
+	["cancelled", "transfer:cancelled", "one", undefined],
+	["failed", "transfer:receive-error", { transfer_id: "one", error: "disk full" }, "error"],
+	["completed", "transfer:complete", { transfer_id: "one", bytes_received: 100 }, "complete"],
+] as const) {
+	test(`a ${name} request leaves the dialog and a late acceptance does not bring it back`, async () => {
+		const { emit, ask, asking, status } = await openStore();
+		ask("one");
+		ask("two");
+		expect(asking()).toBe("one");
+		emit(event, payload);
+		expect(asking()).toBe("two");
+		expect(status("one")).toBe(ending);
+		emit("transfer:accepted", "one");
+		expect(asking()).toBe("two");
+		expect(status("one")).toBe(ending);
+	});
+}

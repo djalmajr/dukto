@@ -282,6 +282,8 @@ where
             let accepted = decision.unwrap_or(false);
             tracing::info!(transfer_id = %transfer_id, accepted, "Incoming request resolved");
             if accepted {
+                // The answer may come from a notification, so the UI is always told.
+                let _ = approval_handle.emit("transfer:accepted", &transfer_id);
                 let _ = wake_lock_for_approval
                     .set(TransferWakeLock::hold(&approval_handle, &transfer_id));
             }
@@ -484,6 +486,11 @@ mod tests {
     use crate::transfer::sender::send_transfer;
 
     const WAIT: Duration = Duration::from_secs(20);
+    const ACCEPTED_EVENTS: [&str; 3] = [
+        "transfer:incoming",
+        "transfer:accepted",
+        "transfer:complete",
+    ];
 
     struct TempDir(PathBuf);
 
@@ -534,6 +541,7 @@ mod tests {
             let events = Arc::new(std::sync::Mutex::new(Vec::new()));
             for name in [
                 "transfer:incoming",
+                "transfer:accepted",
                 "transfer:rejected",
                 "transfer:complete",
             ] {
@@ -728,7 +736,7 @@ mod tests {
         answer_request(&harness.server, &answer("unknown", true)).await;
         answer_request(&harness.server, "not json").await;
         let events = harness.events.lock().unwrap().clone();
-        assert_eq!(events, ["transfer:incoming", "transfer:complete"]);
+        assert_eq!(events, ACCEPTED_EVENTS);
     }
 
     #[tokio::test(flavor = "multi_thread")]
@@ -787,6 +795,123 @@ mod tests {
         assert!(!calls.contains(&"received"));
     }
 
+    /// The request, the way the server of a Linux desktop sees it.
+    #[cfg(all(feature = "desktop", unix))]
+    mod notification_server {
+        use tauri::Manager;
+
+        use super::*;
+        use crate::platform::desktop_lifecycle::test_support::ShownWindows;
+        use crate::platform::desktop_notification::test_support::{settle, wait_until, Server};
+
+        async fn desktop() -> (Harness, Server) {
+            let harness = Harness::start(true, |_| {});
+            let server = Server::start(harness.app.handle()).await;
+            (harness, server)
+        }
+
+        async fn wait_for_shown(server: &Server, count: usize) -> Vec<u32> {
+            wait_until("the notifications", || server.shown().len() >= count).await;
+            server.shown().into_iter().map(|(id, ..)| id).collect()
+        }
+
+        #[tokio::test(flavor = "multi_thread")]
+        async fn each_answer_removes_only_the_notification_of_its_request() {
+            let (mut harness, server) = desktop().await;
+            let first = harness.send("one", 5);
+            let one = wait_for_shown(&server, 1).await[0];
+            let second = harness.send("two", 5);
+            let two = wait_for_shown(&server, 2).await[1];
+            settle().await;
+            assert!(server.closed().is_empty());
+
+            harness.server.respond("two", false).await;
+            assert!(!second.await.unwrap());
+            harness.wait_for_end().await;
+            wait_until("the second to close", || !server.closed().is_empty()).await;
+            settle().await;
+            assert_eq!(server.closed(), [two]);
+
+            harness.server.respond("one", true).await;
+            assert!(first.await.unwrap());
+            harness.wait_for_end().await;
+            wait_until("the first to close", || server.closed().len() == 2).await;
+            assert_eq!(server.closed(), [two, one]);
+            // The result stays until the person closes it.
+            wait_for_shown(&server, 3).await;
+            settle().await;
+            assert_eq!(server.shown()[2].1, "Transfer received");
+            assert_eq!(server.closed().len(), 2);
+        }
+
+        #[tokio::test(flavor = "multi_thread")]
+        async fn click_shows_the_window_and_does_not_answer() {
+            let (mut harness, server) = desktop().await;
+            let sender = harness.send("one", 5);
+            let id = wait_for_shown(&server, 1).await[0];
+            server.click(id).await;
+            let shown = || {
+                let shown = harness.app.state::<ShownWindows>();
+                let count = shown.0.lock().unwrap().len();
+                count
+            };
+            wait_until("the window", || shown() == 1).await;
+            assert!(harness.server.pending.lock().await.contains_key("one"));
+
+            // A click and an answer on screen at the same time.
+            tokio::join!(server.click(id), harness.server.respond("one", true));
+            assert!(sender.await.unwrap());
+            harness.wait_for_end().await;
+            wait_until("the notification to close", || server.closed() == [id]).await;
+        }
+
+        #[tokio::test(flavor = "multi_thread")]
+        async fn cancelled_and_abandoned_requests_remove_their_notifications() {
+            let (mut harness, server) = desktop().await;
+            let _cancelled = harness.send("one", 5);
+            let one = wait_for_shown(&server, 1).await[0];
+            assert!(harness.server.registry.cancel("one").await);
+            harness.wait_for_end().await;
+            wait_until("the cancelled one", || server.closed() == [one]).await;
+
+            let abandoned = harness.send("two", 5);
+            let two = wait_for_shown(&server, 2).await[1];
+            abandoned.abort();
+            harness.wait_for_end().await;
+            wait_until("the abandoned one", || server.closed() == [one, two]).await;
+        }
+
+        #[tokio::test(flavor = "multi_thread")]
+        async fn markup_in_a_name_reaches_the_server_escaped() {
+            let harness = Harness::start(true, |_| {});
+            let server = Server::start(harness.app.handle()).await;
+            let sender = DeviceIdentity {
+                display_name: "<b>A & B</b>\n".into(),
+                ..device("")
+            };
+            notify_received(harness.app.handle(), "one", 1, Some(sender));
+            wait_for_shown(&server, 1).await;
+            assert_eq!(
+                server.shown()[0].2,
+                "1 item from &lt;b&gt;A &amp; B&lt;/b&gt;@lab"
+            );
+        }
+
+        #[tokio::test(flavor = "multi_thread")]
+        async fn broken_server_does_not_affect_the_transfer() {
+            let mut harness = Harness::start(true, |_| {});
+            let server =
+                Server::with(harness.app.handle(), &["actions"], Duration::ZERO, true).await;
+            let sender = harness.send("one", 5);
+            harness.wait_for_request("one").await;
+            harness.server.respond("one", true).await;
+            assert!(sender.await.unwrap());
+            harness.wait_for_end().await;
+            assert_eq!(*harness.events.lock().unwrap(), ACCEPTED_EVENTS);
+            assert!(server.calls().is_empty());
+        }
+    }
+
     fn recorder() -> (Sink, std_mpsc::Receiver<Message>) {
         let (tx, rx) = std_mpsc::channel();
         let sink = Sink(Box::new(move |message| {
@@ -810,7 +935,7 @@ mod tests {
         let (sink, rx) = recorder();
         let (sent, events) = transfer(true, true, sink).await;
         assert!(sent);
-        assert_eq!(events, ["transfer:incoming", "transfer:complete"]);
+        assert_eq!(events, ACCEPTED_EVENTS);
         let body = "2 items from Ana@lab".to_owned();
         assert_eq!(
             messages(&rx, 2),
@@ -837,7 +962,7 @@ mod tests {
         let (sink, rx) = recorder();
         let (sent, events) = transfer(false, true, sink).await;
         assert!(sent);
-        assert_eq!(events, ["transfer:incoming", "transfer:complete"]);
+        assert_eq!(events, ACCEPTED_EVENTS);
         assert!(rx.recv_timeout(Duration::from_millis(200)).is_err());
     }
 
@@ -850,7 +975,7 @@ mod tests {
         }));
         let (sent, events) = transfer(true, true, sink).await;
         assert!(sent);
-        assert_eq!(events, ["transfer:incoming", "transfer:complete"]);
+        assert_eq!(events, ACCEPTED_EVENTS);
         assert_eq!(messages(&rx, 2).len(), 2);
     }
 
@@ -866,7 +991,7 @@ mod tests {
         let (sent, events) = transfer(true, true, sink).await;
         assert!(started.elapsed() < STUCK, "the transfer waited");
         assert!(sent);
-        assert_eq!(events, ["transfer:incoming", "transfer:complete"]);
+        assert_eq!(events, ACCEPTED_EVENTS);
         assert_eq!(messages(&rx, 2).len(), 2);
     }
 }
