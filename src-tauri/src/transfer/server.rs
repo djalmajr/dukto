@@ -256,7 +256,8 @@ where
                     }
                 }
             };
-            let decision = tokio::select! {
+            let mut expired = false;
+            let mut decision = tokio::select! {
                 biased;
                 _ = control.cancelled() => None,
                 _ = peer_cancel_wait => {
@@ -270,6 +271,7 @@ where
                     None
                 },
                 decision = tokio::time::timeout(REQUEST_TIMEOUT, rx.recv()) => {
+                    expired = decision.is_err();
                     decision.ok().flatten()
                 }
             };
@@ -280,6 +282,9 @@ where
                     .is_some_and(|current| current.tx.same_channel(&tx))
                 {
                     pending.remove(&transfer_id);
+                } else if expired {
+                    // Someone was already told that an answer in the last moment counts.
+                    decision = rx.try_recv().ok();
                 }
             }
             let accepted = decision.unwrap_or(false);
@@ -462,11 +467,14 @@ impl TransferServer {
         .await
     }
 
-    /// Respond to a pending incoming transfer.
-    pub async fn respond(&self, transfer_id: &str, accepted: bool) {
+    /// Respond to a pending incoming transfer. Returns whether this answer is the
+    /// one that counts: a request that was already answered or has ended ignores it.
+    pub async fn respond(&self, transfer_id: &str, accepted: bool) -> bool {
         let mut pending = self.pending.lock().await;
-        if let Some(p) = pending.remove(transfer_id) {
-            let _ = p.tx.send(accepted).await;
+        match pending.remove(transfer_id) {
+            // The channel has room for the only answer it can get.
+            Some(request) => request.tx.send(accepted).await.is_ok(),
+            None => false,
         }
     }
 }
@@ -731,7 +739,8 @@ mod tests {
         let sender = harness.send("one", 5);
         harness.wait_for_request("one").await;
         answer_request(&harness.server, &answer("one", true)).await;
-        harness.server.respond("one", false).await;
+        assert!(!harness.server.respond("one", false).await);
+        assert!(!harness.server.respond("one", true).await);
         assert!(sender.await.unwrap());
         harness.wait_for_end().await;
 
@@ -740,6 +749,68 @@ mod tests {
         answer_request(&harness.server, "not json").await;
         let events = harness.events.lock().unwrap().clone();
         assert_eq!(events, ACCEPTED_EVENTS);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn answer_tells_whether_it_counted() {
+        for accepted in [true, false] {
+            let mut harness = android();
+            let sender = harness.send("one", 5);
+            harness.wait_for_request("one").await;
+            assert!(!harness.server.respond("other", accepted).await);
+            assert!(harness.server.respond("one", accepted).await);
+            assert!(!harness.server.respond("one", !accepted).await);
+            assert!(!harness.server.respond("one", accepted).await);
+            assert_eq!(sender.await.unwrap(), accepted);
+            harness.wait_for_end().await;
+        }
+        let mut harness = android();
+        let _sender = harness.send("one", 5);
+        harness.wait_for_request("one").await;
+        assert!(harness.server.registry.cancel("one").await);
+        harness.wait_for_end().await;
+        assert!(!harness.server.respond("one", true).await);
+    }
+
+    /// Exactly one of the two counts, and the transfer follows it.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn only_one_of_two_simultaneous_answers_counts() {
+        for _ in 0..20 {
+            let mut harness = android();
+            let sender = harness.send("one", 5);
+            harness.wait_for_request("one").await;
+            let [accept, reject] = [true, false].map(|accepted| {
+                let server = harness.server.clone();
+                tokio::spawn(async move { server.respond("one", accepted).await })
+            });
+            let (accept, reject) = (accept.await.unwrap(), reject.await.unwrap());
+            assert_ne!(accept, reject);
+            assert_eq!(sender.await.unwrap(), accept);
+            harness.wait_for_end().await;
+        }
+    }
+
+    /// Waits for the real deadline, so it takes a minute.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn answer_that_counts_just_before_it_expires_is_followed() {
+        let mut harness = android();
+        let started = Instant::now();
+        let sender = harness.send("one", 5);
+        harness.wait_for_request("one").await;
+        tokio::time::sleep(REQUEST_TIMEOUT - Duration::from_secs(2)).await;
+        // The answer waits for the lock first, and the deadline passes behind it.
+        let pending = harness.server.pending.lock().await;
+        let server = harness.server.clone();
+        let answer = tokio::spawn(async move { server.respond("one", true).await });
+        tokio::time::sleep(Duration::from_secs(4)).await;
+        assert!(started.elapsed() > REQUEST_TIMEOUT);
+        assert!(!answer.is_finished());
+        drop(pending);
+
+        assert!(answer.await.unwrap());
+        assert!(sender.await.unwrap());
+        harness.wait_for_end().await;
+        assert_eq!(*harness.events.lock().unwrap(), ACCEPTED_EVENTS);
     }
 
     #[tokio::test(flavor = "multi_thread")]
@@ -781,6 +852,7 @@ mod tests {
         assert_eq!(calls, ["show", "withdraw"]);
         let events = harness.events.lock().unwrap().clone();
         assert_eq!(events, ["transfer:incoming", "transfer:rejected"]);
+        assert!(!harness.server.respond("one", true).await);
     }
 
     #[tokio::test(flavor = "multi_thread")]

@@ -44,7 +44,7 @@ The page covers the whole screen on touch layouts, including the area behind the
 - A host header uses 14-pixel padding, a 40-pixel platform tile, a 22-pixel glyph, and a 12-pixel gap.
 - Use bundled Inter with the included SIL Open Font License. Host names are 14/20 semibold; hostnames and file details are 12/16 and muted.
 - Long names must not widen the window or permanently hide actions.
-- Use shared semantic theme tokens for light and dark modes. Small colored text uses the `error-foreground` and `success-foreground` tokens, which keep at least 4.5:1 contrast on cards; do not use `destructive` for text.
+- Use shared semantic theme tokens for light and dark modes. Small colored text uses the `error-foreground` and `success-foreground` tokens, which keep at least 4.5:1 contrast on cards; do not use `destructive` for text. `muted-foreground` keeps the same contrast on muted surfaces.
 - When no device is available, center the illustration, a short title, and one line of help.
 
 The prototype's peers and files are examples. The product shows discovered peers and actual selected items.

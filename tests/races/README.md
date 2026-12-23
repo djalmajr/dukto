@@ -5,9 +5,11 @@ These [Tear](https://github.com/anomalyco/tear) tests run the real transfer stor
 | Test | What it covers | What the replacement follows |
 | --- | --- | --- |
 | `transfers.tear.ts` | Outgoing transfers, retries, and the files they hold | `send_to_peer` and `cancel_transfer` in `src-tauri/src/commands/mod.rs` |
-| `requests.tear.ts` | Incoming requests, answers, the time limit, and received transfers | `handle_authenticated_incoming` and `respond` in `src-tauri/src/transfer/server.rs`, and `cancel_transfer` |
+| `requests.tear.ts` | Incoming requests, answers on the screen and on the Android notification, the time limit, and received transfers | `handle_authenticated_incoming` and `TransferServer::respond` in `src-tauri/src/transfer/server.rs`, and `respond_transfer` and `cancel_transfer` in `src-tauri/src/commands/mod.rs` |
 
-If that code changes when it emits events or releases files, update `transfers-host.ts` or `requests-host.ts` too.
+In `requests.tear.ts`, the notification can answer at any moment, also while the screen waits for its own reply. The event of the first answer and the reply to the second one arrive in any order. The test fails when fewer than half of the sequences have both answers for one request.
+
+If that code changes when it emits events, what it replies, or when it releases files, update `transfers-host.ts` or `requests-host.ts` too.
 
 ## Run
 
@@ -15,7 +17,7 @@ If that code changes when it emits events or releases files, update `transfers-h
 bun run test:tear
 ```
 
-The command replays every pinned failure and then searches 200 new sequences with each test. It takes about 20 seconds and prints the time of each part. For a longer search, such as before a release, pass the number of sequences:
+The command replays every pinned failure and then searches 200 new sequences with each test. It takes less than a minute and prints the time of each part. For a longer search, such as before a release, pass the number of sequences:
 
 ```sh
 bun run test:tear 2000
@@ -53,6 +55,9 @@ Pins of `requests.tear.ts`:
 | `withdrawn-request-stays-in-queue` | `removeIncomingRequest` ignores the requests that wait |
 | `failed-answer-loses-request` | A failed answer removes the request |
 | `cancelled-receive-stays` | `transfer:cancelled` does not remove the transfer |
+| `accepted-request-stays` | `transfer:accepted` does not remove the request |
+| `late-answer-takes-effect` | `respondToIncoming` ignores that `respond_transfer` returned `false` |
+| `late-rejection-hides-transfer` | `respondToIncoming` forgets the request when a rejection comes too late |
 
 ## When a pin is stale
 

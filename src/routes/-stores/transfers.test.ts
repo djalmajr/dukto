@@ -24,14 +24,18 @@ test("keeps concurrent transfers independent and incoming approvals ordered and 
 	mock.module("@tauri-apps/api/core", () => ({
 		invoke: async (command: string, args: Record<string, unknown>) => {
 			calls.push({ command, args });
-			if (command === "respond_transfer" && args.transferId === "incoming-1") return firstResponse;
-			if (command === "respond_transfer" && args.transferId === "zero-byte")
-				return zeroByteResponse;
+			if (command === "respond_transfer" && args.transferId === "incoming-1") {
+				await firstResponse;
+			}
+			if (command === "respond_transfer" && args.transferId === "zero-byte") {
+				await zeroByteResponse;
+			}
 			if (command === "respond_transfer" && rejectNextResponse) {
 				rejectNextResponse = false;
 				throw new Error("temporary response failure");
 			}
-			return undefined;
+			// These answers all count.
+			return command === "respond_transfer" ? true : undefined;
 		},
 	}));
 
@@ -537,7 +541,10 @@ let trial = 0;
 /** A new store, with the native side replaced. Every answer waits until the test settles it. */
 async function openStore() {
 	const handlers = new Map<string, (event: { payload: unknown }) => void>();
-	const answers: Array<{ resolve: () => void; reject: (error: Error) => void }> = [];
+	const calls: Array<{ command: string; args: Record<string, unknown> }> = [];
+	// The native side tells whether the answer counted.
+	const answers: Array<{ resolve: (counted: boolean) => void; reject: (error: Error) => void }> =
+		[];
 	mock.module("@tauri-apps/api/event", () => ({
 		listen: async (name: string, callback: (event: { payload: unknown }) => void) => {
 			handlers.set(name, callback);
@@ -545,10 +552,12 @@ async function openStore() {
 		},
 	}));
 	mock.module("@tauri-apps/api/core", () => ({
-		invoke: () =>
-			new Promise<void>((resolve, reject) => {
+		invoke: (command: string, args: Record<string, unknown>) => {
+			calls.push({ command, args });
+			return new Promise<boolean>((resolve, reject) => {
 				answers.push({ resolve, reject });
-			}),
+			});
+		},
 	}));
 	const emit = (name: string, payload: unknown) => handlers.get(name)?.({ payload });
 	const ask = (transfer_id: string) =>
@@ -568,6 +577,7 @@ async function openStore() {
 		emit,
 		ask,
 		answers,
+		calls,
 		asking: () => store.incomingRequest.current?.transfer_id,
 		waiting: () => store.incomingRequest.queue.map((request) => request.transfer_id),
 		status: (id: string) => store.transfers[id]?.status,
@@ -597,7 +607,7 @@ test("an answer in the dialog and one on the notification do not add up", async 
 	const rejecting = store.rejectIncoming();
 	emit("transfer:accepted", "b");
 	expect(asking()).toBe("b");
-	answers.pop()?.resolve();
+	answers.pop()?.resolve(false);
 	await rejecting;
 	expect(asking()).toBe("d");
 	expect(status("b")).toBe("receiving");
@@ -613,7 +623,7 @@ test("an answer in the dialog and one on the notification do not add up", async 
 		speed_bps: 1,
 		percent: 30,
 	});
-	answers.pop()?.resolve();
+	answers.pop()?.resolve(true);
 	await accepting;
 	emit("transfer:accepted", "d");
 	expect(asking()).toBe("e");
@@ -656,3 +666,104 @@ for (const [name, event, payload, ending] of [
 		expect(status("one")).toBe(ending);
 	});
 }
+
+type Opened = Awaited<ReturnType<typeof openStore>>;
+
+/** Answers "one" in the dialog too late, with the event of its real end before or after the reply. */
+async function answerLate(opened: Opened, accepted: boolean, order: string, end: () => void) {
+	const { store, ask, answers, asking, waiting, status } = opened;
+	ask("one");
+	ask("two");
+	const answering = accepted ? store.acceptIncoming() : store.rejectIncoming();
+	if (order === "before") end();
+	answers.pop()?.resolve(false);
+	await answering;
+	if (order === "after") {
+		// Until the event comes, nothing says that a transfer is running.
+		expect(asking()).toBe("two");
+		expect(status("one")).toBeUndefined();
+		end();
+	}
+	expect(asking()).toBe("two");
+	expect(waiting()).toEqual([]);
+	expect(status("two")).toBeUndefined();
+}
+
+for (const order of ["before", "after"]) {
+	for (const [name, accepted] of [
+		["rejection", false],
+		["second acceptance", true],
+	] as const) {
+		test(`a late ${name} shows the accepted transfer, with the event ${order} the reply`, async () => {
+			const opened = await openStore();
+			const { store, emit, calls } = opened;
+			await answerLate(opened, accepted, order, () => emit("transfer:accepted", "one"));
+			emit("transfer:progress", {
+				transfer_id: "one",
+				bytes_sent: 30,
+				bytes_total: 100,
+				speed_bps: 1,
+				percent: 30,
+			});
+			expect(store.getPeerTransfers("peer-one")).toMatchObject([
+				{ id: "one", direction: "receive", status: "active", percent: 30 },
+			]);
+			expect(store.getPeerTransfers("")).toBeUndefined();
+
+			void store.abortTransfer("one");
+			expect(calls.at(-1)).toEqual({ command: "cancel_transfer", args: { transferId: "one" } });
+			emit("transfer:cancelled", "one");
+			expect(store.getPeerTransfers("peer-one")).toBeUndefined();
+		});
+	}
+
+	for (const [name, accepted] of [
+		["acceptance", true],
+		["second rejection", false],
+	] as const) {
+		test(`a late ${name} shows no transfer, with the rejection ${order} the reply`, async () => {
+			const opened = await openStore();
+			await answerLate(opened, accepted, order, () => opened.emit("transfer:rejected", "one"));
+			// Nothing about an ended request is kept.
+			opened.emit("transfer:accepted", "one");
+			expect(opened.store.transfers).toEqual({});
+		});
+	}
+
+	test(`an answer to a cancelled request brings nothing back, with the event ${order} the reply`, async () => {
+		for (const accepted of [true, false]) {
+			const opened = await openStore();
+			await answerLate(opened, accepted, order, () => opened.emit("transfer:cancelled", "one"));
+			opened.emit("transfer:accepted", "one");
+			expect(opened.store.transfers).toEqual({});
+		}
+	});
+}
+
+test("an answer after the sender left brings nothing back", async () => {
+	for (const accepted of [true, false]) {
+		const opened = await openStore();
+		await answerLate(opened, accepted, "after", () =>
+			opened.emit("transfer:receive-error", { transfer_id: "one", error: "gone" }),
+		);
+		opened.emit("transfer:accepted", "one");
+		expect(opened.store.transfers).toEqual({});
+	}
+});
+
+test("the only answer to a request takes effect as soon as it returns", async () => {
+	const { store, ask, answers, asking, status } = await openStore();
+	ask("one");
+	ask("two");
+	const accepting = store.acceptIncoming();
+	answers.pop()?.resolve(true);
+	await accepting;
+	expect(status("one")).toBe("receiving");
+	expect(asking()).toBe("two");
+
+	const rejecting = store.rejectIncoming();
+	answers.pop()?.resolve(true);
+	await rejecting;
+	expect(status("two")).toBeUndefined();
+	expect(asking()).toBeUndefined();
+});
