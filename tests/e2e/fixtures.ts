@@ -2,7 +2,7 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { test as base, expect } from "e2e";
+import { type Locator, test as base, expect } from "e2e";
 import type { TauriFixtures } from "e2e-tauri";
 import { cliPath, quicPort } from "./environment.ts";
 
@@ -111,8 +111,8 @@ export function readDescription(tauri: TauriFixtures["tauri"]) {
 }
 
 /**
- * Waits until the request on the screen can be answered. One that takes the place of another ignores
- * the first 500 ms, and nothing on the page shows it, so this reads the clock of the page.
+ * Waits until the request on the screen can be answered. A request ignores Accept and Reject for its
+ * first 500 ms, and nothing on the page shows it, so this reads the clock of the page.
  */
 export async function waitToAnswer(tauri: TauriFixtures["tauri"]) {
 	const now = async () => Number(await tauri.evalJs("performance.now()"));
@@ -120,12 +120,30 @@ export async function waitToAnswer(tauri: TauriFixtures["tauri"]) {
 	await expect.poll(async () => (await now()) - seenAt).toBeGreaterThan(500);
 }
 
+/** Answers the request on the screen as a person does, after the time it takes to read it. */
+export async function answer(
+	tauri: TauriFixtures["tauri"],
+	request: Locator,
+	name: "Accept" | "Reject",
+	how: "tap" | "Enter" = "tap",
+) {
+	await expect(request).toBeVisible();
+	await waitToAnswer(tauri);
+	const button = request.getByRole("button", name);
+	if (how === "tap") await button.tap();
+	else await button.press("Enter");
+}
+
 /** Returns a function that lists who asked to send since now, in order of arrival. */
 export async function watchRequests(tauri: TauriFixtures["tauri"]) {
 	await tauri.evalJs(`(() => {
 		const { listen } = window.__TAURI__.event;
 		const senders = [];
-		void listen("transfer:incoming", ({ payload }) => senders.push(payload.sender.display_name))
+		window.e2eRequestIds = [];
+		void listen("transfer:incoming", ({ payload }) => {
+			window.e2eRequestIds.push(payload.transfer_id);
+			senders.push(payload.sender.display_name);
+		})
 			.then(() => { window.e2eSenders = senders; });
 		return true;
 	})()`);

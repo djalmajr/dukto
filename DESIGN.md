@@ -100,7 +100,7 @@ After authentication, close the dialog and show the internet peer in the host li
 
 When a dialog closes, the focus returns to the control that had it before. If that control is gone or disabled, the focus goes to the dialog below, then to what had the focus before that one, then to the page content. While a dialog is open, Tab and Shift+Tab stay inside it. If the control that has the focus is disabled or goes away while the dialog is open, the focus goes to the dialog itself. Every text field and segmented control takes its accessible name from its visible label.
 
-The description of an incoming request includes the sender, the item count, and the size. When the queue moves to the next request, the focus goes to the dialog itself, so a repeated key press cannot answer a request that was not read yet. Holding Enter or Space down activates a button only once. That next request ignores Accept and Reject for 500 milliseconds, without any visual change, so the second half of a double click cannot answer it.
+The description of an incoming request includes the sender, the item count, and the size. When the queue moves to the next request, the focus goes to the dialog itself, so a repeated key press cannot answer a request that was not read yet. Holding Enter or Space down activates a button only once. Every request ignores Accept and Reject for its first 500 milliseconds, without any visual change, so a click that was already on its way cannot answer it. With a pointer, the time counts from when it goes down. An answer that fails shows its error on its own request, or on the page when another request has taken its place.
 
 Use native file selection and drag and drop while keeping all actions accessible by keyboard.
 

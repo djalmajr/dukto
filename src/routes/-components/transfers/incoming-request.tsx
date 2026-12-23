@@ -11,7 +11,7 @@ import {
 } from "~/components/ui/dialog";
 import { t } from "~/helpers/i18n";
 import { nativeErrorKey } from "~/helpers/native-error";
-import { isMeantForRequest } from "~/routes/-components/transfers/answer-guard";
+import { createPress, isMeantForRequest } from "~/routes/-components/transfers/answer-guard";
 import { formatBytes } from "~/utils/format";
 
 export interface IncomingRequestData {
@@ -25,30 +25,29 @@ interface IncomingRequestProps {
 	request: IncomingRequestData | null;
 	onAccept: () => void | Promise<void>;
 	onReject: () => void | Promise<void>;
+	/** The answer failed after its request had already left the screen. */
+	onAnswerFailed: (request: IncomingRequestData, reason: string) => void;
 }
 
 function IncomingRequestDialog(props: IncomingRequestProps) {
 	const [busy, setBusy] = createSignal(false);
 	const [responseError, setResponseError] = createSignal<string | null>(null);
-	createEffect(() => {
-		props.request;
-		setResponseError(null);
-	});
 
 	const senderId = createUniqueId();
 	const detailsId = createUniqueId();
 	let dialog: HTMLElement | undefined;
-	let replacedAt: number | undefined;
+	let shownAt = 0;
 	/** The request that a live region reads, because the focus did not move. */
 	const [spokenRequest, setSpokenRequest] = createSignal<string>();
-	// The next request in the queue takes over the open dialog.
 	createEffect(
 		on(
 			() => props.request?.id,
 			(id, previous) => {
 				if (id === previous) return;
 				setSpokenRequest(undefined);
-				replacedAt = id && previous ? performance.now() : undefined;
+				setResponseError(null);
+				shownAt = performance.now();
+				// The next request in the queue takes over the open dialog.
 				if (!id || !previous) return;
 				if (document.activeElement === dialog) setSpokenRequest(id);
 				else dialog?.focus();
@@ -57,29 +56,39 @@ function IncomingRequestDialog(props: IncomingRequestProps) {
 	);
 
 	async function respond(action: IncomingRequestProps["onAccept"]) {
-		if (busy()) return;
+		const request = props.request;
+		if (busy() || !request) return;
 		setBusy(true);
 		setResponseError(null);
 		try {
 			await action();
 		} catch (error) {
-			setResponseError(String(error));
+			if (props.request?.id === request.id) setResponseError(String(error));
+			else props.onAnswerFailed(request, String(error));
 		} finally {
 			setBusy(false);
 		}
 	}
 
-	const isMeant = (event: MouseEvent) => isMeantForRequest(event.timeStamp, replacedAt);
-	const answerWith = (action: IncomingRequestProps["onAccept"]) => ({
-		// Keeps an ignored press from moving the focus to the button.
-		onMouseDown: (event: MouseEvent) => {
-			if (!isMeant(event)) event.preventDefault();
-		},
-		// The keyboard and the touch screen also cause a click.
-		onClick: (event: MouseEvent) => {
-			if (isMeant(event)) void respond(action);
-		},
-	});
+	const createAnswer = (action: () => void | Promise<void>) => {
+		const press = createPress();
+		return {
+			onPointerDown: press.down,
+			onPointerUp: press.up,
+			onPointerCancel: press.cancel,
+			// Keeps an ignored press from moving the focus to the button.
+			onMouseDown: (event: MouseEvent) => {
+				if (!isMeantForRequest(press.startedAt() ?? event.timeStamp, shownAt))
+					event.preventDefault();
+			},
+			// The keyboard also causes a click.
+			onClick: (event: MouseEvent) => {
+				if (isMeantForRequest(press.click(event), shownAt)) void respond(action);
+			},
+		};
+	};
+	const reject = createAnswer(() => props.onReject());
+	const accept = createAnswer(() => props.onAccept());
 
 	return (
 		<Show when={props.request}>
@@ -133,15 +142,10 @@ function IncomingRequestDialog(props: IncomingRequestProps) {
 							)}
 						</Show>
 						<DialogFooter>
-							<Button
-								variant="outline"
-								class="flex-1"
-								disabled={busy()}
-								{...answerWith(props.onReject)}
-							>
+							<Button variant="outline" class="flex-1" disabled={busy()} {...reject}>
 								{t("reject")}
 							</Button>
-							<Button class="flex-1" disabled={busy()} {...answerWith(props.onAccept)}>
+							<Button class="flex-1" disabled={busy()} {...accept}>
 								{t("accept")}
 							</Button>
 						</DialogFooter>

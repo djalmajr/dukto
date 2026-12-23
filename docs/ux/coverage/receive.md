@@ -70,13 +70,16 @@ See [how to read this map](README.md).
 | C4 | test | tear | `tests/races/requests.tear.ts` | `incoming requests are answered once and leave the screen when they end` | With answers on the screen and on the notification |
 | C5 | test | e2e | `tests/e2e/receive.e2e.ts` | `answer-several-requests: a repeated Enter does not answer the next request` | A second press of Enter |
 | C5 | gap | e2e |  |  | Hold Enter and Space down. The engine does not repeat a key. |
-| C6 | test | unit | `src/routes/-components/transfers/answer-guard.test.ts` | `a press in the first 500 ms of the next request is ignored` | Only the decision |
-| C6 | test | unit | `src/routes/-components/transfers/answer-guard.test.ts` | `a press from before the next request came in is ignored` | Only the decision |
+| C6 | test | unit | `src/routes/-components/transfers/answer-guard.test.ts` | `a press in the first 500 ms of a request is ignored` | Only the decision |
+| C6 | test | unit | `src/routes/-components/transfers/answer-guard.test.ts` | `a press from before the request came in is ignored` | Only the decision |
 | C6 | test | e2e | `tests/e2e/receive.e2e.ts` | `answer-several-requests: the second half of a double click does not answer the next request` | A click after an answer |
-| C6 | gap | e2e |  |  | Press after the request before expires, and with a finger. |
+| C6 | test | unit | `src/routes/-components/transfers/answer-guard.test.ts` | `a click counts from when the pointer went down, however late the release is` | Only the decision |
+| C6 | test | unit | `src/routes/-components/transfers/answer-guard.test.ts` | `a second finger does not replace the time of the first` | Only the decision |
+| C6 | test | e2e | `tests/e2e/receive.e2e.ts` | `answer-several-requests: a press that starts on one request does not answer the next, however late the release is` | With events of a mouse that the page creates |
+| C6 | gap | e2e |  |  | Press the request that opens the dialog at once, and with a finger and a pen. |
 | C7 | test | unit | `src/routes/-components/transfers/answer-guard.test.ts` | `a press after 500 ms answers` | Only the decision |
-| C7 | test | unit | `src/routes/-components/transfers/answer-guard.test.ts` | `the request that opens the dialog can be answered at once` | Only the decision |
 | C7 | test | e2e | `tests/e2e/receive.e2e.ts` | `answer-several-requests: each file follows the answer given to its own request` |  |
+| C8 | gap | e2e |  |  | Hold an answer, let the next request take over, and make the answer fail. |
 
 ## keep-both-files-with-the-same-name
 

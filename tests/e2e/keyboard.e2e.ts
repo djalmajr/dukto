@@ -3,6 +3,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { expect } from "e2e";
 import {
+	answer,
 	expectRejected,
 	expectSent,
 	failNextAnswer,
@@ -47,7 +48,7 @@ test("answer-with-the-keyboard: the dialog takes the focus and keeps it until th
 	await expect(accept).toBeFocused();
 	await accept.press("Escape");
 	await expect(accept).toBeFocused();
-	await accept.press("Enter");
+	await answer(tauri, request, "Accept", "Enter");
 
 	await expect(request).toBeHidden();
 	await expectSent(sending);
@@ -72,13 +73,13 @@ test("answer-with-the-keyboard: an answer that fails is announced", async ({
 	await pressTab(tauri);
 	await expect(accept).toBeFocused();
 
-	await accept.press("Enter");
+	await answer(tauri, request, "Accept", "Enter");
 
 	await expect(request.getByRole("alert")).toContainText("Connection lost.");
 	// The button was disabled while the answer was on its way.
 	await expect(request).toBeFocused();
 	expect(readdirSync(destination)).toEqual(before);
-	await request.getByRole("button", "Reject").press("Enter");
+	await answer(tauri, request, "Reject", "Enter");
 	await expect(request).toBeHidden();
 });
 
@@ -96,7 +97,7 @@ test("answer-with-the-keyboard: the focus returns to the control from before the
 	const request = screen.getByRole("dialog", "Incoming transfer");
 	await expect(request).toBeFocused({ timeout: 15_000 });
 
-	await request.getByRole("button", "Accept").press("Enter");
+	await answer(tauri, request, "Accept", "Enter");
 
 	await expect(request).toBeHidden();
 	await expect(before).toBeFocused();
@@ -117,7 +118,7 @@ test("answer-with-the-keyboard: Shift+Tab as the first key goes to Accept", asyn
 	await pressTab(tauri, { shift: true });
 
 	await expect(request.getByRole("button", "Accept")).toBeFocused();
-	await request.getByRole("button", "Reject").press("Enter");
+	await answer(tauri, request, "Reject", "Enter");
 	await expect(request).toBeHidden();
 	await expectRejected(sending);
 });
@@ -143,7 +144,7 @@ test("answer-with-the-keyboard: a request over Settings takes the focus and give
 
 	await pressTab(tauri);
 	await expect(request.getByRole("button", "Reject")).toBeFocused();
-	await request.getByRole("button", "Reject").press("Enter");
+	await answer(tauri, request, "Reject", "Enter");
 
 	await expect(request).toBeHidden();
 	await expect(change).toBeFocused();

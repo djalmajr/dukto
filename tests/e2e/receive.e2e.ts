@@ -3,6 +3,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { expect } from "e2e";
 import {
+	answer,
 	expectRejected,
 	expectSent,
 	failNextAnswer,
@@ -22,6 +23,7 @@ test("accept-a-transfer: the file is saved only after Accept", async ({
 	destination,
 	screen,
 	send,
+	tauri,
 }) => {
 	await app.open();
 	const before = readdirSync(destination);
@@ -35,7 +37,7 @@ test("accept-a-transfer: the file is saved only after Accept", async ({
 	await expect(request.getByText("Test sender")).toBeVisible();
 	expect(readdirSync(destination)).toEqual(before);
 
-	await request.getByRole("button", "Accept").tap();
+	await answer(tauri, request, "Accept");
 
 	await expect(request).toBeHidden();
 	await expect(screen.getByText("Received", { exact: false })).toBeVisible({ timeout: 15_000 });
@@ -73,7 +75,7 @@ test("accept-a-transfer: Escape and a click outside do not answer the request", 
 	expect(outside).toBe(true);
 
 	// An answer already given would win over this one.
-	await request.getByRole("button", "Accept").tap();
+	await answer(tauri, request, "Accept");
 	await expect(request).toBeHidden();
 	await expectSent(sending);
 	expect(readFileSync(path.join(destination, name)).equals(content)).toBe(true);
@@ -95,12 +97,12 @@ test("accept-a-transfer: an answer that cannot be delivered keeps the request an
 	await expect(request).toBeVisible({ timeout: 15_000 });
 	await failNextAnswer(tauri);
 
-	await request.getByRole("button", "Accept").tap();
+	await answer(tauri, request, "Accept");
 
 	await expect(request.getByRole("alert")).toContainText("Connection lost.");
 	expect(readdirSync(destination)).toEqual(before);
 
-	await request.getByRole("button", "Accept").tap();
+	await answer(tauri, request, "Accept");
 	await expect(request).toBeHidden();
 	await expectSent(sending);
 	expect(readFileSync(path.join(destination, name)).equals(content)).toBe(true);
@@ -111,6 +113,7 @@ test("reject-a-transfer: Reject saves nothing and tells the sender", async ({
 	destination,
 	screen,
 	send,
+	tauri,
 }) => {
 	await app.open();
 	const before = readdirSync(destination);
@@ -118,7 +121,7 @@ test("reject-a-transfer: Reject saves nothing and tells the sender", async ({
 	const sending = send(`${randomUUID()}.bin`, randomBytes(300 * 1024));
 	const request = screen.getByRole("dialog", "Incoming transfer");
 	await expect(request).toBeVisible({ timeout: 15_000 });
-	await request.getByRole("button", "Reject").tap();
+	await answer(tauri, request, "Reject");
 
 	await expect(request).toBeHidden();
 	await expectRejected(sending);
@@ -146,13 +149,12 @@ test("answer-several-requests: each file follows the answer given to its own req
 
 	await expect(request).toHaveCount(1);
 	await expect(request.getByText("First sender")).toBeVisible();
-	await request.getByRole("button", "Reject").tap();
+	await answer(tauri, request, "Reject");
 	await expect(request.getByText("Second sender")).toBeVisible();
 	await expect(request.getByText("1 item · 300.0 KB")).toBeVisible();
 	await expectRejected(first);
 	expect(readdirSync(destination)).toEqual(before);
-	await waitToAnswer(tauri);
-	await request.getByRole("button", "Accept").tap();
+	await answer(tauri, request, "Accept");
 
 	await expect(request).toBeHidden();
 	await expectSent(second);
@@ -177,17 +179,16 @@ test("answer-several-requests: a repeated Enter does not answer the next request
 	const second = send(`${randomUUID()}.bin`, randomBytes(300 * 1024), { from: "Second sender" });
 	await expect.poll(requests, { timeout: 15_000 }).toEqual(["First sender", "Second sender"]);
 
-	await request.getByRole("button", "Accept").press("Enter");
+	await answer(tauri, request, "Accept", "Enter");
 	await expect(request.getByText("Second sender")).toBeVisible();
 	await expect(request).toBeFocused();
 	const description = await readDescription(tauri);
 	expect(description).toContain("Second sender");
 	expect(description).toContain("1 item · 300.0 KB");
 	await request.press("Enter");
-	await waitToAnswer(tauri);
 
 	// An answer already given would win over this one.
-	await request.getByRole("button", "Reject").tap();
+	await answer(tauri, request, "Reject");
 	await expect(request).toBeHidden();
 	await expectSent(first);
 	await expectRejected(second);
@@ -211,6 +212,7 @@ test("answer-several-requests: the second half of a double click does not answer
 	const second = send(`${randomUUID()}.bin`, randomBytes(300 * 1024), { from: "Second sender" });
 	await expect.poll(requests, { timeout: 15_000 }).toEqual(["First sender", "Second sender"]);
 
+	await waitToAnswer(tauri);
 	// Two taps of the engine can be too far apart, so the page clicks as soon as the button works.
 	await tauri.evalJs(`(() => {
 		const dialog = document.querySelector("[role=dialog]");
@@ -227,14 +229,61 @@ test("answer-several-requests: the second half of a double click does not answer
 	await expect.poll(() => tauri.evalJs("window.e2eClickedAgain ?? false")).toBe(true);
 	await expect(request.getByText("Second sender")).toBeVisible();
 	await expect(request).toBeFocused();
-	await waitToAnswer(tauri);
 
 	// An answer already given would win over this one.
-	await request.getByRole("button", "Reject").tap();
+	await answer(tauri, request, "Reject");
 	await expect(request).toBeHidden();
 	await expectSent(first);
 	await expectRejected(second);
 	expect(readdirSync(destination).sort()).toEqual([...before, name].sort());
+});
+
+test("answer-several-requests: a press that starts on one request does not answer the next, however late the release is", async ({
+	app,
+	destination,
+	screen,
+	send,
+	tauri,
+}) => {
+	await app.open();
+	const before = readdirSync(destination);
+	const requests = await watchRequests(tauri);
+	const request = screen.getByRole("dialog", "Incoming transfer");
+	const first = send(`${randomUUID()}.bin`, randomBytes(200 * 1024), { from: "First sender" });
+	await expect(request.getByText("First sender")).toBeVisible({ timeout: 15_000 });
+	const second = send(`${randomUUID()}.bin`, randomBytes(300 * 1024), { from: "Second sender" });
+	await expect.poll(requests, { timeout: 15_000 }).toEqual(["First sender", "Second sender"]);
+	await waitToAnswer(tauri);
+
+	// The engine has no separate press and release, so the page creates the events of a mouse.
+	await tauri.evalJs(`(() => {
+		const buttons = [...document.querySelectorAll("[role=dialog] button")];
+		const accept = buttons.find((button) => button.innerText === "Accept");
+		const mouse = { bubbles: true, cancelable: true, isPrimary: true, pointerId: 1, pointerType: "mouse" };
+		accept.dispatchEvent(new PointerEvent("pointerdown", mouse));
+		accept.dispatchEvent(new MouseEvent("mousedown", { ...mouse, detail: 1 }));
+		window.e2eRelease = () => {
+			accept.dispatchEvent(new PointerEvent("pointerup", mouse));
+			accept.dispatchEvent(new MouseEvent("mouseup", { ...mouse, detail: 1 }));
+			accept.dispatchEvent(new PointerEvent("click", { ...mouse, detail: 1 }));
+			return accept.isConnected;
+		};
+		return true;
+	})()`);
+	// The first request leaves with the button down, as after an answer on its notification.
+	const transferId = await tauri.evalJs("window.e2eRequestIds[0]");
+	await tauri.invoke("respond_transfer", { transferId, accepted: false });
+	await expect(request.getByText("Second sender")).toBeVisible();
+	await waitToAnswer(tauri);
+	expect(await tauri.evalJs("window.e2eRelease()")).toBe(true);
+	await expect(request.getByText("Second sender")).toBeVisible();
+
+	// An answer already given would win over this one.
+	await answer(tauri, request, "Reject");
+	await expect(request).toBeHidden();
+	await expectRejected(first);
+	await expectRejected(second);
+	expect(readdirSync(destination)).toEqual(before);
 });
 
 test(
@@ -277,7 +326,7 @@ test(
 		const content = randomBytes(300 * 1024);
 		const sending = send(name, content);
 		await expect(request).toBeVisible({ timeout: 15_000 });
-		await request.getByRole("button", "Accept").tap();
+		await answer(tauri, request, "Accept");
 		await expectSent(sending);
 		expect(readdirSync(destination).sort()).toEqual([...before, name].sort());
 		expect(readFileSync(path.join(destination, name)).equals(content)).toBe(true);
