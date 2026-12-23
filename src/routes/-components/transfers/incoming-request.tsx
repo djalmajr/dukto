@@ -1,4 +1,4 @@
-import { Show, createEffect, createSignal } from "solid-js";
+import { Show, createEffect, createSignal, createUniqueId, on } from "solid-js";
 import PlatformIcon from "~/components/platform-icon";
 import { Button } from "~/components/ui/button";
 import {
@@ -14,6 +14,7 @@ import { nativeErrorKey } from "~/helpers/native-error";
 import { formatBytes } from "~/utils/format";
 
 export interface IncomingRequestData {
+	id: string;
 	sender: { name: string; hostname: string; platform: string };
 	item_count: number;
 	total_size: number;
@@ -33,6 +34,25 @@ function IncomingRequestDialog(props: IncomingRequestProps) {
 		setResponseError(null);
 	});
 
+	const senderId = createUniqueId();
+	const detailsId = createUniqueId();
+	let dialog: HTMLElement | undefined;
+	/** The request that a live region reads, because the focus did not move. */
+	const [spokenRequest, setSpokenRequest] = createSignal<string>();
+	// The next request in the queue takes over the open dialog.
+	createEffect(
+		on(
+			() => props.request?.id,
+			(id, previous) => {
+				if (id === previous) return;
+				setSpokenRequest(undefined);
+				if (!id || !previous) return;
+				if (document.activeElement === dialog) setSpokenRequest(id);
+				else dialog?.focus();
+			},
+		),
+	);
+
 	async function respond(action: IncomingRequestProps["onAccept"]) {
 		if (busy()) return;
 		setBusy(true);
@@ -51,6 +71,10 @@ function IncomingRequestDialog(props: IncomingRequestProps) {
 			{(req) => (
 				<Dialog open onOpenChange={(open) => !open && void respond(props.onReject)}>
 					<DialogContent
+						ref={(element: HTMLElement) => {
+							dialog = element;
+						}}
+						aria-describedby={`${senderId} ${detailsId}`}
 						class="w-[360px] max-w-[calc(100%-2rem)]"
 						showCloseButton={false}
 						onInteractOutside={(e: Event) => e.preventDefault()}
@@ -58,7 +82,7 @@ function IncomingRequestDialog(props: IncomingRequestProps) {
 					>
 						<DialogHeader class="pr-0">
 							<DialogTitle>{t("incoming")}</DialogTitle>
-							<DialogDescription>
+							<DialogDescription id={detailsId}>
 								{t("items", { count: req().item_count })} &middot; {formatBytes(req().total_size)}
 							</DialogDescription>
 						</DialogHeader>
@@ -66,7 +90,7 @@ function IncomingRequestDialog(props: IncomingRequestProps) {
 							<span class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-background text-muted-foreground">
 								<PlatformIcon platform={req().sender.platform} class="size-[22px]" />
 							</span>
-							<div class="min-w-0 flex-1">
+							<div id={senderId} class="min-w-0 flex-1">
 								<p class="truncate text-sm leading-5 font-semibold tracking-[-0.15px]">
 									{req().sender.name}
 								</p>
@@ -75,6 +99,17 @@ function IncomingRequestDialog(props: IncomingRequestProps) {
 								</Show>
 							</div>
 						</div>
+						<output class="sr-only">
+							<Show when={spokenRequest()} keyed>
+								{(_) => (
+									<span>
+										{t("incoming")} {req().sender.name} {req().sender.hostname}{" "}
+										{t("items", { count: req().item_count })} &middot;{" "}
+										{formatBytes(req().total_size)}
+									</span>
+								)}
+							</Show>
+						</output>
 						<Show when={responseError()}>
 							{(message) => (
 								<p role="alert" class="text-xs leading-[18px] text-error-foreground">

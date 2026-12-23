@@ -37,6 +37,11 @@ function isInteractiveTarget(target: HTMLElement) {
 	return target.closest("button,[role='button'],a,input,select,textarea,[data-no-window-drag]");
 }
 
+/** WebKit does not focus a button on click, and the dialog returns the focus to what had it. */
+function focusPressed(event: MouseEvent) {
+	(event.currentTarget as HTMLElement).focus({ preventScroll: true });
+}
+
 function RootLayout() {
 	const currentPlatform = (() => {
 		try {
@@ -123,12 +128,13 @@ function RootLayout() {
 			variant="ghost"
 			size="icon"
 			class="text-muted-foreground hover:bg-muted-foreground/10"
-			onClick={() =>
+			onClick={(event) => {
+				focusPressed(event);
 				navigate({
 					to: "/",
 					search: { internet: showInternetPeer() ? undefined : true, settings: undefined },
-				})
-			}
+				});
+			}}
 			title={t("addInternetPeer")}
 			aria-label={t("addInternetPeer")}
 		>
@@ -185,12 +191,13 @@ function RootLayout() {
 					variant="ghost"
 					size="icon"
 					class="text-muted-foreground hover:bg-muted-foreground/10"
-					onClick={() =>
+					onClick={(event) => {
+						focusPressed(event);
 						navigate({
 							to: "/",
 							search: { internet: undefined, settings: showSettings() ? undefined : true },
-						})
-					}
+						});
+					}}
 					title={t("settings")}
 					aria-label={t("settings")}
 				>
@@ -202,9 +209,13 @@ function RootLayout() {
 					<WindowControls />
 				</Show>
 			</header>
-			<div class="flex min-h-0 w-full flex-1 flex-col overflow-y-auto overflow-x-hidden px-4 pt-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] touch:pt-4">
+			{/* Takes the focus when a dialog closes and the control that had it is gone. */}
+			<main
+				tabIndex={-1}
+				class="flex min-h-0 w-full flex-1 flex-col overflow-y-auto overflow-x-hidden px-4 pt-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] outline-none touch:pt-4"
+			>
 				<Outlet />
-			</div>
+			</main>
 			<SettingsModal
 				open={showSettings()}
 				currentPlatform={currentPlatform}

@@ -98,6 +98,10 @@ Create and join internet invitations in a dismissible dialog opened from the tit
 
 After authentication, close the dialog and show the internet peer in the host list until the connection fails, either app exits, or the user explicitly disconnects it. Invitation expiry only limits admission and must never expire an authenticated session. Show Direct or Relay as a compact badge beside the peer name, not as a separate status row, and place Disconnect in the peer ellipsis menu.
 
+When a dialog closes, the focus returns to the control that had it before. If that control is gone or disabled, the focus goes to the dialog below, then to what had the focus before that one, then to the page content. While a dialog is open, Tab and Shift+Tab stay inside it. Every text field takes its accessible name from its visible label.
+
+The description of an incoming request includes the sender, the item count, and the size. When the queue moves to the next request, the focus goes to the dialog itself, so a repeated key press cannot answer a request that was not read yet.
+
 Use native file selection and drag and drop while keeping all actions accessible by keyboard.
 
 ## Website header

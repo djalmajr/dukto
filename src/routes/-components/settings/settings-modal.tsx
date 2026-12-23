@@ -1,4 +1,12 @@
-import { Show, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
+import {
+	Show,
+	createEffect,
+	createMemo,
+	createSignal,
+	createUniqueId,
+	on,
+	onCleanup,
+} from "solid-js";
 import { Button } from "~/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "~/components/ui/dialog";
 import { Tabs, TabsList, TabsTrigger } from "~/components/ui/tabs";
@@ -60,6 +68,8 @@ interface SettingsModalProps {
 }
 
 function SettingsModal(props: SettingsModalProps) {
+	const userNameId = createUniqueId();
+	const saveFilesToId = createUniqueId();
 	const [displayName, setDisplayName] = createSignal(props.displayName);
 	const [savingDisplayName, setSavingDisplayName] = createSignal(false);
 	const [displayNameError, setDisplayNameError] = createSignal<string | null>(null);
@@ -199,10 +209,13 @@ function SettingsModal(props: SettingsModalProps) {
 					<DialogTitle class="min-h-7 pr-10">{t("settings")}</DialogTitle>
 					<div class="grid gap-4 touch:gap-5">
 						<div class="space-y-1.5">
-							<p class="text-xs font-medium text-muted-foreground">{t("userName")}</p>
+							<p id={userNameId} class="text-xs font-medium text-muted-foreground">
+								{t("userName")}
+							</p>
 							<div class="flex items-center gap-2">
 								<TextField class="min-w-0 flex-1">
 									<TextFieldInput
+										aria-labelledby={userNameId}
 										value={displayName()}
 										maxlength={64}
 										onInput={(event) => setDisplayName(event.currentTarget.value)}
@@ -233,10 +246,16 @@ function SettingsModal(props: SettingsModalProps) {
 							</Show>
 						</div>
 						<div class="space-y-1.5">
-							<p class="text-xs font-medium text-muted-foreground">{t("saveFilesTo")}</p>
+							<p id={saveFilesToId} class="text-xs font-medium text-muted-foreground">
+								{t("saveFilesTo")}
+							</p>
 							<div class="flex items-center gap-2">
 								<TextField class="min-w-0 flex-1">
-									<TextFieldInput disabled value={props.destinationDir} />
+									<TextFieldInput
+										aria-labelledby={saveFilesToId}
+										disabled
+										value={props.destinationDir}
+									/>
 								</TextField>
 								<Button
 									variant="outline"

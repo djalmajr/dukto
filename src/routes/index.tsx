@@ -126,6 +126,7 @@ function HomePage() {
 				: peers[request.sender_device_id];
 		const senderName = sender?.display_name.trim() || request.sender_device_id.slice(0, 8);
 		return {
+			id: request.transfer_id,
 			sender: {
 				name: senderName,
 				hostname: sender ? formatDeviceHostname(sender.hostname.trim()) : "",
