@@ -170,12 +170,9 @@ where
     send.finish_transfer()?;
 
     // Do not report success or close QUIC while payloads are still in flight.
-    let data = tokio::time::timeout(
-        std::time::Duration::from_secs(30),
-        recv_encrypted(recv, noise),
-    )
-    .await
-    .map_err(|_| "Timed out waiting for receiver acknowledgement (requires protocol 0.2)")??;
+    // The receiver confirms after the last file is on its disk, which can take minutes on a slow one.
+    // There is no time limit here, because the connection itself fails when the receiver is gone.
+    let data = recv_encrypted(recv, noise).await?;
     let (ptype, payload) = decode_packet_header(&data)?;
     if ptype != PacketType::Success {
         return Err(format!("Receiver did not confirm completion: {:?}", ptype).into());
