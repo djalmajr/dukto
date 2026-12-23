@@ -1,10 +1,11 @@
-# Dukto 0.2.5
+# Dukto 0.2.6
 
-- Try a failed send again with one tap. Dukto keeps the selected items until the transfer finishes or you dismiss it.
-- Fix sending files and folders from Android.
-- Fix receiving files on Android 8, 9, and 10. Dukto now asks for storage access on these versions, and Android 8 or later is required.
-- Explain how to update an outdated Android System WebView instead of showing a blank screen.
-- Save received files on Linux file systems that do not support exclusive renames, without replacing existing files.
+- Use a redesigned interface on macOS, Windows, Linux, Android, and iOS, in light and dark themes.
+- Use a layout made for phones, with larger controls and panels that close when you drag them down.
+- Follow each transfer more easily: every device card shows its files, progress, and failures.
+- Connect over the internet one step at a time: create or paste an invitation, share it, then confirm the code.
+- Keep finding devices on iPhone and iPad when one of them stops answering.
+- Keep text fields visible above the keyboard on Android and iOS.
 
 ## Downloads
 
