@@ -48,6 +48,8 @@ See [how to read this map](README.md).
 | --- | --- | --- | --- | --- | --- |
 | C1 | test | e2e | `tests/e2e/receive.e2e.ts` | `let-a-request-expire: the request leaves after 60 seconds and the next one works` |  |
 | C1 | test | unit | `src/routes/-stores/transfers.test.ts` | `keeps concurrent transfers independent and incoming approvals ordered and recoverable` | Only that the event closes the dialog |
+| C1 | test | rust | `src-tauri/src/transfer/server.rs` | `request_notification_goes_away_when_it_expires` | The real limit, and no answer counts after it |
+| C2 | test | rust | `src-tauri/src/transfer/server.rs` | `answer_that_counts_just_before_it_expires_is_followed` | One order of the two |
 | C2 | gap | tear-concurrency-rust |  |  | Race respond with the 60-second limit in TransferServer. |
 | C3 | test | e2e | `tests/e2e/receive.e2e.ts` | `let-a-request-expire: the request leaves after 60 seconds and the next one works` | A new transfer |
 | C3 | gap | rust |  |  | After the limit, check that TransferRegistry is empty, so an update is not blocked. |
