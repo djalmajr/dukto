@@ -2,12 +2,17 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { expect } from "e2e";
-import { expectSent, failNextAnswer, pressTab, test } from "./fixtures.ts";
+import {
+	expectRejected,
+	expectSent,
+	failNextAnswer,
+	pressTab,
+	readDescription,
+	test,
+} from "./fixtures.ts";
 
 test.afterEach(async ({ app, tauri }) => {
 	await tauri.invoke("set_notifications", { enabled: false });
-	// The address keeps Settings open when the page starts over.
-	await tauri.evalJs('history.replaceState(null, "", "/")');
 	await app.clearState();
 });
 
@@ -29,10 +34,9 @@ test("answer-with-the-keyboard: the dialog takes the focus and keeps it until th
 	const accept = request.getByRole("button", "Accept");
 
 	await expect(request).toBeFocused({ timeout: 15_000 });
-	const description = await tauri.evalJs(
-		"document.getElementById(document.activeElement.getAttribute('aria-describedby'))?.textContent",
-	);
-	expect(description).toBe("1 item · 300.0 KB");
+	const description = await readDescription(tauri);
+	expect(description).toContain("Test sender");
+	expect(description).toContain("1 item · 300.0 KB");
 	await pressTab(tauri);
 	await expect(reject).toBeFocused();
 	await pressTab(tauri);
@@ -71,10 +75,82 @@ test("answer-with-the-keyboard: an answer that fails is announced", async ({
 	await accept.press("Enter");
 
 	await expect(request.getByRole("alert")).toContainText("Connection lost.");
-	await expect(accept).toBeFocused();
+	// The button was disabled while the answer was on its way.
+	await expect(request).toBeFocused();
 	expect(readdirSync(destination)).toEqual(before);
 	await request.getByRole("button", "Reject").press("Enter");
 	await expect(request).toBeHidden();
+});
+
+test("answer-with-the-keyboard: the focus returns to the control from before the request", async ({
+	app,
+	screen,
+	send,
+	tauri,
+}) => {
+	await app.open();
+	await pressTab(tauri);
+	const before = screen.getByRole("button", "Open destination folder");
+	await expect(before).toBeFocused();
+	const sending = send(`${randomUUID()}.bin`, randomBytes(300 * 1024));
+	const request = screen.getByRole("dialog", "Incoming transfer");
+	await expect(request).toBeFocused({ timeout: 15_000 });
+
+	await request.getByRole("button", "Accept").press("Enter");
+
+	await expect(request).toBeHidden();
+	await expect(before).toBeFocused();
+	await expectSent(sending);
+});
+
+test("answer-with-the-keyboard: Shift+Tab as the first key goes to Accept", async ({
+	app,
+	screen,
+	send,
+	tauri,
+}) => {
+	await app.open();
+	const sending = send(`${randomUUID()}.bin`, randomBytes(300 * 1024));
+	const request = screen.getByRole("dialog", "Incoming transfer");
+	await expect(request).toBeFocused({ timeout: 15_000 });
+
+	await pressTab(tauri, { shift: true });
+
+	await expect(request.getByRole("button", "Accept")).toBeFocused();
+	await request.getByRole("button", "Reject").press("Enter");
+	await expect(request).toBeHidden();
+	await expectRejected(sending);
+});
+
+test("answer-with-the-keyboard: a request over Settings takes the focus and gives it back", async ({
+	app,
+	screen,
+	send,
+	tauri,
+}) => {
+	await app.open();
+	const settingsButton = screen.getByRole("button", "Settings");
+	await settingsButton.press("Enter");
+	const settings = screen.getByRole("dialog", "Settings");
+	await expect(settings).toBeFocused();
+	const change = settings.getByRole("button", "Change");
+	await pressTab(tauri);
+	await pressTab(tauri);
+	await expect(change).toBeFocused();
+	const sending = send(`${randomUUID()}.bin`, randomBytes(300 * 1024));
+	const request = screen.getByRole("dialog", "Incoming transfer");
+	await expect(request).toBeFocused({ timeout: 15_000 });
+
+	await pressTab(tauri);
+	await expect(request.getByRole("button", "Reject")).toBeFocused();
+	await request.getByRole("button", "Reject").press("Enter");
+
+	await expect(request).toBeHidden();
+	await expect(change).toBeFocused();
+	await expectRejected(sending);
+	await settings.getByRole("button", "Close").press("Enter");
+	await expect(settings).toBeHidden();
+	await expect(settingsButton).toBeFocused();
 });
 
 test("use-settings-with-the-keyboard: Tab reaches every control and Enter on Close closes the dialog", async ({
@@ -109,6 +185,49 @@ test("use-settings-with-the-keyboard: Tab reaches every control and Enter on Clo
 	await settings.getByRole("button", "Close").press("Enter");
 
 	await expect(settings).toBeHidden();
+});
+
+test("use-settings-with-the-keyboard: fields and groups are named after their labels, and closing returns the focus", async ({
+	app,
+	destination,
+	screen,
+	tauri,
+}) => {
+	await app.open();
+	const { display_name } = (await tauri.invoke("get_device_info")) as { display_name: string };
+	const settingsButton = screen.getByRole("button", "Settings");
+	await settingsButton.press("Enter");
+	const settings = screen.getByRole("dialog", "Settings");
+	await expect(settings).toBeFocused();
+
+	await expect(settings.getByRole("textbox", "User name")).toHaveValue(display_name);
+	await expect(settings.getByRole("textbox", "Save files to")).toHaveValue(destination);
+	await expect(settings.getByRole("tablist", "Appearance").getByRole("tab")).toHaveCount(3);
+	await expect(settings.getByRole("tablist", "Language").getByRole("tab")).toHaveCount(3);
+	await settings.getByRole("button", "Close").press("Enter");
+
+	await expect(settings).toBeHidden();
+	await expect(settingsButton).toBeFocused();
+});
+
+test("use-settings-with-the-keyboard: a click that does not focus the button still gets the focus back", async ({
+	app,
+	screen,
+	tauri,
+}) => {
+	await app.open();
+	// WebKit does not focus a button on a real click, but a tap of the engine does.
+	await tauri.evalJs(`(() => {
+		document.querySelector("header button[aria-label=Settings]").click();
+		return true;
+	})()`);
+	const settings = screen.getByRole("dialog", "Settings");
+	await expect(settings).toBeFocused();
+
+	await settings.getByRole("button", "Close").tap();
+
+	await expect(settings).toBeHidden();
+	await expect(screen.getByRole("button", "Settings")).toBeFocused();
 });
 
 test("use-settings-with-the-keyboard: arrows and Space change options without losing the focus", async ({

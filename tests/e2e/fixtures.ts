@@ -102,6 +102,14 @@ export async function failNextAnswer(tauri: TauriFixtures["tauri"]) {
 	})()`);
 }
 
+/** What a screen reader says after the title of the dialog that has the focus. */
+export function readDescription(tauri: TauriFixtures["tauri"]) {
+	return tauri.evalJs(`(() => {
+		const ids = document.activeElement.getAttribute("aria-describedby")?.split(" ") ?? [];
+		return ids.map((id) => document.getElementById(id)?.innerText).join(" ");
+	})()`);
+}
+
 /** Returns a function that lists who asked to send since now, in order of arrival. */
 export async function watchRequests(tauri: TauriFixtures["tauri"]) {
 	await tauri.evalJs(`(() => {

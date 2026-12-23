@@ -29,3 +29,4 @@ Each sender got the answer that was given to their request.
 - **C2** Each answer goes to the request on the screen.
 - **C3** A waiting request that expires or is canceled leaves the queue without closing the current one.
 - **C4** In any order of arrivals, answers, limits, and cancellations, no request is answered twice, lost, or shown after its end.
+- **C5** Pressing Enter or Space again, or holding it down, never answers the next request.

@@ -39,6 +39,16 @@ const buttonVariants = cva(
 type ButtonProps<T extends ValidComponent = "button"> = ButtonPrimitive.ButtonRootProps<T> &
 	VariantProps<typeof buttonVariants> & { class?: string | undefined; children?: JSX.Element };
 
+/**
+ * A key that is held down acts once. Its repeats would act on whatever gets the focus next, such as
+ * the button behind a dialog that has just closed.
+ */
+function ignoreRepeat(event: KeyboardEvent) {
+	if (!event.repeat || (event.key !== "Enter" && event.key !== " ")) return;
+	event.preventDefault();
+	event.stopPropagation();
+}
+
 const Button = <T extends ValidComponent = "button">(
 	props: PolymorphicProps<T, ButtonProps<T>>,
 ) => {
@@ -46,6 +56,7 @@ const Button = <T extends ValidComponent = "button">(
 	return (
 		<ButtonPrimitive.Root
 			class={cn(buttonVariants({ variant: local.variant, size: local.size }), local.class)}
+			on:keydown={ignoreRepeat}
 			{...others}
 		/>
 	);

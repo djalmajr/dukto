@@ -68,6 +68,8 @@ See [how to read this map](README.md).
 | C3 | test | unit | `src/routes/-stores/transfers.test.ts` | `keeps concurrent transfers independent and incoming approvals ordered and recoverable` |  |
 | C3 | test | tear | `tests/races/requests.tear.ts` | `incoming requests are answered once and leave the screen when they end` |  |
 | C4 | test | tear | `tests/races/requests.tear.ts` | `incoming requests are answered once and leave the screen when they end` | With answers on the screen and on the notification |
+| C5 | test | e2e | `tests/e2e/receive.e2e.ts` | `answer-several-requests: a repeated Enter does not answer the next request` | A second press of Enter |
+| C5 | gap | e2e |  |  | Hold Enter and Space down. The engine does not repeat a key. |
 
 ## keep-both-files-with-the-same-name
 

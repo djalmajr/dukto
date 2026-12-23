@@ -2,7 +2,14 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { expect } from "e2e";
-import { expectRejected, expectSent, failNextAnswer, test, watchRequests } from "./fixtures.ts";
+import {
+	expectRejected,
+	expectSent,
+	failNextAnswer,
+	readDescription,
+	test,
+	watchRequests,
+} from "./fixtures.ts";
 
 // A fresh page has no cards from the test before.
 test.afterEach(async ({ app }) => {
@@ -149,6 +156,39 @@ test("answer-several-requests: each file follows the answer given to its own req
 	await expectSent(second);
 	expect(readdirSync(destination).sort()).toEqual([...before, accepted.name].sort());
 	expect(readFileSync(path.join(destination, accepted.name)).equals(accepted.content)).toBe(true);
+});
+
+test("answer-several-requests: a repeated Enter does not answer the next request", async ({
+	app,
+	destination,
+	screen,
+	send,
+	tauri,
+}) => {
+	await app.open();
+	const before = readdirSync(destination);
+	const requests = await watchRequests(tauri);
+	const request = screen.getByRole("dialog", "Incoming transfer");
+	const name = `${randomUUID()}.bin`;
+	const first = send(name, randomBytes(200 * 1024), { from: "First sender" });
+	await expect(request.getByText("First sender")).toBeVisible({ timeout: 15_000 });
+	const second = send(`${randomUUID()}.bin`, randomBytes(300 * 1024), { from: "Second sender" });
+	await expect.poll(requests, { timeout: 15_000 }).toEqual(["First sender", "Second sender"]);
+
+	await request.getByRole("button", "Accept").press("Enter");
+	await expect(request.getByText("Second sender")).toBeVisible();
+	await expect(request).toBeFocused();
+	const description = await readDescription(tauri);
+	expect(description).toContain("Second sender");
+	expect(description).toContain("1 item · 300.0 KB");
+	await request.press("Enter");
+
+	// An answer already given would win over this one.
+	await request.getByRole("button", "Reject").tap();
+	await expect(request).toBeHidden();
+	await expectSent(first);
+	await expectRejected(second);
+	expect(readdirSync(destination).sort()).toEqual([...before, name].sort());
 });
 
 test(

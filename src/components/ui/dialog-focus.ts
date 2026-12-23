@@ -34,6 +34,25 @@ export function restoreFocus(dialog: Element) {
 	tryFocus(document.querySelector("main"));
 }
 
+/**
+ * Moves the focus to `dialog` when the control that has it is disabled or leaves the dialog. No
+ * browser tells the page about it: Chrome and WebView2 drop the focus, WebKit keeps it on a disabled
+ * control. Returns a function that stops it.
+ */
+export function keepFocus(dialog: HTMLElement) {
+	const observer = new MutationObserver(() => {
+		const active = document.activeElement;
+		const dialogs = document.querySelectorAll("[role=dialog]");
+		const lost =
+			!active || active === document.body
+				? dialogs[dialogs.length - 1] === dialog
+				: dialog.contains(active) && active.matches(":disabled");
+		if (lost) dialog.focus({ preventScroll: true });
+	});
+	observer.observe(dialog, { attributeFilter: ["disabled"], childList: true, subtree: true });
+	return () => observer.disconnect();
+}
+
 /** Moves the focus to the last control of `dialog` that Tab can reach. */
 export function focusLastControl(dialog: Element) {
 	[...dialog.querySelectorAll<HTMLElement>("*")]

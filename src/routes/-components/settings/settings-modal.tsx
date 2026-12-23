@@ -70,6 +70,8 @@ interface SettingsModalProps {
 function SettingsModal(props: SettingsModalProps) {
 	const userNameId = createUniqueId();
 	const saveFilesToId = createUniqueId();
+	const appearanceId = createUniqueId();
+	const languageId = createUniqueId();
 	const [displayName, setDisplayName] = createSignal(props.displayName);
 	const [savingDisplayName, setSavingDisplayName] = createSignal(false);
 	const [displayNameError, setDisplayNameError] = createSignal<string | null>(null);
@@ -272,12 +274,14 @@ function SettingsModal(props: SettingsModalProps) {
 							</Show>
 						</div>
 						<div class="space-y-1.5">
-							<p class="text-xs font-medium text-muted-foreground">{t("appearance")}</p>
+							<p id={appearanceId} class="text-xs font-medium text-muted-foreground">
+								{t("appearance")}
+							</p>
 							<Tabs
 								value={props.theme}
 								onChange={(value) => props.onChangeTheme(value as ThemeMode)}
 							>
-								<TabsList>
+								<TabsList aria-labelledby={appearanceId}>
 									<TabsTrigger value="light" class="capitalize">
 										{t("light")}
 									</TabsTrigger>
@@ -292,12 +296,14 @@ function SettingsModal(props: SettingsModalProps) {
 						</div>
 						<Show when={props.onChangeLanguage}>
 							<div class="space-y-1.5">
-								<p class="text-xs font-medium text-muted-foreground">{t("language")}</p>
+								<p id={languageId} class="text-xs font-medium text-muted-foreground">
+									{t("language")}
+								</p>
 								<Tabs
 									value={props.language ?? "pt"}
 									onChange={(value) => props.onChangeLanguage?.(value)}
 								>
-									<TabsList>
+									<TabsList aria-labelledby={languageId}>
 										<TabsTrigger value="en">English</TabsTrigger>
 										<TabsTrigger value="pt">Português</TabsTrigger>
 										<TabsTrigger value="es">Español</TabsTrigger>

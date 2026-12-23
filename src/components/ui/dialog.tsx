@@ -3,7 +3,12 @@ import type { PolymorphicProps } from "@kobalte/core/polymorphic";
 import type { Component, ComponentProps, JSX, ValidComponent } from "solid-js";
 import { Show, splitProps } from "solid-js";
 import { Button } from "~/components/ui/button";
-import { focusLastControl, rememberFocus, restoreFocus } from "~/components/ui/dialog-focus";
+import {
+	focusLastControl,
+	keepFocus,
+	rememberFocus,
+	restoreFocus,
+} from "~/components/ui/dialog-focus";
 import { t } from "~/helpers/i18n";
 import { cn } from "~/utils/cn";
 import CarbonClose from "~icons/carbon/close";
@@ -87,6 +92,7 @@ const DialogContent = <T extends ValidComponent = "div">(
 	const mountEl = () =>
 		local.mountId ? (document.getElementById(local.mountId) ?? undefined) : undefined;
 	const isContained = () => !!mountEl();
+	let stopKeepingFocus: (() => void) | undefined;
 
 	return (
 		<DialogPrimitive.Portal mount={mountEl()}>
@@ -118,9 +124,11 @@ const DialogContent = <T extends ValidComponent = "div">(
 						rememberFocus(dialog);
 						// A dialog below still holds the focus until the current update ends.
 						queueMicrotask(() => dialog.focus());
+						stopKeepingFocus = keepFocus(dialog);
 					}}
 					// These dialogs have no trigger, so Kobalte does not know where the focus was.
 					onCloseAutoFocus={(event: Event) => {
+						stopKeepingFocus?.();
 						// Kobalte prevents the event when something else, such as another dialog, has the focus.
 						if (!event.defaultPrevented) restoreFocus(event.target as HTMLElement);
 					}}
