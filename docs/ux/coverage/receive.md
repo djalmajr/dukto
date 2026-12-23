@@ -76,7 +76,7 @@ See [how to read this map](README.md).
 | C5 | test | tear | `src-tauri/src/transfer/safe_destination.rs` | `different_names_in_one_batch_never_become_the_same_file` |  |
 | C5 | test | tear | `src-tauri/src/transfer/fs.rs` | `different_names_never_resolve_to_the_same_file` |  |
 | C5 | test | tear | `src-tauri/src/transfer/fs.rs` | `sanitized_names_are_already_clean` |  |
-| C5 | gap | rust |  |  | Known defect: "CON " with a space at the end is saved as "CON". The test reserved_windows_names_are_always_changed expects this failure. Fix it, remove should_panic, and list the test here. |
+| C5 | test | tear | `src-tauri/src/transfer/fs.rs` | `reserved_windows_names_are_always_changed` |  |
 
 ## stop-or-lose-a-receive
 

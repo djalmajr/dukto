@@ -140,18 +140,24 @@ pub fn sanitize_name(name: &str) -> String {
         .map(|c| if c.is_control() { '_' } else { c })
         .collect();
 
-    // Windows reserved names
+    // Windows drops trailing dots and spaces, so remove them before looking for
+    // a reserved name.
+    sanitized = sanitized.trim_end_matches(['.', ' ']).to_string();
+
+    // Windows reserved names. It also ignores spaces before the extension.
     let reserved = [
         "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
         "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
     ];
-    let name_upper = sanitized.split('.').next().unwrap_or("").to_uppercase();
+    let name_upper = sanitized
+        .split('.')
+        .next()
+        .unwrap_or("")
+        .trim_end()
+        .to_uppercase();
     if reserved.contains(&name_upper.as_str()) {
         sanitized = format!("_{}", sanitized);
     }
-
-    // Trim trailing dots and spaces (Windows issue)
-    sanitized = sanitized.trim_end_matches(['.', ' ']).to_string();
 
     if sanitized.is_empty() {
         sanitized = "_unnamed".to_string();
@@ -307,6 +313,8 @@ mod tests {
         assert_eq!(sanitize_name("CON.txt"), "_CON.txt");
         assert_eq!(sanitize_name("nul"), "_nul");
         assert_eq!(sanitize_name("COM1"), "_COM1");
+        assert_eq!(sanitize_name("CON "), "_CON");
+        assert_eq!(sanitize_name("CON .txt"), "_CON .txt");
     }
 
     #[test]
@@ -433,10 +441,7 @@ mod tests {
         .check();
     }
 
-    /// Known defect: a space after a reserved name hides it from the check, and then it is removed.
-    /// Remove `should_panic` together with the fix.
     #[test]
-    #[should_panic(expected = "Minimal counterexample")]
     fn reserved_windows_names_are_always_changed() {
         let reserved = gens::constant_from(["CON", "nul", "Aux", "COM1", "LPT9"]);
         let suffix = gens::constant_from(["", ".", " ", ".txt", " .txt", ".."]);
