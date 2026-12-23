@@ -36,7 +36,7 @@
 	"keepReceivingMac": "Dukto permanece en la barra de menús después de cerrar la ventana.",
 	"keepReceivingWindows": "Dukto permanece en la bandeja del sistema después de cerrar la ventana.",
 	"keepReceivingLinux": "Necesita un escritorio con bandeja del sistema.",
-	"trayUnavailable": "El icono de la bandeja no está disponible, así que cerrar la ventana aún cierra Dukto.",
+	"trayUnavailable": "El icono de la bandeja no está disponible, así que Dukto se cerrará al cerrar la ventana.",
 	"receiveInBackground": "Recibir en segundo plano",
 	"receiveInBackgroundDescription": "Android muestra una notificación permanente mientras esté activado.",
 	"keepOpen": "Mantén Dukto abierto para recibir",

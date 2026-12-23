@@ -37,11 +37,13 @@ interface SettingsModalProps {
 	updateErrorMessage: string | null;
 	updateStatus: AppUpdateStatus;
 	showAppUpdates: boolean;
-	/** What the notification switch shows, or `undefined` while the settings load. */
+	/** What the notification switch shows, or `undefined` while it is not known. */
 	notifications: boolean | undefined;
 	/** Whether the system allows notifications. Only phones know the answer. */
 	notificationsAllowed: boolean;
-	/** What the background switch shows, or `undefined` while the settings load. */
+	/** Whether the last read of the system permission failed. */
+	notificationsReadFailed: boolean;
+	/** What the background switch shows, or `undefined` while it is not known. */
 	runInBackground: boolean | undefined;
 	onChangeDisplayName: (displayName: string) => Promise<void>;
 	onChangeDestination: () => Promise<void>;
@@ -74,7 +76,8 @@ function SettingsModal(props: SettingsModalProps) {
 		blockedKey(await props.onChangeRunInBackground(enabled)),
 	);
 	const visibleMessageKey = (toggle: SettingToggle) => {
-		const key = toggle.messageKey();
+		if (toggle.pending()) return null;
+		const key = toggle.messageKey() ?? (props.notificationsReadFailed ? "operationFailed" : null);
 		// The user may allow notifications in the system settings and come back.
 		return key === "notificationsBlocked" && props.notificationsAllowed ? null : key;
 	};

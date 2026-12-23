@@ -17,6 +17,7 @@ export const notificationPermission = createNotificationPermissionController({
 	saveBackground: setRunInBackground,
 	getPermission: () => invoke<NotificationPermission>("notification_permission"),
 	requestPermission: () => invoke<NotificationPermission>("request_notification_permission"),
+	isVisible: () => document.visibilityState === "visible",
 });
 
 /**
@@ -27,7 +28,7 @@ export function trackNotificationPermission(): () => void {
 	if (!isMobilePlatform()) return () => {};
 	const transferCompleted = () => void notificationPermission.transferCompleted();
 	const visibilityChanged = () => {
-		if (document.visibilityState === "visible") void notificationPermission.refresh();
+		if (document.visibilityState === "visible") void notificationPermission.returnedToForeground();
 	};
 	const listeners = [
 		listen("transfer:send-complete", transferCompleted),

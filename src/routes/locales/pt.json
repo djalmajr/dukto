@@ -31,7 +31,7 @@
 	"minimizeWindow": "Minimizar janela",
 	"notifications": "Notificações",
 	"notificationsDescription": "Pedidos recebidos e transferências concluídas.",
-	"notificationsBlocked": "Permita as notificações do Dukto nos ajustes do sistema.",
+	"notificationsBlocked": "Permita as notificações do Dukto nas configurações do sistema.",
 	"keepReceiving": "Continuar recebendo com a janela fechada",
 	"keepReceivingMac": "O Dukto fica na barra de menus depois que você fecha a janela.",
 	"keepReceivingWindows": "O Dukto fica na bandeja do sistema depois que você fecha a janela.",

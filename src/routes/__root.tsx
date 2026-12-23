@@ -217,6 +217,7 @@ function RootLayout() {
 				showAppUpdates={!isMobile}
 				notifications={notificationPermission.active()}
 				notificationsAllowed={notificationPermission.allowed()}
+				notificationsReadFailed={notificationPermission.readFailed()}
 				runInBackground={notificationPermission.backgroundActive()}
 				onChangeDestination={handleChangeDestination}
 				onChangeDisplayName={handleChangeDisplayName}

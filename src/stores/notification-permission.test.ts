@@ -121,6 +121,23 @@ test("a phone reads the permission when the app returns to the foreground", asyn
 	expect(calls).toHaveLength(1);
 });
 
+test("a transfer that ends while the page is hidden asks once when it is visible again", async () => {
+	await open("android");
+	page.visibilityState = "hidden";
+	page.dispatchEvent(new Event("visibilitychange"));
+	await emit("transfer:complete", { transfer_id: "one" });
+	await emit("transfer:send-complete", { transfer_id: "two" });
+	await settle();
+	expect(calls).toEqual([]);
+	page.visibilityState = "visible";
+	page.dispatchEvent(new Event("visibilitychange"));
+	await settle();
+	expect(calls).toEqual(["notification_permission", "request_notification_permission"]);
+	page.dispatchEvent(new Event("visibilitychange"));
+	await settle();
+	expect(calls.slice(2)).toEqual(["notification_permission"]);
+});
+
 test("desktop never reads or asks for the permission", async () => {
 	for (const platform of ["macos", "windows", "linux"]) {
 		const { notificationPermission } = await open(platform);

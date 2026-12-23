@@ -8,7 +8,7 @@ export const settingDescriptionClass = "text-xs leading-[18px] text-muted-foregr
 interface SettingSwitchProps {
 	title: string;
 	description: string;
-	/** `undefined` while the settings load. */
+	/** `undefined` while the settings or the permission load. */
 	checked: boolean | undefined;
 	messageKey: string | null;
 	pending: boolean;
@@ -21,14 +21,16 @@ export function SettingSwitch(props: SettingSwitchProps) {
 			<Switch
 				class="touch:min-h-11"
 				checked={props.checked ?? false}
-				disabled={props.checked === undefined || props.pending}
+				disabled={props.checked === undefined}
+				// A disabled input loses the keyboard focus, so a running change only blocks the switch.
+				readOnly={props.pending}
 				onChange={props.onChange}
 			>
 				<div class="min-w-0 flex-1">
 					<SwitchLabel class={settingTitleClass}>{props.title}</SwitchLabel>
 					<SwitchDescription class={settingDescriptionClass}>{props.description}</SwitchDescription>
 				</div>
-				<SwitchControl />
+				<SwitchControl busy={props.pending} />
 			</Switch>
 			<Show when={props.messageKey}>
 				{(key) => <output class="block text-xs text-error-foreground">{t(key())}</output>}

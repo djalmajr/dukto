@@ -21,19 +21,25 @@ const Switch = <T extends ValidComponent = "div">(props: PolymorphicProps<T, Swi
 type SwitchControlProps<T extends ValidComponent = "div"> =
 	SwitchPrimitive.SwitchControlProps<T> & {
 		class?: string | undefined;
+		/** Announces the switch as unavailable without taking the focus away from it. */
+		busy?: boolean | undefined;
 	};
 
 /** The track and the thumb, with the native input that receives the focus. */
 const SwitchControl = <T extends ValidComponent = "div">(
 	props: PolymorphicProps<T, SwitchControlProps<T>>,
 ) => {
-	const [, rest] = splitProps(props as SwitchControlProps, ["class"]);
+	const [, rest] = splitProps(props as SwitchControlProps, ["class", "busy"]);
 	return (
 		<>
-			<SwitchPrimitive.Input class="peer" />
+			<SwitchPrimitive.Input
+				class="peer"
+				// An `undefined` value would replace the one that Kobalte sets on a disabled switch.
+				{...(props.busy ? { "aria-disabled": true } : {})}
+			/>
 			<SwitchPrimitive.Control
 				class={cn(
-					"inline-flex h-5 w-9 shrink-0 items-center rounded-full bg-border p-0.5 ring-offset-background motion-safe:transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 data-[checked]:bg-primary data-[disabled]:opacity-50",
+					"inline-flex h-5 w-9 shrink-0 items-center rounded-full bg-muted-foreground p-0.5 ring-offset-background motion-safe:transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 data-[checked]:bg-primary data-[disabled]:opacity-50 data-[readonly]:opacity-50",
 					props.class,
 				)}
 				{...rest}

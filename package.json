@@ -19,7 +19,7 @@
 		"build": "bunx @tauri-apps/cli build",
 		"lint": "biome check . && tsc --noEmit",
 		"lint:fix": "biome check --write .",
-		"test": "bun test",
+		"test": "bun test --isolate",
 		"test:tear": "node scripts/test-races.mjs",
 		"vite:dev": "vite",
 		"vite:build": "vite build"
