@@ -11,6 +11,7 @@ import {
 } from "~/components/ui/dialog";
 import { t } from "~/helpers/i18n";
 import { nativeErrorKey } from "~/helpers/native-error";
+import { isMeantForRequest } from "~/routes/-components/transfers/answer-guard";
 import { formatBytes } from "~/utils/format";
 
 export interface IncomingRequestData {
@@ -37,6 +38,7 @@ function IncomingRequestDialog(props: IncomingRequestProps) {
 	const senderId = createUniqueId();
 	const detailsId = createUniqueId();
 	let dialog: HTMLElement | undefined;
+	let replacedAt: number | undefined;
 	/** The request that a live region reads, because the focus did not move. */
 	const [spokenRequest, setSpokenRequest] = createSignal<string>();
 	// The next request in the queue takes over the open dialog.
@@ -46,6 +48,7 @@ function IncomingRequestDialog(props: IncomingRequestProps) {
 			(id, previous) => {
 				if (id === previous) return;
 				setSpokenRequest(undefined);
+				replacedAt = id && previous ? performance.now() : undefined;
 				if (!id || !previous) return;
 				if (document.activeElement === dialog) setSpokenRequest(id);
 				else dialog?.focus();
@@ -65,6 +68,18 @@ function IncomingRequestDialog(props: IncomingRequestProps) {
 			setBusy(false);
 		}
 	}
+
+	const isMeant = (event: MouseEvent) => isMeantForRequest(event.timeStamp, replacedAt);
+	const answerWith = (action: IncomingRequestProps["onAccept"]) => ({
+		// Keeps an ignored press from moving the focus to the button.
+		onMouseDown: (event: MouseEvent) => {
+			if (!isMeant(event)) event.preventDefault();
+		},
+		// The keyboard and the touch screen also cause a click.
+		onClick: (event: MouseEvent) => {
+			if (isMeant(event)) void respond(action);
+		},
+	});
 
 	return (
 		<Show when={props.request}>
@@ -122,11 +137,11 @@ function IncomingRequestDialog(props: IncomingRequestProps) {
 								variant="outline"
 								class="flex-1"
 								disabled={busy()}
-								onClick={() => void respond(props.onReject)}
+								{...answerWith(props.onReject)}
 							>
 								{t("reject")}
 							</Button>
-							<Button class="flex-1" disabled={busy()} onClick={() => void respond(props.onAccept)}>
+							<Button class="flex-1" disabled={busy()} {...answerWith(props.onAccept)}>
 								{t("accept")}
 							</Button>
 						</DialogFooter>

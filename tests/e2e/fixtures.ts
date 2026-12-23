@@ -110,6 +110,16 @@ export function readDescription(tauri: TauriFixtures["tauri"]) {
 	})()`);
 }
 
+/**
+ * Waits until the request on the screen can be answered. One that takes the place of another ignores
+ * the first 500 ms, and nothing on the page shows it, so this reads the clock of the page.
+ */
+export async function waitToAnswer(tauri: TauriFixtures["tauri"]) {
+	const now = async () => Number(await tauri.evalJs("performance.now()"));
+	const seenAt = await now();
+	await expect.poll(async () => (await now()) - seenAt).toBeGreaterThan(500);
+}
+
 /** Returns a function that lists who asked to send since now, in order of arrival. */
 export async function watchRequests(tauri: TauriFixtures["tauri"]) {
 	await tauri.evalJs(`(() => {

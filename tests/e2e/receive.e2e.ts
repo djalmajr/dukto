@@ -8,6 +8,7 @@ import {
 	failNextAnswer,
 	readDescription,
 	test,
+	waitToAnswer,
 	watchRequests,
 } from "./fixtures.ts";
 
@@ -150,6 +151,7 @@ test("answer-several-requests: each file follows the answer given to its own req
 	await expect(request.getByText("1 item · 300.0 KB")).toBeVisible();
 	await expectRejected(first);
 	expect(readdirSync(destination)).toEqual(before);
+	await waitToAnswer(tauri);
 	await request.getByRole("button", "Accept").tap();
 
 	await expect(request).toBeHidden();
@@ -182,6 +184,50 @@ test("answer-several-requests: a repeated Enter does not answer the next request
 	expect(description).toContain("Second sender");
 	expect(description).toContain("1 item · 300.0 KB");
 	await request.press("Enter");
+	await waitToAnswer(tauri);
+
+	// An answer already given would win over this one.
+	await request.getByRole("button", "Reject").tap();
+	await expect(request).toBeHidden();
+	await expectSent(first);
+	await expectRejected(second);
+	expect(readdirSync(destination).sort()).toEqual([...before, name].sort());
+});
+
+test("answer-several-requests: the second half of a double click does not answer the next request", async ({
+	app,
+	destination,
+	screen,
+	send,
+	tauri,
+}) => {
+	await app.open();
+	const before = readdirSync(destination);
+	const requests = await watchRequests(tauri);
+	const request = screen.getByRole("dialog", "Incoming transfer");
+	const name = `${randomUUID()}.bin`;
+	const first = send(name, randomBytes(200 * 1024), { from: "First sender" });
+	await expect(request.getByText("First sender")).toBeVisible({ timeout: 15_000 });
+	const second = send(`${randomUUID()}.bin`, randomBytes(300 * 1024), { from: "Second sender" });
+	await expect.poll(requests, { timeout: 15_000 }).toEqual(["First sender", "Second sender"]);
+
+	// Two taps of the engine can be too far apart, so the page clicks as soon as the button works.
+	await tauri.evalJs(`(() => {
+		const dialog = document.querySelector("[role=dialog]");
+		const accept = [...dialog.querySelectorAll("button")].find((b) => b.innerText === "Accept");
+		new MutationObserver((_, observer) => {
+			if (accept.disabled || !dialog.innerText.includes("Second sender")) return;
+			observer.disconnect();
+			accept.click();
+			window.e2eClickedAgain = accept.isConnected;
+		}).observe(dialog, { attributes: true, characterData: true, childList: true, subtree: true });
+		accept.click();
+		return true;
+	})()`);
+	await expect.poll(() => tauri.evalJs("window.e2eClickedAgain ?? false")).toBe(true);
+	await expect(request.getByText("Second sender")).toBeVisible();
+	await expect(request).toBeFocused();
+	await waitToAnswer(tauri);
 
 	// An answer already given would win over this one.
 	await request.getByRole("button", "Reject").tap();

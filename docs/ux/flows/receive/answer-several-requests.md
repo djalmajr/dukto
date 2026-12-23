@@ -30,3 +30,5 @@ Each sender got the answer that was given to their request.
 - **C3** A waiting request that expires or is canceled leaves the queue without closing the current one.
 - **C4** In any order of arrivals, answers, limits, and cancellations, no request is answered twice, lost, or shown after its end.
 - **C5** Pressing Enter or Space again, or holding it down, never answers the next request.
+- **C6** A request that takes the place of another one ignores Accept and Reject for its first 500 ms, with a mouse, a finger, or a key, and stays on the screen.
+- **C7** After that, one press answers it. The request that opens the dialog can be answered at once.
