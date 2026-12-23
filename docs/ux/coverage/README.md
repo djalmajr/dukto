@@ -16,7 +16,7 @@ A criterion with only `test` lines is covered. One with both kinds is partly cov
 | `unit` | Frontend logic with `bun test` |
 | `contract` | A test that reads source text. It protects a decision but does not run the behavior, so it never covers a criterion alone. |
 | `rust` | Native code with `cargo test` |
-| `tear` | The existing model of outgoing transfers in `tests/races` |
+| `tear` | A model of transfer events in `tests/races`, or a property that `bun test` or `cargo test` runs with many generated inputs |
 | `tear-property-front`, `tear-property-rust` | A rule for every generated input, for gaps |
 | `tear-model-front`, `tear-model-rust` | Sequences of actions, for gaps |
 | `tear-concurrency-front`, `tear-concurrency-rust` | Actions that overlap, for gaps |

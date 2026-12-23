@@ -22,7 +22,7 @@ See [how to read this map](README.md).
 | C7 | test | unit | `src/routes/-stores/transfers.test.ts` | `keeps concurrent transfers independent and incoming approvals ordered and recoverable` |  |
 | C8 | test | rust | `src-tauri/tests/receiver_path_safety.rs` | `receiver_rejects_symlinked_parent_without_writing_outside_destination` |  |
 | C8 | test | rust | `src-tauri/src/transfer/safe_destination.rs` | `safe_destination_rejects_symlink_parent_without_touching_external_files` |  |
-| C8 | gap | tear-property-rust |  |  | Generate hostile relative paths and check that the result always stays inside the root. |
+| C8 | test | tear | `src-tauri/src/transfer/safe_destination.rs` | `any_received_path_stays_inside_the_destination` |  |
 
 ## reject-a-transfer
 
@@ -33,7 +33,7 @@ See [how to read this map](README.md).
 | C1 | test | rust | `src-tauri/tests/transfer_e2e.rs` | `transfer_rejected_by_receiver` |  |
 | C2 | test | rust | `src-tauri/src/transfer/server.rs` | `rejected_transfer_notifies_only_the_request` |  |
 | C2 | test | unit | `src/routes/-stores/transfers.test.ts` | `keeps concurrent transfers independent and incoming approvals ordered and recoverable` | The sending side |
-| C3 | gap | unit |  |  | Reject through the store and check the rows of that peer. |
+| C3 | test | tear | `tests/races/requests.tear.ts` | `incoming requests are answered once and leave the screen when they end` |  |
 | C4 | test | rust | `src-tauri/src/commands/internet.rs` | `only_per_transfer_outcomes_keep_the_authenticated_session_ready` | The classification |
 | C4 | gap | rust |  |  | Refuse one transfer in a real session and complete the next one. |
 
@@ -57,7 +57,7 @@ See [how to read this map](README.md).
 | C1 | test | unit | `src/routes/-stores/transfers.test.ts` | `keeps concurrent transfers independent and incoming approvals ordered and recoverable` |  |
 | C2 | test | unit | `src/routes/-stores/transfers.test.ts` | `keeps concurrent transfers independent and incoming approvals ordered and recoverable` |  |
 | C3 | test | unit | `src/routes/-stores/transfers.test.ts` | `keeps concurrent transfers independent and incoming approvals ordered and recoverable` |  |
-| C4 | gap | tear-model-front |  |  | Add incoming requests to the store model. The current model covers only outgoing transfers. |
+| C4 | test | tear | `tests/races/requests.tear.ts` | `incoming requests are answered once and leave the screen when they end` |  |
 
 ## keep-both-files-with-the-same-name
 
@@ -73,7 +73,10 @@ See [how to read this map](README.md).
 | C4 | test | rust | `src-tauri/tests/internet_transfer_e2e.rs` | `directories_empty_folders_and_conflicts_match_lan_behavior_on_both_routes` |  |
 | C5 | test | rust | `src-tauri/src/transfer/fs.rs` | `sanitize_name_removes_invalid_chars` |  |
 | C5 | test | rust | `src-tauri/src/transfer/fs.rs` | `sanitize_name_handles_reserved_windows` |  |
-| C5 | gap | tear-property-rust |  |  | Generate names and check sanitize_name with resolve_conflict. |
+| C5 | test | tear | `src-tauri/src/transfer/safe_destination.rs` | `different_names_in_one_batch_never_become_the_same_file` |  |
+| C5 | test | tear | `src-tauri/src/transfer/fs.rs` | `different_names_never_resolve_to_the_same_file` |  |
+| C5 | test | tear | `src-tauri/src/transfer/fs.rs` | `sanitized_names_are_already_clean` |  |
+| C5 | gap | rust |  |  | Known defect: "CON " with a space at the end is saved as "CON". The test reserved_windows_names_are_always_changed expects this failure. Fix it, remove should_panic, and list the test here. |
 
 ## stop-or-lose-a-receive
 

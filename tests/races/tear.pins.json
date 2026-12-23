@@ -4,6 +4,13 @@
 	"outDir": "tests/tear-regressions",
 	"pins": [
 		{
+			"id": "cancelled-receive-stays",
+			"kind": "property",
+			"file": "requests.tear.ts",
+			"token": "tpbt1_VFBCVAEB0uei1dHDZWMGAAABAAAAAgECAAABAAABBwAAAAEAAgAAAQkAAAACAQIAAwkAAAEJAAAAAgECAAcJAAADBwAAAAEAAgAABAUAAAABAAIAVQ1XVQ",
+			"conditions": ["browser"]
+		},
+		{
 			"id": "dismiss-is-ignored-during-retry",
 			"kind": "property",
 			"file": "transfers.tear.ts",
@@ -20,11 +27,32 @@
 			"conditions": ["browser"]
 		},
 		{
+			"id": "double-answer",
+			"kind": "property",
+			"file": "requests.tear.ts",
+			"token": "tpbt1_VFBCVAEBsxiADk5zZUMFAAABAAAAAQACAAAABQAAAAEAAgAAAAcAAAACAQIAAAcAAAAKAAAAAQACAAAADAAAAAEAAgApxWP2",
+			"conditions": ["browser"]
+		},
+		{
 			"id": "double-tap-starts-one-send",
 			"kind": "property",
 			"file": "transfers.tear.ts",
 			"token": "tpbt1_VFBCVAEB2oQN9tTHx08FAAABAAAAAQACAAABAwAAAAEAAgAAAQUAAAACAQIAAwUAAAIDAAAAAQACAAAEBQAAAAEAAgCeIxtG",
 			"test": "outgoing transfers keep their files and rows consistent",
+			"conditions": ["browser"]
+		},
+		{
+			"id": "expired-request-stays",
+			"kind": "property",
+			"file": "requests.tear.ts",
+			"token": "tpbt1_VFBCVAEBsxiADk5zZUMDAAABAAAAAQACAAAABQAAAAIBAgAABQAAAAkAAAACAQIABwkAyjF6_Q",
+			"conditions": ["browser"]
+		},
+		{
+			"id": "failed-answer-loses-request",
+			"kind": "property",
+			"file": "requests.tear.ts",
+			"token": "tpbt1_VFBCVAEBAxkeFdZKI4UDAAABAAAAAQACAAAABQAAAAIBAgABBQAABAkAAAABAAIADkhDFA",
 			"conditions": ["browser"]
 		},
 		{
@@ -41,6 +69,20 @@
 			"file": "transfers.tear.ts",
 			"token": "tpbt1_VFBCVAEB2oQN9tTHx08DAAABAAAAAQACAAABAwAAAAEAAgAAAQUAAAACAQIAAwUAqSjstA",
 			"test": "outgoing transfers keep their files and rows consistent",
+			"conditions": ["browser"]
+		},
+		{
+			"id": "late-reply-removes-next-request",
+			"kind": "property",
+			"file": "requests.tear.ts",
+			"token": "tpbt1_VFBCVAEB2oQN9tTHx08FAAABAAAAAQACAAABBQAAAAEAAgAABQcAAAABAAIAAAEDAAAAAQACAAABAgAAAAIBAgAAAgDOdzKY",
+			"conditions": ["browser"]
+		},
+		{
+			"id": "late-reply-revives-ended-request",
+			"kind": "property",
+			"file": "requests.tear.ts",
+			"token": "tpbt1_VFBCVAEB2oQN9tTHx08MAAABAAAAAQACAAAABQAAAAEAAgAAAQcAAAABAAIAAAQJAAAAAQACAAACBwAAAAEAAgAAAwkAAAABAAIAAAMHAAAAAgECAAAHAAAECAAAAAIBAgABCAAABggAAAABAAIAAAAEAAAAAQACAAAABwAAAAIBAgACBwAAAggAAAABAAIAjmYmew",
 			"conditions": ["browser"]
 		},
 		{
@@ -73,6 +115,20 @@
 			"file": "transfers.tear.ts",
 			"token": "tpbt1_VFBCVAEB2oQN9tTHx08HAAABAAAAAQACAAABAwAAAAEAAgAAAQUAAAACAQIAAwUAAAIDAAAAAQACAAADBQAAAAIBAgABBQAAAgcAAAACAQIAAQcAAAIHAAAAAQACAHpsnz4",
 			"test": "outgoing transfers keep their files and rows consistent",
+			"conditions": ["browser"]
+		},
+		{
+			"id": "second-request-replaces-first",
+			"kind": "property",
+			"file": "requests.tear.ts",
+			"token": "tpbt1_VFBCVAEBsxiADk5zZUMBAAABAAAAAgECAAABAEvJwTM",
+			"conditions": ["browser"]
+		},
+		{
+			"id": "withdrawn-request-stays-in-queue",
+			"kind": "property",
+			"file": "requests.tear.ts",
+			"token": "tpbt1_VFBCVAEBsxiADk5zZUMCAAABAAAAAgECAAABAAAABwAAAAIBAgAFBwD-N_Re",
 			"conditions": ["browser"]
 		}
 	]

@@ -22,7 +22,7 @@ Check each one first and record the version. A missing precondition makes the it
 - integration: manual: the CI jobs `validate` and `Desktop` run the `cargo test` commands in `.github/workflows/ci.yml` on Linux, Windows, and macOS
 - contract: n/a: the app publishes no API for other projects. The Rust tests of the transfer header check compatibility with older versions.
 - e2e: n/a: the project has no end-to-end runner yet. The criteria that need one are in the [coverage map](docs/ux/coverage/README.md), and people follow the [manual UI tests](docs/guides/manual-ui-tests.md) until then.
-- mutation: n/a: the project has no mutation tool. `bun run test:tear` replays the failures of nine planted defects.
+- mutation: n/a: the project has no mutation tool. `bun run test:tear` replays the failures of 17 planted defects.
 - design: manual: compare the changed screens with `DESIGN.md` in both themes, on desktop and touch sizes
 
 ## Items

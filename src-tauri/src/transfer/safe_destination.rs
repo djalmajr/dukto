@@ -120,7 +120,10 @@ fn unsafe_received_path_error() -> std::io::Error {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::transfer::fs::resolve_conflict;
+    use crate::transfer::partial_file::create_partial_file;
     use std::fs;
+    use tear_pbt::prelude::*;
 
     fn temp_dir(suffix: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(
@@ -193,5 +196,147 @@ mod tests {
         assert!(destination.parent().unwrap().is_dir());
         fs::remove_file(selected_root).unwrap();
         fs::remove_dir_all(root).unwrap();
+    }
+
+    /// Names that often become equal after they are cleaned, or on a file system that ignores case
+    /// and Unicode composition.
+    fn similar_name() -> Gen<String> {
+        let pieces = ["a", "_", "?", ":", ".", " ", "\\", "\u{7}", "CON", " (1)"];
+        gens::frequency([
+            (
+                3,
+                gens::constant_from(["a_", "a?", "a:", "A_", "a_ ", "a_.", "\u{e9}_", "e\u{301}?"])
+                    .map(str::to_string),
+            ),
+            (
+                1,
+                gens::vec(gens::constant_from(pieces), 1..=3).map(|pieces| pieces.concat()),
+            ),
+        ])
+    }
+
+    fn hostile_path() -> Gen<String> {
+        let known = gens::constant_from([
+            "..", ".", "", "...", ".. ", "link", "C:", "CON", "nul.txt", "LPT1 ", "~", "\0",
+            "%2e%2e",
+        ])
+        .map(str::to_string);
+        let segment = gens::frequency([
+            (4, known),
+            (4, similar_name()),
+            (2, gens::string().max_len(12)),
+            (1, gens::constant("x".repeat(300))),
+        ]);
+        let separator = gens::constant_from(["/", "/", "/", "\\", "//"]);
+        // The destination is deeper than the longest path, so no result can leave the test folder.
+        gens::vec(gens::tuple((segment, separator)), 1..=4).map(|parts| {
+            let mut path = String::new();
+            for (index, (segment, separator)) in parts.iter().enumerate() {
+                // An empty first segment starts the path with its separator, like an absolute path.
+                if index > 0 || segment.is_empty() {
+                    path.push_str(separator);
+                }
+                path.push_str(segment);
+            }
+            path
+        })
+    }
+
+    #[test]
+    fn any_received_path_stays_inside_the_destination() {
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        property(hostile_path(), |cx, relative_path: String| {
+            let base = temp_dir("any-path");
+            let root = base.join("1/2/3/4/5/root");
+            let outside = base.join("outside");
+            fs::create_dir_all(&root).unwrap();
+            fs::create_dir(&outside).unwrap();
+            #[cfg(unix)]
+            std::os::unix::fs::symlink(&outside, root.join("link")).unwrap();
+            let canonical_root = fs::canonicalize(&root).unwrap();
+
+            let resolved = runtime.block_on(resolve_safe_destination_path(&root, &relative_path));
+            cx.collect(if resolved.is_ok() {
+                "accepted"
+            } else {
+                "refused"
+            });
+            if let Ok(destination) = resolved {
+                let inside = destination.strip_prefix(&canonical_root);
+                prop_assert!(inside.is_ok(), "{destination:?} is outside the destination");
+                prop_assert!(
+                    inside
+                        .unwrap()
+                        .components()
+                        .all(|part| matches!(part, std::path::Component::Normal(_))),
+                    "{destination:?} can leave the destination"
+                );
+                // The system can still refuse the name, for example when it is too long.
+                let written = runtime.block_on(async {
+                    let partial = create_partial_file(&destination).await?;
+                    partial.commit_to(&destination).await
+                });
+                if let Ok(written) = written {
+                    cx.collect("written");
+                    prop_assert!(fs::canonicalize(written)
+                        .unwrap()
+                        .starts_with(&canonical_root));
+                }
+            }
+            prop_assert_eq!(fs::read_dir(&outside).unwrap().count(), 0);
+            fs::remove_dir_all(base).unwrap();
+        })
+        .cover("written", 20.0)
+        .cover("refused", 10.0)
+        .failure_dir("none")
+        .check();
+    }
+
+    #[test]
+    fn different_names_in_one_batch_never_become_the_same_file() {
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let path = gens::vec(similar_name(), 1..=2).map(|parts| parts.join("/"));
+        let item = gens::tuple((path, gens::bool_with_prob(0.3)));
+        let batch = gens::unique_vec_by(item, 2..=4, |(path, _)| path.clone());
+        property(batch, |cx, items: Vec<(String, bool)>| {
+            let root = temp_dir("batch");
+            let mut saved = Vec::new();
+            // The same steps as `receive_transfer` for each item.
+            for (index, (relative_path, is_directory)) in items.iter().enumerate() {
+                let content = format!("item {index}");
+                let result = runtime.block_on(async {
+                    let destination = resolve_safe_destination_path(&root, relative_path).await?;
+                    if *is_directory {
+                        let path = resolve_conflict(&destination);
+                        let existed = path.exists();
+                        tokio::fs::create_dir_all(&path).await?;
+                        return Ok((path, existed));
+                    }
+                    let mut partial = create_partial_file(&destination).await?;
+                    tokio::io::AsyncWriteExt::write_all(partial.file_mut(), content.as_bytes())
+                        .await?;
+                    let path = partial.commit_to(&destination).await?;
+                    if path != destination {
+                        cx.collect("renamed");
+                    }
+                    Ok::<_, std::io::Error>((path, false))
+                });
+                // A refused item ends a real transfer. The other names still have to be separate.
+                if let Ok((path, existed)) = result {
+                    prop_assert!(!existed, "{relative_path:?} reuses {path:?}");
+                    saved.push((path, (!is_directory).then_some(content)));
+                }
+            }
+            for (path, content) in &saved {
+                match content {
+                    Some(content) => prop_assert_eq!(&fs::read_to_string(path).unwrap(), content),
+                    None => prop_assert!(path.is_dir(), "{path:?} is no longer a folder"),
+                }
+            }
+            fs::remove_dir_all(root).unwrap();
+        })
+        .cover("renamed", 15.0)
+        .failure_dir("none")
+        .check();
     }
 }

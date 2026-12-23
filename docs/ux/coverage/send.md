@@ -62,7 +62,7 @@ See [how to read this map](README.md).
 | C2 | test | unit | `src/routes/-helpers/selection.test.ts` | `accumulates separate additions, keeps folders and distinguishes same names in different paths` |  |
 | C3 | test | unit | `src/routes/-helpers/host-selection.test.ts` | `out-of-order picker results keep the initiating recipient` |  |
 | C4 | test | unit | `src/routes/-helpers/host-selection.test.ts` | `canceled or disconnected host cannot regain stale picker results after returning` |  |
-| C5 | gap | tear-property-front |  |  | Generate operation lists against createHostSelection. |
+| C5 | test | tear | `src/routes/-helpers/host-selection.test.ts` | `in any order of picks, removals, sends and departures, a file is selected once or released once` |  |
 
 ## cancel-a-send
 
