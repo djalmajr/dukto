@@ -21,9 +21,7 @@ import CarbonImage from "~icons/carbon/image";
 import CarbonLogout from "~icons/carbon/logout";
 import CarbonOverflowMenuVertical from "~icons/carbon/overflow-menu-vertical";
 import CarbonRenew from "~icons/carbon/renew";
-
-/** How long the last speed stays on the screen after the bytes stop coming. */
-const STALLED_AFTER_MS = 5_000;
+import { STALLED_AFTER_MS, expectsBytes } from "./transfer-stall";
 
 export interface TransferSlot {
 	id: string;
@@ -150,6 +148,7 @@ function TransferRow(props: {
 		const dir = props.slot.direction;
 		const arrow = dir === "send" ? "\u2191" : "\u2193";
 		if (isWaiting()) return `${arrow} ${t("waitingForApproval")}`;
+		if (stalled() && expectsBytes(props.slot)) return `${arrow} ${t("noAnswer")}`;
 		if (isActive()) return `${arrow} ${dir === "send" ? t("sending") : t("receiving")}`;
 		if (isDone()) return `${arrow} ${dir === "send" ? t("sent") : t("received")}`;
 		return `${arrow} ${t("failed")}`;

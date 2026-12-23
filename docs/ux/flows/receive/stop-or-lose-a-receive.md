@@ -29,4 +29,4 @@ The folder has only complete files.
 - **C2** A lost connection leaves no incomplete file and shows "Connection lost."
 - **C3** Files that were complete before the interruption stay.
 - **C4** A full disk shows "Not enough disk space." and leaves no incomplete file.
-- **C5** The speed leaves the screen when no bytes come for five seconds.
+- **C5** When no bytes come for five seconds, the speed leaves and the card says that the other device does not answer. Both return with the bytes. Writing a received file to the disk does not count.

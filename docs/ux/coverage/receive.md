@@ -116,7 +116,8 @@ See [how to read this map](README.md).
 | C3 | gap | rust |  |  | Interrupt a batch in its second file and check the first. |
 | C4 | test | unit | `src/helpers/native-error.test.ts` | `native failures map to actionable translation keys` | Only the message |
 | C4 | gap | rust |  |  | Write to a destination that returns StorageFull. |
-| C5 | test | e2e | `tests/e2e/receive.e2e.ts` | `stop-or-lose-a-receive: the speed leaves when the bytes stop coming` | With events that the test creates |
+| C5 | test | e2e | `tests/e2e/receive.e2e.ts` | `stop-or-lose-a-receive: the card says when the bytes stop coming and when they return` | With events that the test creates |
+| C5 | test | unit | `src/routes/-components/peers/transfer-stall.test.ts` | `an item that is being written to the disk is not a missing answer` | Only the decision |
 
 ## allow-storage-on-android
 
