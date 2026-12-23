@@ -23,6 +23,9 @@ use crate::transfer::channel::{
 use crate::transfer::quic::create_endpoint;
 use crate::transfer::receiver::{is_transfer_rejected, receive_transfer_with_cancellation};
 
+/// How long a request waits for an answer.
+pub(crate) const REQUEST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
+
 /// Event emitted to the frontend when an incoming transfer request arrives.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct IncomingTransferRequest {
@@ -266,7 +269,7 @@ where
                     }
                     None
                 },
-                decision = tokio::time::timeout(std::time::Duration::from_secs(60), rx.recv()) => {
+                decision = tokio::time::timeout(REQUEST_TIMEOUT, rx.recv()) => {
                     decision.ok().flatten()
                 }
             };

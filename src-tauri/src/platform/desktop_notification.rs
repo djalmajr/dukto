@@ -22,6 +22,7 @@ mod server {
 
     use crate::notifications::Message;
     use crate::platform::desktop_lifecycle::show_main_window_from_notification;
+    use crate::transfer::server::REQUEST_TIMEOUT;
 
     const SERVICE: &str = "org.freedesktop.Notifications";
     const PATH: &str = "/org/freedesktop/Notifications";
@@ -31,6 +32,9 @@ mod server {
     const ICON: &str = "dukto";
     const DEFAULT_ACTION: &str = "default";
     const SERVER_DECIDES_WHEN_IT_EXPIRES: i32 = -1;
+    /// In milliseconds. Some servers hide a notification after a few seconds,
+    /// while the request can still be answered.
+    const REQUEST_EXPIRES: i32 = REQUEST_TIMEOUT.as_millis() as i32;
     const CALL_TIMEOUT: Duration = Duration::from_secs(25);
 
     /// Shared by all notifications and kept open: GNOME removes the
@@ -141,6 +145,11 @@ mod server {
             &[]
         };
         let hints = HashMap::from([("desktop-entry", Value::from(DESKTOP_ENTRY))]);
+        let expires = if is_request {
+            REQUEST_EXPIRES
+        } else {
+            SERVER_DECIDES_WHEN_IT_EXPIRES
+        };
         let id: u32 = call(
             connection,
             "Notify",
@@ -152,7 +161,7 @@ mod server {
                 &message.body,
                 actions,
                 hints,
-                SERVER_DECIDES_WHEN_IT_EXPIRES,
+                expires,
             ),
         )
         .await?;
@@ -282,6 +291,7 @@ pub(crate) mod test_support {
             body: String,
             actions: Vec<String>,
             desktop_entry: Option<String>,
+            expires: i32,
         },
         Close(u32),
     }
@@ -316,7 +326,7 @@ pub(crate) mod test_support {
             body: String,
             actions: Vec<String>,
             hints: HashMap<String, OwnedValue>,
-            _timeout: i32,
+            expires: i32,
         ) -> zbus::fdo::Result<u32> {
             std::thread::sleep(self.delay);
             if self.fails {
@@ -335,6 +345,7 @@ pub(crate) mod test_support {
                     .get("desktop-entry")
                     .and_then(|entry| <&str>::try_from(entry).ok())
                     .map(str::to_owned),
+                expires,
             });
             Ok(id)
         }
@@ -521,6 +532,7 @@ mod tests {
                 body: "1 item from Ana@lab".into(),
                 actions: vec!["default".into(), "Open Dukto".into()],
                 desktop_entry: Some("Dukto".into()),
+                expires: -1,
             }]
         );
         // The bundler names the desktop file after the product.
@@ -550,6 +562,19 @@ mod tests {
         wait_until("the window again", || shown_tokens(&app).len() == 2).await;
         assert_eq!(shown_tokens(&app), [Some("token".to_owned()), None]);
         assert!(server.closed().is_empty());
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn request_stays_for_as_long_as_it_can_be_answered() {
+        let app = app();
+        let server = Server::start(app.handle()).await;
+        let (_request, ended) = oneshot::channel();
+        show_one(&app, &server, Some(ended)).await;
+        let expires = match &server.calls()[0] {
+            Call::Notify { expires, .. } => *expires,
+            Call::Close(_) => panic!("the notification was closed"),
+        };
+        assert_eq!(expires, 60_000);
     }
 
     #[tokio::test(flavor = "multi_thread")]
