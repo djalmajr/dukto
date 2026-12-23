@@ -1,0 +1,106 @@
+# Coverage: Background and notifications
+
+See [how to read this map](README.md).
+
+## close-the-window-and-keep-receiving
+
+[Close the window and keep receiving](../flows/background/close-the-window-and-keep-receiving.md)
+
+| Criterion | State | Layer | File | Test | Note |
+| --- | --- | --- | --- | --- | --- |
+| C1 | test | rust | `src-tauri/src/platform/desktop_lifecycle.rs` | `closing_the_main_window_keeps_the_app_running_in_background` |  |
+| C1 | test | rust | `src-tauri/src/platform/desktop_lifecycle.rs` | `close_hides_only_when_running_in_background` |  |
+| C2 | test | rust | `src-tauri/src/platform/desktop_lifecycle.rs` | `tray_is_created_once_and_follows_the_option` | With a stand-in for the tray |
+| C2 | gap | e2e |  |  | Check the real icon on the three desktop systems. |
+| C3 | test | rust | `src-tauri/src/platform/desktop_lifecycle.rs` | `app_nap_activity_is_held_once_and_released` | Only that macOS does not slow the app |
+| C3 | gap | e2e |  |  | Hide the window and send with dukto-cli. |
+| C4 | gap | e2e |  |  | Show the window during the 60 seconds and answer. |
+| C5 | gap | e2e |  |  | Read the active app after closing the window. |
+
+## use-the-tray-menu
+
+[Open and quit from the tray](../flows/background/use-the-tray-menu.md)
+
+| Criterion | State | Layer | File | Test | Note |
+| --- | --- | --- | --- | --- | --- |
+| C1 | test | rust | `src-tauri/src/platform/desktop_lifecycle.rs` | `language_change_updates_the_menu_texts` |  |
+| C1 | test | rust | `src-tauri/src/native_text.rs` | `each_language_has_its_own_texts` |  |
+| C2 | gap | e2e |  |  | Hide and minimize the window, then use the menu. |
+| C3 | test | rust | `src-tauri/src/discovery/mdns.rs` | `explicit_shutdown_announces_peer_removal` | The announcement; skipped on CI |
+| C3 | gap | e2e |  |  | Quit from the menu and check the process. |
+| C4 | gap | e2e |  |  | Start the app twice on Windows and Linux. |
+
+## close-the-window-and-quit
+
+[Close the window and quit](../flows/background/close-the-window-and-quit.md)
+
+| Criterion | State | Layer | File | Test | Note |
+| --- | --- | --- | --- | --- | --- |
+| C1 | test | rust | `src-tauri/src/platform/desktop_lifecycle.rs` | `closing_the_main_window_quits_when_the_option_is_off` |  |
+| C2 | test | rust | `src-tauri/src/platform/desktop_lifecycle.rs` | `turning_on_without_a_tray_goes_back_to_off_every_time` |  |
+| C2 | test | unit | `src/stores/notification-permission.test.ts` | `the background choice changes only after the native side accepts it` |  |
+| C2 | test | unit | `src/routes/-components/settings/setting-toggle.test.ts` | `a failed change enables the switch again and explains the failure` |  |
+| C3 | test | rust | `src-tauri/src/platform/desktop_lifecycle.rs` | `close_quits_when_the_tray_cannot_be_created` |  |
+| C3 | test | rust | `src-tauri/src/platform/desktop_lifecycle.rs` | `close_quits_when_the_tray_cannot_be_shown_again` |  |
+| C4 | gap | tear-model-rust |  |  | Drive DesktopLifecycle with a tray that fails at chosen moments. |
+| C5 | gap | e2e |  |  | Today the app ends at once and the transfer fails. Confirm the wanted behavior first. |
+
+## answer-from-a-notification
+
+[Answer a request from a notification](../flows/background/answer-from-a-notification.md)
+
+| Criterion | State | Layer | File | Test | Note |
+| --- | --- | --- | --- | --- | --- |
+| C1 | test | rust | `src-tauri/src/transfer/server.rs` | `accepted_transfer_notifies_the_request_and_the_result` |  |
+| C1 | test | rust | `src-tauri/src/transfer/server.rs` | `rejected_transfer_notifies_only_the_request` |  |
+| C2 | test | rust | `src-tauri/src/notifications.rs` | `notifies_only_when_enabled_and_not_focused` | Only the decision |
+| C2 | test | rust | `src-tauri/src/transfer/server.rs` | `disabled_notifications_do_not_change_the_events` |  |
+| C2 | gap | rust |  |  | Send focus events through handle_run_event and check that a focused app gives no notification. |
+| C3 | test | rust | `src-tauri/src/notifications.rs` | `title_follows_the_kind_and_the_language` |  |
+| C3 | test | rust | `src-tauri/src/notifications.rs` | `body_uses_the_singular_only_for_one_item` |  |
+| C3 | test | rust | `src-tauri/src/native_text.rs` | `notification_texts_match_the_interface` |  |
+| C4 | test | rust | `src-tauri/src/notifications.rs` | `direction_marks_are_removed_from_names` |  |
+| C4 | test | rust | `src-tauri/src/notifications.rs` | `control_characters_in_names_become_spaces` |  |
+| C4 | test | rust | `src-tauri/src/notifications.rs` | `markup_is_escaped_once` |  |
+| C4 | test | rust | `src-tauri/src/notifications.rs` | `long_names_are_cut_to_64_characters_each` |  |
+| C5 | gap | e2e |  |  | Select a real notification with the window hidden. |
+| C6 | test | rust | `src-tauri/src/transfer/server.rs` | `slow_notifications_do_not_delay_the_transfer` |  |
+| C6 | test | rust | `src-tauri/src/transfer/server.rs` | `failing_notifications_do_not_affect_the_transfer` |  |
+
+## allow-notifications-on-a-phone
+
+[Allow notifications on a phone](../flows/background/allow-notifications-on-a-phone.md)
+
+| Criterion | State | Layer | File | Test | Note |
+| --- | --- | --- | --- | --- | --- |
+| C1 | test | unit | `src/stores/notification-permission.test.ts` | `a phone asks after the first sent or received transfer, and not when it opens` |  |
+| C1 | test | unit | `src/stores/notification-permission.test.ts` | `a transfer that did not complete does not ask` |  |
+| C2 | test | unit | `src/helpers/notification-permission.test.ts` | `in any order of transfers, reads and answers, transfers ask at most once and the last answer wins` |  |
+| C2 | test | unit | `src/helpers/notification-permission.test.ts` | `asks once each time the app opens` |  |
+| C3 | test | unit | `src/stores/notification-permission.test.ts` | `a transfer that ends while the page is hidden asks once when it is visible again` |  |
+| C4 | test | unit | `src/helpers/notification-permission.test.ts` | `on a phone it is on only with the saved choice and the permission` |  |
+| C4 | test | unit | `src/helpers/notification-permission.test.ts` | `turning it on without permission reports it as blocked and stays off` |  |
+| C5 | test | unit | `src/stores/notification-permission.test.ts` | `a phone reads the permission when the app returns to the foreground` |  |
+| C5 | gap | e2e |  |  | Check the switch and the message on a real phone. |
+
+## receive-in-background-on-android
+
+[Receive in the background on Android](../flows/background/receive-in-background-on-android.md)
+
+| Criterion | State | Layer | File | Test | Note |
+| --- | --- | --- | --- | --- | --- |
+| C1 | test | unit | `src/stores/notification-permission.test.ts` | `Android saves the background choice only with the permission` |  |
+| C1 | test | unit | `src/helpers/notification-permission.test.ts` | `on Android it stays off and unsaved when the user does not allow notifications` |  |
+| C2 | test | unit | `src/helpers/notification-permission.test.ts` | `turning it off on Android does not read or ask for the permission` |  |
+| C3 | gap | e2e |  |  | The repository has no Android service that shows it yet, so this cannot pass today. |
+| C4 | gap | e2e |  |  | Depends on the same Android service. |
+
+## keep-dukto-open-on-iphone
+
+[Keep Dukto open on iPhone](../flows/background/keep-dukto-open-on-iphone.md)
+
+| Criterion | State | Layer | File | Test | Note |
+| --- | --- | --- | --- | --- | --- |
+| C1 | gap | e2e |  |  | Open Settings with the iOS platform. |
+| C2 | gap | e2e |  |  | Wait longer than the lock time on a real iPhone. |
+| C3 | test | rust | `src-tauri/src/discovery/mdns_ios.rs` | `discovery_recovers_after_the_system_closes_its_connections` | Runs on macOS |

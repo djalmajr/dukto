@@ -21,6 +21,7 @@
 		"lint:fix": "biome check --write .",
 		"test": "bun test --isolate",
 		"test:tear": "node scripts/test-races.mjs",
+		"ux:audit": "node scripts/check-ux-coverage.mjs",
 		"vite:dev": "vite",
 		"vite:build": "vite build"
 	},
