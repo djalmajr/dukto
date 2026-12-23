@@ -17,7 +17,8 @@ Receive while the phone shows another app.
 1. In Settings, **turn Receive in the background on** → Android asks for notifications when they are not allowed yet.
 2. **Refuse** → the switch stays off and a message explains it.
 3. **Allow** → the switch is on and a permanent notification appears.
-4. **Open another app and send a file from a computer** → a notification shows the request.
+4. **Open another app and send a file from a computer** → a notification shows the request, with Accept and Reject.
+5. **Accept on the notification** → the file is received while the other app stays on the screen.
 
 ## Expected result
 
@@ -29,3 +30,5 @@ The request arrives although Dukto is not on the screen.
 - **C2** Turning it off never asks for a permission.
 - **C3** A permanent notification is visible while the option is on.
 - **C4** A request arrives while another app is on the screen.
+- **C5** Accept and Reject on the notification answer only their own request, and only the first answer counts.
+- **C6** After an answer on the notification, the dialog in Dukto stops asking.

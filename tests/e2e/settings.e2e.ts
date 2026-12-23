@@ -7,8 +7,6 @@ import { test } from "./fixtures.ts";
 test.afterEach(async ({ app, tauri }) => {
 	await tauri.invoke("set_notifications", { enabled: false });
 	await tauri.invoke("set_run_in_background", { enabled: false });
-	// The address keeps Settings open when the page starts over.
-	await tauri.evalJs('history.replaceState(null, "", "/")');
 	await app.clearState();
 });
 
@@ -66,12 +64,14 @@ test("turn-notifications-on-and-off: the choice is saved and shown again after a
 	await expect(option).toBeChecked();
 	expect(savedSettings(destination)).toMatchObject({ notifications: true });
 	await app.restart();
+	await screen.getByRole("button", "Settings").tap();
 	await expect(option).toBeChecked();
 
 	await option.tap();
 	await expect(option).not.toBeChecked();
 	expect(savedSettings(destination)).toMatchObject({ notifications: false });
 	await app.restart();
+	await screen.getByRole("button", "Settings").tap();
 	await expect(option).toBeVisible();
 	await expect(option).not.toBeChecked();
 });
@@ -92,12 +92,14 @@ test("turn-background-receiving-on-and-off: the choice is saved and shown again 
 	await expect(option).toBeChecked();
 	expect(savedSettings(destination)).toMatchObject({ run_in_background: true });
 	await app.restart();
+	await screen.getByRole("button", "Settings").tap();
 	await expect(option).toBeChecked();
 
 	await option.tap();
 	await expect(option).not.toBeChecked();
 	expect(savedSettings(destination)).toMatchObject({ run_in_background: false });
 	await app.restart();
+	await screen.getByRole("button", "Settings").tap();
 	await expect(option).toBeVisible();
 	await expect(option).not.toBeChecked();
 });
