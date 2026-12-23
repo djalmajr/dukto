@@ -6,14 +6,19 @@ import {
 	type NotificationPermission,
 	createNotificationPermissionController,
 } from "~/helpers/notification-permission";
-import { setNotifications, setRunInBackground, settings } from "~/stores/settings";
+import {
+	runsInBackground,
+	setNotifications,
+	setRunInBackground,
+	settings,
+} from "~/stores/settings";
 
 export const notificationPermission = createNotificationPermissionController({
 	isMobile: isMobilePlatform,
 	isAndroid: () => isMobilePlatform() && platform() === "android",
 	notificationsEnabled: () => settings()?.notifications,
 	saveNotifications: setNotifications,
-	backgroundEnabled: () => settings()?.run_in_background,
+	backgroundEnabled: runsInBackground,
 	saveBackground: setRunInBackground,
 	getPermission: () => invoke<NotificationPermission>("notification_permission"),
 	requestPermission: () => invoke<NotificationPermission>("request_notification_permission"),

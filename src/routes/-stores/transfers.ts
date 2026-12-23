@@ -85,6 +85,8 @@ const [incomingRequest, setIncomingRequest] = createStore<{
 const respondingTo = new Set<string>();
 const retrying = new Set<string>();
 const retiredTransferIds = new Set<string>();
+/** Accepted before their request arrived, so they must not open the dialog. */
+const acceptedEarly = new Set<string>();
 const MAX_RETIRED_TRANSFER_IDS = 1024;
 
 function retireTransferId(transferId: string) {
@@ -408,8 +410,27 @@ listen<IncomingRequest>("transfer:incoming", (event) => {
 	const request = event.payload;
 	if (retiredTransferIds.has(request.transfer_id)) return;
 	if (hasIncomingRequest(request.transfer_id) || respondingTo.has(request.transfer_id)) return;
+	if (acceptedEarly.delete(request.transfer_id)) {
+		startOrMergeReceiveTransfer(request);
+		return;
+	}
 	if (incomingRequest.current === null) setIncomingRequest("current", request);
 	else setIncomingRequest("queue", (queue) => [...queue, request]);
+});
+
+// The answer may come from a notification while the dialog still asks.
+listen<string>("transfer:accepted", (event) => {
+	const transferId = event.payload;
+	const request = findIncomingRequest(transferId);
+	if (!request) {
+		if (!transfers[transferId] && !retiredTransferIds.has(transferId)) {
+			acceptedEarly.add(transferId);
+		}
+		return;
+	}
+	startOrMergeReceiveTransfer(request);
+	// An answer given in the dialog removes its own request when it returns.
+	if (!respondingTo.has(transferId)) removeIncomingRequest(transferId);
 });
 
 listen<{ transfer_id: string; bytes_sent: number }>("transfer:send-complete", (event) => {
@@ -547,6 +568,8 @@ async function respondToIncoming(accepted: boolean) {
 		removeIncomingRequest(transferId);
 	} finally {
 		respondingTo.delete(transferId);
+		// The request may have been accepted elsewhere while this answer failed.
+		if (transfers[transferId]) removeIncomingRequest(transferId);
 	}
 }
 

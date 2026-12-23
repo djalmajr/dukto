@@ -298,39 +298,77 @@ pub fn set_peer_order(state: State<'_, AppState>, order: Vec<String>) -> Result<
         .map_err(|e| e.to_string())
 }
 
+/// Save whether Dukto keeps receiving while it is not on screen, and apply it
+/// at once. The option stays off when the background service cannot start.
+#[cfg(target_os = "android")]
+#[tauri::command]
+pub async fn set_run_in_background(
+    app_handle: tauri::AppHandle,
+    enabled: bool,
+) -> Result<(), String> {
+    crate::platform::android_background::set_run_in_background(&app_handle, enabled).await
+}
+
 /// Save whether closing the window keeps Dukto running, and apply it at once.
+#[cfg(not(target_os = "android"))]
 #[tauri::command]
 pub fn set_run_in_background(app_handle: tauri::AppHandle, enabled: bool) -> Result<(), String> {
-    #[cfg(all(
-        feature = "desktop",
-        not(any(target_os = "ios", target_os = "android"))
-    ))]
+    #[cfg(all(feature = "desktop", not(target_os = "ios")))]
     {
         crate::platform::desktop_lifecycle::set_run_in_background(&app_handle, enabled)
     }
-    #[cfg(not(all(
-        feature = "desktop",
-        not(any(target_os = "ios", target_os = "android"))
-    )))]
+    #[cfg(not(all(feature = "desktop", not(target_os = "ios"))))]
     {
         tauri::Manager::state::<AppState>(&app_handle).set_run_in_background(enabled)
     }
 }
 
-/// Save the language of the native texts and update the ones on screen.
+/// Whether closing the window keeps Dukto running: `on`, `off`, or
+/// `trayUnavailable` when the saved option has no effect.
 #[tauri::command]
-pub fn set_language(app_handle: tauri::AppHandle, language: String) -> Result<(), String> {
+pub async fn background_status(app_handle: tauri::AppHandle) -> Result<&'static str, String> {
     #[cfg(all(
         feature = "desktop",
         not(any(target_os = "ios", target_os = "android"))
     ))]
     {
-        crate::platform::desktop_lifecycle::set_language(&app_handle, language)
+        // Linux asks the desktop, which may take a moment.
+        tauri::async_runtime::spawn_blocking(move || {
+            crate::platform::desktop_lifecycle::background_status(&app_handle)
+        })
+        .await
+        .map_err(|error| error.to_string())
     }
     #[cfg(not(all(
         feature = "desktop",
         not(any(target_os = "ios", target_os = "android"))
     )))]
+    {
+        let settings = tauri::Manager::state::<AppState>(&app_handle).get_settings();
+        Ok(if settings.run_in_background {
+            "on"
+        } else {
+            "off"
+        })
+    }
+}
+
+/// Save the language of the native texts and update the fixed notification.
+#[cfg(target_os = "android")]
+#[tauri::command]
+pub async fn set_language(app_handle: tauri::AppHandle, language: String) -> Result<(), String> {
+    crate::platform::android_background::set_language(&app_handle, language).await
+}
+
+/// Save the language of the native texts and update the ones on screen.
+#[cfg(not(target_os = "android"))]
+#[tauri::command]
+pub fn set_language(app_handle: tauri::AppHandle, language: String) -> Result<(), String> {
+    #[cfg(all(feature = "desktop", not(target_os = "ios")))]
+    {
+        crate::platform::desktop_lifecycle::set_language(&app_handle, language)
+    }
+    #[cfg(not(all(feature = "desktop", not(target_os = "ios"))))]
     {
         tauri::Manager::state::<AppState>(&app_handle).set_language(language)
     }

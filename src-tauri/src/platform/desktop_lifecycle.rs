@@ -148,8 +148,48 @@ impl BackgroundActivity {
     }
 }
 
+/// Whether the desktop shows tray icons at all. Only Linux desktops may not,
+/// and creating the icon succeeds there anyway.
+#[cfg(not(target_os = "linux"))]
+fn desktop_shows_tray_icons() -> bool {
+    true
+}
+
+#[cfg(target_os = "linux")]
+fn desktop_shows_tray_icons() -> bool {
+    use gio::prelude::ToVariant;
+
+    const WATCHER: &str = "org.kde.StatusNotifierWatcher";
+    let host_registered = || -> Result<Option<bool>, gio::glib::Error> {
+        let reply = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)?.call_sync(
+            Some(WATCHER),
+            "/StatusNotifierWatcher",
+            "org.freedesktop.DBus.Properties",
+            "Get",
+            Some(&(WATCHER, "IsStatusNotifierHostRegistered").to_variant()),
+            None,
+            gio::DBusCallFlags::NO_AUTO_START,
+            500,
+            gio::Cancellable::NONE,
+        )?;
+        Ok(reply
+            .try_child_value(0)
+            .and_then(|value| value.as_variant())
+            .and_then(|value| value.get::<bool>()))
+    };
+    match host_registered() {
+        Ok(registered) => registered.unwrap_or(false),
+        Err(error) => {
+            tracing::info!(%error, "This desktop does not show tray icons");
+            false
+        }
+    }
+}
+
 struct DesktopLifecycle<T> {
     tray: Mutex<Option<T>>,
+    /// Asked again on every use, because a panel can start or stop at any time.
+    shows_tray_icons: fn() -> bool,
     /// True only while the tray icon is on screen, so that a hidden window can
     /// always be brought back.
     hides_on_close: AtomicBool,
@@ -158,9 +198,10 @@ struct DesktopLifecycle<T> {
 }
 
 impl<T: Tray> DesktopLifecycle<T> {
-    fn new() -> Self {
+    fn new(shows_tray_icons: fn() -> bool) -> Self {
         Self {
             tray: Mutex::new(None),
+            shows_tray_icons,
             hides_on_close: AtomicBool::new(false),
             #[cfg(target_os = "macos")]
             activity: BackgroundActivity::default(),
@@ -168,7 +209,19 @@ impl<T: Tray> DesktopLifecycle<T> {
     }
 
     fn close_action(&self) -> CloseAction {
-        close_action(self.hides_on_close.load(Ordering::SeqCst))
+        close_action(self.hides_on_close.load(Ordering::SeqCst) && (self.shows_tray_icons)())
+    }
+
+    /// `on`, `off`, or `trayUnavailable` when the option is saved but closing
+    /// the window would quit anyway.
+    fn background_status(&self, state: &AppState) -> &'static str {
+        if !state.get_settings().run_in_background {
+            return "off";
+        }
+        match self.close_action() {
+            CloseAction::Hide => "on",
+            CloseAction::Quit => "trayUnavailable",
+        }
     }
 
     /// Fails only when the option is on and the icon cannot be shown. In that
@@ -206,13 +259,19 @@ impl<T: Tray> DesktopLifecycle<T> {
     }
 
     /// Save and apply the option. It goes back to off when the icon cannot be
-    /// shown, because closing the window would quit.
+    /// shown, because closing the window would quit. At startup the option is
+    /// kept instead: the panel may simply not be ready yet.
     fn set_run_in_background(
         &self,
         state: &AppState,
         enabled: bool,
         create: impl FnOnce(&NativeText) -> tauri::Result<T>,
     ) -> Result<(), String> {
+        if enabled && !(self.shows_tray_icons)() {
+            state.set_run_in_background(false)?;
+            let _ = self.apply_saved(state, create);
+            return Err(TRAY_UNAVAILABLE.to_owned());
+        }
         state.set_run_in_background(enabled)?;
         let applied = self.apply_saved(state, create);
         if applied.is_err() {
@@ -277,7 +336,9 @@ fn create_tray<R: Runtime>(
 pub fn init<R: Runtime>(app: &AppHandle<R>) {
     #[cfg(target_os = "macos")]
     show_window_on_activation(app);
-    app.manage(DesktopLifecycle::<DesktopTray<R>>::new());
+    app.manage(DesktopLifecycle::<DesktopTray<R>>::new(
+        desktop_shows_tray_icons,
+    ));
     let _ = apply_settings(app);
 }
 
@@ -293,6 +354,13 @@ pub fn set_run_in_background<R: Runtime>(app: &AppHandle<R>, enabled: bool) -> R
         .set_run_in_background(&app.state::<AppState>(), enabled, |texts| {
             create_tray(app, texts)
         })
+}
+
+/// Whether closing the window really keeps Dukto running. Linux may take a
+/// moment to answer, so never call it on the main thread.
+pub fn background_status<R: Runtime>(app: &AppHandle<R>) -> &'static str {
+    app.state::<DesktopLifecycle<DesktopTray<R>>>()
+        .background_status(&app.state::<AppState>())
 }
 
 pub fn set_language<R: Runtime>(app: &AppHandle<R>, language: String) -> Result<(), String> {
@@ -349,6 +417,60 @@ pub fn show_main_window<R: Runtime>(app: &AppHandle<R>) {
     }
 }
 
+/// Show the window after a click on a notification. `token` proves the click to
+/// the Linux desktop, which may otherwise keep the window behind others.
+#[cfg(any(target_os = "linux", target_os = "windows", test))]
+pub fn show_main_window_from_notification<R: Runtime>(app: &AppHandle<R>, token: Option<String>) {
+    #[cfg(test)]
+    if let Some(shown) = app.try_state::<test_support::ShownWindows>() {
+        shown.0.lock().unwrap().push(token.clone());
+    }
+    #[cfg(target_os = "linux")]
+    if let Some(token) = token {
+        use_activation_token(app, token);
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = token;
+    show_main_window(app);
+}
+
+/// The next focus request spends the token. It is queued before that request.
+#[cfg(target_os = "linux")]
+fn use_activation_token<R: Runtime>(app: &AppHandle<R>, token: String) {
+    use gtk::gdk::prelude::DisplayExtManual;
+    use gtk::glib::object::ObjectType;
+    use gtk::prelude::{GtkWindowExt, WidgetExt};
+
+    let handle = app.clone();
+    let queued = app.run_on_main_thread(move || {
+        let Some(Ok(window)) = handle
+            .get_webview_window(MAIN_WINDOW)
+            .map(|window| window.gtk_window())
+        else {
+            return;
+        };
+        let display = window.display();
+        if !display.backend().is_wayland() {
+            window.set_startup_id(&token);
+            return;
+        }
+        let Ok(token) = std::ffi::CString::new(token) else {
+            return;
+        };
+        // SAFETY: this is the main thread, the display is a Wayland one, and
+        // GTK copies the token.
+        unsafe {
+            gdk_wayland_sys::gdk_wayland_display_set_startup_notification_id(
+                display.as_ptr().cast(),
+                token.as_ptr(),
+            );
+        }
+    });
+    if let Err(error) = queued {
+        tracing::warn!(%error, "Could not use the activation token");
+    }
+}
+
 pub fn handle_run_event<R: Runtime>(app: &AppHandle<R>, event: &RunEvent) {
     match event {
         RunEvent::WindowEvent {
@@ -383,6 +505,14 @@ pub fn handle_run_event<R: Runtime>(app: &AppHandle<R>, event: &RunEvent) {
         RunEvent::Reopen { .. } | RunEvent::Opened { .. } => show_main_window(app),
         _ => {}
     }
+}
+
+#[cfg(test)]
+pub(crate) mod test_support {
+    /// Managed by a test app to see the windows shown by clicks, with their
+    /// tokens.
+    #[derive(Default)]
+    pub(crate) struct ShownWindows(pub(crate) std::sync::Mutex<Vec<Option<String>>>);
 }
 
 #[cfg(test)]
@@ -441,7 +571,7 @@ mod tests {
 
     #[test]
     fn tray_is_created_once_and_follows_the_option() {
-        let lifecycle = DesktopLifecycle::new();
+        let lifecycle = DesktopLifecycle::new(|| true);
         let tray = FakeTray::default();
         let en = native_text(None);
 
@@ -468,7 +598,7 @@ mod tests {
 
     #[test]
     fn language_change_updates_the_menu_texts() {
-        let lifecycle = DesktopLifecycle::new();
+        let lifecycle = DesktopLifecycle::new(|| true);
         let tray = FakeTray::default();
         lifecycle
             .apply(true, native_text(None), || Ok(tray.clone()))
@@ -485,7 +615,7 @@ mod tests {
 
     #[test]
     fn close_quits_when_the_tray_cannot_be_created() {
-        let lifecycle = DesktopLifecycle::<FakeTray>::new();
+        let lifecycle = DesktopLifecycle::<FakeTray>::new(|| true);
         let applied = lifecycle.apply(true, native_text(None), || {
             Err(std::io::Error::other("no tray").into())
         });
@@ -495,7 +625,7 @@ mod tests {
 
     #[test]
     fn close_quits_when_the_tray_cannot_be_shown_again() {
-        let lifecycle = DesktopLifecycle::new();
+        let lifecycle = DesktopLifecycle::new(|| true);
         let tray = FakeTray::default();
         lifecycle
             .apply(true, native_text(None), || Ok(tray.clone()))
@@ -559,7 +689,7 @@ mod tests {
     #[test]
     fn turning_on_without_a_tray_goes_back_to_off_every_time() {
         let state = TestState::new(false);
-        let lifecycle = DesktopLifecycle::new();
+        let lifecycle = DesktopLifecycle::new(|| true);
         for _ in 0..2 {
             assert_eq!(
                 lifecycle.set_run_in_background(&state.0, true, no_tray),
@@ -578,9 +708,77 @@ mod tests {
     }
 
     #[test]
+    fn turning_on_goes_back_to_off_when_the_desktop_shows_no_tray_icons() {
+        let state = TestState::new(false);
+        let lifecycle = DesktopLifecycle::new(|| false);
+        assert_eq!(
+            lifecycle.set_run_in_background(&state.0, true, |_| Ok(FakeTray::default())),
+            unavailable()
+        );
+        assert_eq!(state.saved(), (false, false));
+        assert_eq!(lifecycle.close_action(), CloseAction::Quit);
+        lifecycle
+            .set_run_in_background(&state.0, false, |_| Ok(FakeTray::default()))
+            .unwrap();
+    }
+
+    #[test]
+    fn closing_quits_while_the_panel_that_shows_the_icon_is_gone() {
+        static PANEL: AtomicBool = AtomicBool::new(false);
+        let state = TestState::new(true);
+        let lifecycle = DesktopLifecycle::new(|| PANEL.load(Ordering::SeqCst));
+        lifecycle
+            .apply_saved(&state.0, |_| Ok(FakeTray::default()))
+            .unwrap();
+        assert_eq!(lifecycle.close_action(), CloseAction::Quit);
+        assert_eq!(state.saved(), (true, true));
+
+        PANEL.store(true, Ordering::SeqCst);
+        assert_eq!(lifecycle.close_action(), CloseAction::Hide);
+
+        PANEL.store(false, Ordering::SeqCst);
+        assert_eq!(lifecycle.close_action(), CloseAction::Quit);
+
+        // An option that went back to off stays off when the panel returns.
+        assert_eq!(
+            lifecycle.set_run_in_background(&state.0, true, no_tray),
+            unavailable()
+        );
+        assert_eq!(state.saved(), (false, false));
+        PANEL.store(true, Ordering::SeqCst);
+        assert_eq!(lifecycle.close_action(), CloseAction::Quit);
+    }
+
+    #[test]
+    fn status_is_on_only_while_closing_keeps_the_app() {
+        static PANEL: AtomicBool = AtomicBool::new(true);
+        let state = TestState::new(true);
+        let lifecycle = DesktopLifecycle::new(|| PANEL.load(Ordering::SeqCst));
+        assert_eq!(lifecycle.apply_saved(&state.0, no_tray), unavailable());
+        assert_eq!(lifecycle.background_status(&state.0), "trayUnavailable");
+
+        lifecycle
+            .apply_saved(&state.0, |_| Ok(FakeTray::default()))
+            .unwrap();
+        assert_eq!(lifecycle.background_status(&state.0), "on");
+        PANEL.store(false, Ordering::SeqCst);
+        assert_eq!(lifecycle.background_status(&state.0), "trayUnavailable");
+        assert_eq!(state.saved(), (true, true));
+        PANEL.store(true, Ordering::SeqCst);
+        assert_eq!(lifecycle.background_status(&state.0), "on");
+
+        lifecycle
+            .set_run_in_background(&state.0, false, no_tray)
+            .unwrap();
+        assert_eq!(lifecycle.background_status(&state.0), "off");
+        PANEL.store(false, Ordering::SeqCst);
+        assert_eq!(lifecycle.background_status(&state.0), "off");
+    }
+
+    #[test]
     fn turning_on_goes_back_to_off_when_the_icon_cannot_be_shown_again() {
         let state = TestState::new(false);
-        let lifecycle = DesktopLifecycle::new();
+        let lifecycle = DesktopLifecycle::new(|| true);
         let tray = FakeTray::default();
         lifecycle
             .set_run_in_background(&state.0, true, |_| Ok(tray.clone()))
@@ -599,7 +797,7 @@ mod tests {
     #[test]
     fn turning_off_succeeds_when_the_icon_cannot_be_hidden() {
         let state = TestState::new(false);
-        let lifecycle = DesktopLifecycle::new();
+        let lifecycle = DesktopLifecycle::new(|| true);
         let tray = FakeTray::default();
         lifecycle
             .set_run_in_background(&state.0, true, |_| Ok(tray.clone()))
@@ -617,7 +815,7 @@ mod tests {
     #[test]
     fn startup_and_language_changes_keep_the_saved_option_without_a_tray() {
         let state = TestState::new(true);
-        let lifecycle = DesktopLifecycle::new();
+        let lifecycle = DesktopLifecycle::new(|| true);
         assert_eq!(lifecycle.apply_saved(&state.0, no_tray), unavailable());
         assert_eq!(state.saved(), (true, true));
 
@@ -636,7 +834,7 @@ mod tests {
         let app = mock_builder()
             .build(mock_context(noop_assets()))
             .expect("failed to build the mock app");
-        let lifecycle = DesktopLifecycle::<DesktopTray<MockRuntime>>::new();
+        let lifecycle = DesktopLifecycle::<DesktopTray<MockRuntime>>::new(|| true);
         lifecycle
             .hides_on_close
             .store(hides_on_close, Ordering::SeqCst);
@@ -677,7 +875,7 @@ mod tests {
         let app = mock_builder()
             .build(mock_context(noop_assets()))
             .expect("failed to build the mock app");
-        let lifecycle = DesktopLifecycle::<DesktopTray<MockRuntime>>::new();
+        let lifecycle = DesktopLifecycle::<DesktopTray<MockRuntime>>::new(|| true);
         lifecycle.hides_on_close.store(true, Ordering::SeqCst);
         app.manage(lifecycle);
         let [main, other] = [MAIN_WINDOW, "other"].map(|label| {
@@ -719,11 +917,11 @@ mod tests {
     #[test]
     fn app_nap_activity_does_not_outlive_a_tray_failure() {
         let en = native_text(None);
-        let lifecycle = DesktopLifecycle::<FakeTray>::new();
+        let lifecycle = DesktopLifecycle::<FakeTray>::new(|| true);
         assert_eq!(lifecycle.apply(true, en, || no_tray(en)), unavailable());
         assert!(token(&lifecycle.activity).is_none());
 
-        let lifecycle = DesktopLifecycle::new();
+        let lifecycle = DesktopLifecycle::new(|| true);
         let tray = FakeTray::default();
         lifecycle.apply(true, en, || Ok(tray.clone())).unwrap();
         assert!(token(&lifecycle.activity).is_some());
@@ -735,7 +933,7 @@ mod tests {
     #[cfg(target_os = "macos")]
     #[test]
     fn app_nap_activity_is_held_once_and_released() {
-        let lifecycle = DesktopLifecycle::new();
+        let lifecycle = DesktopLifecycle::new(|| true);
         let tray = FakeTray::default();
         let en = native_text(None);
         assert!(token(&lifecycle.activity).is_none());

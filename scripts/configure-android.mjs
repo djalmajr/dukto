@@ -11,6 +11,8 @@ const sourceIconsPath = path.join(root, "src-tauri", "icons", "android");
 const sourceResourcesPath = path.join(root, "src-tauri", "android", "res");
 const sourceKotlinPath = path.join(root, "src-tauri", "android");
 const kotlinFiles = ["DestinationPlugin.kt", "WebViewCheck.kt"];
+const backgroundKotlinFiles = ["BackgroundPlugin.kt", "BackgroundService.kt"];
+const logoPath = path.join(root, "src", "components", "dukto-logo.tsx");
 const generatedResourcesPath = path.join(appRoot, "src", "main", "res");
 const stringsPath = path.join(generatedResourcesPath, "values", "strings.xml");
 const requireSigning = process.argv.includes("--require-signing");
@@ -42,10 +44,14 @@ async function configureManifest() {
 		"android.permission.CHANGE_WIFI_MULTICAST_STATE",
 		"android.permission.ACCESS_NETWORK_STATE",
 		"android.permission.ACCESS_WIFI_STATE",
+		"android.permission.FOREGROUND_SERVICE",
+		"android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE",
+		"android.permission.WAKE_LOCK",
 	];
 
 	for (const permission of permissions) {
-		if (!manifest.includes(permission)) {
+		// With the quotes, because one permission name can be the start of another.
+		if (!manifest.includes(`"${permission}"`)) {
 			manifest = manifest.replace(
 				/(\s*<uses-permission android:name="android\.permission\.INTERNET" \/>)/,
 				`$1\n    <uses-permission android:name="${permission}" />`,
@@ -67,6 +73,43 @@ async function configureManifest() {
 		);
 	}
 
+	// The notification plugin restores scheduled notifications at boot, and Dukto has none. Without
+	// this, Android starts the Dukto process at every restart for nothing.
+	if (!manifest.includes("xmlns:tools=")) {
+		manifest = manifest.replace(
+			/<manifest\b/,
+			'<manifest xmlns:tools="http://schemas.android.com/tools"',
+		);
+	}
+	if (!manifest.includes("android.permission.RECEIVE_BOOT_COMPLETED")) {
+		manifest = manifest.replace(
+			/(\s*<uses-permission android:name="android\.permission\.INTERNET" \/>)/,
+			'$1\n    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" tools:node="remove" />',
+		);
+	}
+	if (!manifest.includes("app.tauri.notification.LocalNotificationRestoreReceiver")) {
+		manifest = manifest.replace(
+			/(\s*)<\/application>/,
+			`
+
+        <receiver
+            android:name="app.tauri.notification.LocalNotificationRestoreReceiver"
+            tools:node="remove" />$1</application>`,
+		);
+	}
+
+	if (!manifest.includes('android:name=".BackgroundService"')) {
+		manifest = manifest.replace(
+			/(\s*)<\/application>/,
+			`
+
+        <service
+            android:name=".BackgroundService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice" />$1</application>`,
+		);
+	}
+
 	manifest = manifest
 		.replace(
 			/\s*<!-- AndroidTV support -->\s*<uses-feature[^>]*android\.software\.leanback[^>]*\/>/g,
@@ -83,8 +126,27 @@ async function configureManifest() {
 		"Android manifest lost INTERNET permission",
 	);
 	for (const permission of permissions) {
-		requireMatch(manifest, new RegExp(permission.replaceAll(".", "\\.")), `Missing ${permission}`);
+		requireMatch(
+			manifest,
+			new RegExp(`<uses-permission android:name="${permission.replaceAll(".", "\\.")}" />`),
+			`Missing ${permission}`,
+		);
 	}
+	requireMatch(
+		manifest,
+		/<uses-permission android:name="android\.permission\.RECEIVE_BOOT_COMPLETED" tools:node="remove" \/>/,
+		"Dukto must not ask to start at boot",
+	);
+	requireMatch(
+		manifest,
+		/<receiver\s+android:name="app\.tauri\.notification\.LocalNotificationRestoreReceiver"\s+tools:node="remove" \/>/,
+		"Dukto must not start at boot",
+	);
+	requireMatch(
+		manifest,
+		/<service\s+android:name="\.BackgroundService"\s+android:exported="false"\s+android:foregroundServiceType="connectedDevice" \/>/,
+		"The background service must be private and of the connectedDevice type",
+	);
 	requireMatch(
 		manifest,
 		/<uses-permission android:name="android\.permission\.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" \/>/,
@@ -115,8 +177,10 @@ async function configureMainActivity() {
 
 import android.content.Context
 import android.net.wifi.WifiManager
+import android.os.Build
 import android.os.Bundle
 import android.view.View
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
@@ -127,6 +191,8 @@ class MainActivity : TauriActivity() {
 
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
+    // Before every other callback, so that this one only runs when no other wants the event.
+    keepReceivingAfterBack()
     super.onCreate(savedInstanceState)
     warnAboutOldWebView()
     keepContentAboveKeyboard()
@@ -136,6 +202,22 @@ class MainActivity : TauriActivity() {
       setReferenceCounted(false)
       acquire()
     }
+  }
+
+  // Until Android 11, going back from the first screen closes the activity, and Dukto with it.
+  private fun keepReceivingAfterBack() {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) return
+    onBackPressedDispatcher.addCallback(
+      this,
+      object : OnBackPressedCallback(true) {
+        override fun handleOnBackPressed() {
+          if (BackgroundService.isRunning && moveTaskToBack(false)) return
+          isEnabled = false
+          onBackPressedDispatcher.onBackPressed()
+          isEnabled = true
+        }
+      },
+    )
   }
 
   // Android does not resize edge-to-edge windows for the keyboard, which would cover bottom sheets.
@@ -167,7 +249,7 @@ class MainActivity : TauriActivity() {
 `;
 
 	await writeFile(activityPath, source, "utf8");
-	for (const file of kotlinFiles) {
+	for (const file of [...kotlinFiles, ...backgroundKotlinFiles]) {
 		await cp(path.join(sourceKotlinPath, file), path.join(path.dirname(activityPath), file), {
 			force: true,
 		});
@@ -176,6 +258,32 @@ class MainActivity : TauriActivity() {
 
 async function configureIcons() {
 	await cp(sourceIconsPath, generatedResourcesPath, { recursive: true, force: true });
+}
+
+// The status bar only uses the shape, so the launcher icon would become a filled square.
+async function configureNotificationIcon() {
+	const logo = await readFile(logoPath, "utf8");
+	const paths = [...logo.matchAll(/<path d="([^"]+)"/g)].map((match) => match[1]);
+	if (paths.length === 0) throw new Error(`No paths were found in ${logoPath}`);
+	const shapes = paths.map(
+		(data) => `    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="${data}" />`,
+	);
+	await writeFile(
+		path.join(generatedResourcesPath, "drawable", "ic_notification.xml"),
+		`<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+${shapes.join("\n")}
+</vector>
+`,
+		"utf8",
+	);
 }
 
 async function configureResources() {
@@ -312,6 +420,7 @@ await configureManifest();
 await configureMainActivity();
 await configureIcons();
 await configureResources();
+await configureNotificationIcon();
 await configureSigning();
 await configureSdk();
 

@@ -137,10 +137,10 @@ describe("flows and criteria", () => {
 
 	test("an unknown state or test layer fails", () => {
 		replace(MAP, "| C1 | test | unit |", "| C1 | done | unit |");
-		replace(MAP, "| C1 | test | rust |", "| C1 | test | e2e |");
+		replace(MAP, "| C1 | test | rust |", "| C1 | test | manual |");
 		expect(errors()).toEqual([
 			`${MAP}:7: unknown state "done"`,
-			`${MAP}:8: unknown test layer "e2e"`,
+			`${MAP}:8: unknown test layer "manual"`,
 		]);
 	});
 

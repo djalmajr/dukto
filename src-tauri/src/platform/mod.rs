@@ -1,5 +1,8 @@
 // Platform module — OS integration helpers.
 
+#[cfg(feature = "app-common")]
+pub mod android_background;
+
 #[cfg(target_os = "android")]
 pub mod android_destination;
 
@@ -11,3 +14,13 @@ pub mod ios_power;
     not(any(target_os = "ios", target_os = "android"))
 ))]
 pub mod desktop_lifecycle;
+
+#[cfg(all(
+    feature = "desktop",
+    any(
+        target_os = "linux",
+        target_os = "windows",
+        all(test, target_os = "macos")
+    )
+))]
+pub mod desktop_notification;

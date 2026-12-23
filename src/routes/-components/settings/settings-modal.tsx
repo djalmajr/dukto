@@ -45,6 +45,8 @@ interface SettingsModalProps {
 	notificationsReadFailed: boolean;
 	/** What the background switch shows, or `undefined` while it is not known. */
 	runInBackground: boolean | undefined;
+	/** Whether the saved background option has no effect without a tray icon. */
+	trayUnavailable: boolean;
 	onChangeDisplayName: (displayName: string) => Promise<void>;
 	onChangeDestination: () => Promise<void>;
 	onChangeTheme: (theme: ThemeMode) => void;
@@ -80,6 +82,12 @@ function SettingsModal(props: SettingsModalProps) {
 		const key = toggle.messageKey() ?? (props.notificationsReadFailed ? "operationFailed" : null);
 		// The user may allow notifications in the system settings and come back.
 		return key === "notificationsBlocked" && props.notificationsAllowed ? null : key;
+	};
+	const backgroundMessageKey = () => {
+		if (backgroundToggle.pending()) return null;
+		return (
+			visibleMessageKey(backgroundToggle) ?? (props.trayUnavailable ? "trayUnavailable" : null)
+		);
 	};
 	const backgroundTexts = () => {
 		switch (props.currentPlatform) {
@@ -299,7 +307,7 @@ function SettingsModal(props: SettingsModalProps) {
 								title={t(backgroundTexts().title)}
 								description={t(backgroundTexts().description)}
 								checked={props.runInBackground}
-								messageKey={visibleMessageKey(backgroundToggle)}
+								messageKey={backgroundMessageKey()}
 								pending={backgroundToggle.pending()}
 								onChange={(enabled) => void backgroundToggle.change(enabled)}
 							/>

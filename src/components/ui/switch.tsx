@@ -39,12 +39,12 @@ const SwitchControl = <T extends ValidComponent = "div">(
 			/>
 			<SwitchPrimitive.Control
 				class={cn(
-					"inline-flex h-5 w-9 shrink-0 items-center rounded-full bg-muted-foreground p-0.5 ring-offset-background motion-safe:transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 data-[checked]:bg-primary data-[disabled]:opacity-50 data-[readonly]:opacity-50",
+					"inline-flex h-4.5 w-8 shrink-0 items-center rounded-sm bg-muted-foreground p-0.5 ring-offset-background motion-safe:transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 data-[checked]:bg-primary data-[disabled]:opacity-50 data-[readonly]:opacity-50",
 					props.class,
 				)}
 				{...rest}
 			>
-				<SwitchPrimitive.Thumb class="size-4 rounded-full bg-background motion-safe:transition-transform data-[checked]:translate-x-4" />
+				<SwitchPrimitive.Thumb class="size-3.5 rounded-xs bg-background motion-safe:transition-transform data-[checked]:translate-x-3.5" />
 			</SwitchPrimitive.Control>
 		</>
 	);

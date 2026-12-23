@@ -81,7 +81,9 @@ mod app_runner {
 
         #[cfg(target_os = "android")]
         {
-            builder = builder.plugin(crate::platform::android_destination::init());
+            builder = builder
+                .plugin(crate::platform::android_destination::init())
+                .plugin(crate::platform::android_background::init());
         }
 
         #[cfg(all(
@@ -106,6 +108,7 @@ mod app_runner {
             commands::set_display_name,
             commands::set_peer_order,
             commands::set_run_in_background,
+            commands::background_status,
             commands::set_language,
             commands::set_notifications,
             commands::notification_permission,
@@ -291,6 +294,8 @@ mod app_runner {
         app.set_activation_policy(tauri::ActivationPolicy::Prohibited);
         app.run(|app, event| {
             crate::notifications::handle_run_event(&event);
+            #[cfg(target_os = "android")]
+            crate::platform::android_background::handle_run_event(app, &event);
             #[cfg(all(
                 feature = "desktop",
                 not(any(target_os = "ios", target_os = "android"))
