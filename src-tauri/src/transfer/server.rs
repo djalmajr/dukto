@@ -494,6 +494,7 @@ mod tests {
     use crate::platform::android_background::test_support::Recorder;
     use crate::platform::android_background::{answer_request, Call};
     use crate::state::settings::Settings;
+    use crate::transfer::quic::IDLE_LIMIT;
     use crate::transfer::sender::send_transfer;
 
     const WAIT: Duration = Duration::from_secs(20);
@@ -637,7 +638,11 @@ mod tests {
         }
 
         async fn wait_for_end(&mut self) {
-            tokio::time::timeout(WAIT, self.finished.recv())
+            self.wait_for_end_within(WAIT).await;
+        }
+
+        async fn wait_for_end_within(&mut self, limit: Duration) {
+            tokio::time::timeout(limit, self.finished.recv())
                 .await
                 .expect("the transfer did not finish")
                 .unwrap();
@@ -864,7 +869,9 @@ mod tests {
         answer_request(&harness.server, &answer("one", true)).await;
         harness.android_calls("one", "hold").await;
         sender.abort();
-        harness.wait_for_end().await;
+        // The sender says goodbye in one packet, which a busy computer can drop. The transfer then
+        // ends at the idle limit of the connection.
+        harness.wait_for_end_within(IDLE_LIMIT + WAIT).await;
         let calls = harness.android_calls("one", "release").await;
         assert_eq!(split(&calls).1, ["hold", "release"]);
         assert!(!calls.contains(&"received"));

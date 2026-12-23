@@ -354,7 +354,8 @@ test("keep-both-files-with-the-same-name: the card shows the name that the file 
 		await expect(request).toBeVisible({ timeout: 15_000 });
 		await answer(tauri, request, "Accept");
 		await expectSent(sending);
-		await expect(screen.getByText(saved, { exact: true })).toBeVisible();
+		// The text of the card, because the progress bar has the same name.
+		await expect(screen.getByText(saved, { exact: true }).first()).toBeVisible();
 		expect(readFileSync(path.join(destination, saved)).equals(content)).toBe(true);
 	}
 });
