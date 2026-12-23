@@ -42,7 +42,7 @@ const PT: NativeText = NativeText {
     items_other: "{n} itens de {sender}",
     another_device: "outro dispositivo",
     ready_title: "Pronto para receber",
-    ready_body: "Aparelhos próximos encontram este celular.",
+    ready_body: "Dispositivos próximos encontram este celular.",
     accept: "Aceitar",
     reject: "Rejeitar",
 };
@@ -136,7 +136,7 @@ mod tests {
             ready("pt"),
             (
                 "Pronto para receber",
-                "Aparelhos próximos encontram este celular."
+                "Dispositivos próximos encontram este celular."
             )
         );
         assert_eq!(

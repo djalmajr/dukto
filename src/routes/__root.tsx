@@ -9,6 +9,7 @@ import WindowControls from "~/components/window-controls";
 import { pickDestinationDirectory } from "~/helpers/destination-directory";
 import { changeLanguage, language, t } from "~/helpers/i18n";
 import { openDestinationDirectory } from "~/helpers/open-destination-directory";
+import { pageLanguage } from "~/helpers/page-language";
 import SettingsModal from "~/routes/-components/settings/settings-modal";
 import UpdateAvailableDialog from "~/routes/-components/settings/update-available-dialog";
 import { incomingRequest } from "~/routes/-stores/transfers";
@@ -73,6 +74,10 @@ function RootLayout() {
 		onCleanup(trackNotificationPermission());
 	});
 	onCleanup(() => clearTimeout(destinationOpenTimer));
+
+	createEffect(() => {
+		document.documentElement.lang = pageLanguage(language());
+	});
 
 	createEffect(
 		on(showSettings, (open) => {

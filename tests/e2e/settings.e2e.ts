@@ -50,6 +50,25 @@ test("change-the-device-name: text that is being typed is not lost when another 
 	expect(await tauri.invoke("get_settings")).toMatchObject({ notifications: true });
 });
 
+test("change-the-look-and-language: the texts and the declared language of the page follow the choice", async ({
+	app,
+	screen,
+	tauri,
+}) => {
+	const pageLanguage = () => tauri.evalJs("document.documentElement.lang");
+	await app.open();
+	await screen.getByRole("button", "Settings").tap();
+	expect(await pageLanguage()).toBe("en");
+
+	await screen.getByRole("tab", "Português").tap();
+	await expect(screen.getByRole("dialog", "Configurações")).toBeVisible();
+	expect(await pageLanguage()).toBe("pt-BR");
+
+	await screen.getByRole("tab", "English").tap();
+	await expect(screen.getByRole("dialog", "Settings")).toBeVisible();
+	expect(await pageLanguage()).toBe("en");
+});
+
 test("turn-notifications-on-and-off: the choice is saved and shown again after a reload", async ({
 	app,
 	destination,

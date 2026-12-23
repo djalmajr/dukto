@@ -41,6 +41,8 @@ See [how to read this map](README.md).
 | C4 | test | rust | `src-tauri/src/state/app_state.rs` | `supported_languages_are_persisted` |  |
 | C4 | test | rust | `src-tauri/src/platform/desktop_lifecycle.rs` | `language_change_updates_the_menu_texts` |  |
 | C5 | gap | e2e |  |  | Open every dialog at 480 by 360 in the three languages. The fixture tests/ui/localization.html covers only part of it by hand. |
+| C6 | test | unit | `src/helpers/page-language.test.ts` | `the page tells that its Portuguese is from Brazil` | Only the rule |
+| C6 | test | e2e | `tests/e2e/settings.e2e.ts` | `change-the-look-and-language: the texts and the declared language of the page follow the choice` |  |
 
 ## turn-notifications-on-and-off
 
