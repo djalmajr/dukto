@@ -16,33 +16,35 @@ export function isMeantForRequest(pressedAt: number, shownAt: number) {
 type PointerInput = Pick<PointerEvent, "pointerId" | "timeStamp">;
 
 /**
- * Remembers when a mouse, a finger, or a pen went down on one button, because a click carries the
- * time of the release.
+ * Decides whether a click may answer the request on the screen. It has to see every pointer of the
+ * page, because a click carries the time of the release, and with touch the browser can give it to a
+ * button that came under the finger after the finger went down.
  */
-export function createPress() {
-	let press: { id: number; at: number; released: boolean } | undefined;
+export function createAnswerGuard() {
+	const downAt = new Map<number, number>();
+	let shownAt = 0;
+	/** When a pointer that went down too early was released. Its click may still come. */
+	let earlyReleaseAt: number | undefined;
 	return {
-		down(event: PointerInput) {
-			// A second finger does not start the press again.
-			if (press && !press.released && press.id !== event.pointerId) return;
-			press = { id: event.pointerId, at: event.timeStamp, released: false };
+		/** Another request, or none, is on the screen since `time`. */
+		show(time: number) {
+			shownAt = time;
 		},
-		up(event: PointerInput) {
-			if (press?.id === event.pointerId) press.released = true;
+		pointerDown(event: PointerInput) {
+			downAt.set(event.pointerId, event.timeStamp);
+			earlyReleaseAt = undefined;
 		},
-		cancel(event: PointerInput) {
-			if (press?.id === event.pointerId) press = undefined;
+		pointerEnd(event: PointerInput) {
+			const pressedAt = downAt.get(event.pointerId);
+			downAt.delete(event.pointerId);
+			if (pressedAt !== undefined && !isMeantForRequest(pressedAt, shownAt))
+				earlyReleaseAt = event.timeStamp;
 		},
-		startedAt: () => press?.at,
-		/**
-		 * Ends the press. Returns when it started. A click without a press counts from itself: it
-		 * comes from the keyboard or a screen reader, because a browser gives the button no click for
-		 * a pointer that went down elsewhere or was canceled.
-		 */
-		click(event: Pick<MouseEvent, "detail" | "timeStamp">) {
-			const at = event.detail === 0 || !press ? event.timeStamp : press.at;
-			press = undefined;
-			return at;
+		/** A click without a pointer, as from the keyboard or a screen reader, counts from itself. */
+		allows(event: Pick<MouseEvent, "detail" | "timeStamp">) {
+			if (!isMeantForRequest(event.timeStamp, shownAt)) return false;
+			if (event.detail === 0 || earlyReleaseAt === undefined) return true;
+			return event.timeStamp - earlyReleaseAt >= READING_TIME_MS;
 		},
 	};
 }

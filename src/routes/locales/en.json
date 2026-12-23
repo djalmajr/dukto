@@ -119,7 +119,7 @@
 	"updateInProgress": "Dukto is installing an update. Try again after restart.",
 	"incomingNotification_one": "{{count}} item from {{sender}}",
 	"incomingNotification_other": "{{count}} items from {{sender}}",
-	"answerFailed": "Could not answer the request from {{name}}. {{reason}}",
+	"answerFailed": "Could not answer the request from {{name}}.",
 	"anotherDevice": "another device",
 	"addInternetPeer": "Add internet peer",
 	"internetTransferTitle": "Transfer over the internet",

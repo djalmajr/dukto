@@ -1,4 +1,4 @@
-import { Show, createEffect, createSignal, createUniqueId, on } from "solid-js";
+import { Show, createEffect, createSignal, createUniqueId, on, onCleanup, onMount } from "solid-js";
 import PlatformIcon from "~/components/platform-icon";
 import { Button } from "~/components/ui/button";
 import {
@@ -11,7 +11,7 @@ import {
 } from "~/components/ui/dialog";
 import { t } from "~/helpers/i18n";
 import { nativeErrorKey } from "~/helpers/native-error";
-import { createPress, isMeantForRequest } from "~/routes/-components/transfers/answer-guard";
+import { createAnswerGuard } from "~/routes/-components/transfers/answer-guard";
 import { formatBytes } from "~/utils/format";
 
 export interface IncomingRequestData {
@@ -36,7 +36,7 @@ function IncomingRequestDialog(props: IncomingRequestProps) {
 	const senderId = createUniqueId();
 	const detailsId = createUniqueId();
 	let dialog: HTMLElement | undefined;
-	let shownAt = 0;
+	const guard = createAnswerGuard();
 	/** The request that a live region reads, because the focus did not move. */
 	const [spokenRequest, setSpokenRequest] = createSignal<string>();
 	createEffect(
@@ -46,7 +46,7 @@ function IncomingRequestDialog(props: IncomingRequestProps) {
 				if (id === previous) return;
 				setSpokenRequest(undefined);
 				setResponseError(null);
-				shownAt = performance.now();
+				guard.show(performance.now());
 				// The next request in the queue takes over the open dialog.
 				if (!id || !previous) return;
 				if (document.activeElement === dialog) setSpokenRequest(id);
@@ -70,23 +70,27 @@ function IncomingRequestDialog(props: IncomingRequestProps) {
 		}
 	}
 
-	const createAnswer = (action: () => void | Promise<void>) => {
-		const press = createPress();
-		return {
-			onPointerDown: press.down,
-			onPointerUp: press.up,
-			onPointerCancel: press.cancel,
-			// Keeps an ignored press from moving the focus to the button.
-			onMouseDown: (event: MouseEvent) => {
-				if (!isMeantForRequest(press.startedAt() ?? event.timeStamp, shownAt))
-					event.preventDefault();
-			},
-			// The keyboard also causes a click.
-			onClick: (event: MouseEvent) => {
-				if (isMeantForRequest(press.click(event), shownAt)) void respond(action);
-			},
-		};
-	};
+	onMount(() => {
+		document.addEventListener("pointerdown", guard.pointerDown, true);
+		document.addEventListener("pointerup", guard.pointerEnd, true);
+		document.addEventListener("pointercancel", guard.pointerEnd, true);
+	});
+	onCleanup(() => {
+		document.removeEventListener("pointerdown", guard.pointerDown, true);
+		document.removeEventListener("pointerup", guard.pointerEnd, true);
+		document.removeEventListener("pointercancel", guard.pointerEnd, true);
+	});
+
+	const createAnswer = (action: () => void | Promise<void>) => ({
+		// Keeps an ignored press from moving the focus to the button.
+		onMouseDown: (event: MouseEvent) => {
+			if (!guard.allows(event)) event.preventDefault();
+		},
+		// The keyboard also causes a click.
+		onClick: (event: MouseEvent) => {
+			if (guard.allows(event)) void respond(action);
+		},
+	});
 	const reject = createAnswer(() => props.onReject());
 	const accept = createAnswer(() => props.onAccept());
 

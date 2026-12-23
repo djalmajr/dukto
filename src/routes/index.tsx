@@ -164,10 +164,8 @@ function HomePage() {
 					<Show when={failedAnswer()}>
 						{(failure) => (
 							<ErrorDisplay
-								message={t("answerFailed", {
-									name: failure().name,
-									reason: t(nativeErrorKey(failure().reason)),
-								})}
+								// Apart, because a name such as "{{reason}}" would be filled in as well.
+								message={`${t("answerFailed", { name: failure().name })} ${t(nativeErrorKey(failure().reason))}`}
 								onDismiss={() => setFailedAnswer(null)}
 							/>
 						)}
