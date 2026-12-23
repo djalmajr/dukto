@@ -9,6 +9,9 @@ import { cliPath, quicPort } from "./environment.ts";
 export interface Sending {
 	/** Settles when the command-line tool exits, with its exit code and its output. */
 	readonly result: Promise<{ code: number | null; output: string }>;
+	/** Freezes the sending device, as when it sleeps. It neither sends nor answers until `resume`. */
+	pause: () => void;
+	resume: () => void;
 }
 
 interface SendOptions {
@@ -66,10 +69,14 @@ export const test = base.extend<TauriFixtures>().extend<Fixtures>({
 					sender.once("close", (code) => resolve({ code, output }));
 				});
 				result.catch(() => {}); // The test that waits for it reports the failure.
-				return { result };
+				return {
+					result,
+					pause: () => void sender.kill("SIGSTOP"),
+					resume: () => void sender.kill("SIGCONT"),
+				};
 			});
 		} finally {
-			for (const sender of senders) sender.kill();
+			for (const sender of senders) sender.kill("SIGKILL"); // A paused process ignores the others.
 			rmSync(directory, { recursive: true, force: true });
 		}
 	},

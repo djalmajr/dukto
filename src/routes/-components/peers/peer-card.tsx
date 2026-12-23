@@ -33,6 +33,8 @@ export interface TransferSlot {
 	bytesSent: number;
 	bytesTotal: number;
 	speed?: string;
+	/** The other device sends nothing, so the connection may be lost. */
+	silent?: boolean;
 	errorMsg?: string;
 	currentItemName?: string;
 	itemNames?: string[];
@@ -130,6 +132,7 @@ function TransferRow(props: {
 	const isWaiting = () => props.slot.status === "waiting_approval";
 	const isActive = () => props.slot.status === "active";
 	const isAborting = () => isWaiting() || isActive();
+	const isSilent = () => isActive() && props.slot.silent === true;
 	const isError = () => props.slot.status === "error";
 	const isDone = () => props.slot.status === "complete";
 	const bytesSent = createMemo(() => props.slot.bytesSent);
@@ -150,6 +153,7 @@ function TransferRow(props: {
 		const dir = props.slot.direction;
 		const arrow = dir === "send" ? "\u2191" : "\u2193";
 		if (isWaiting()) return `${arrow} ${t("waitingForApproval")}`;
+		if (isSilent()) return `${arrow} ${t("noAnswer")}`;
 		if (isActive()) return `${arrow} ${dir === "send" ? t("sending") : t("receiving")}`;
 		if (isDone()) return `${arrow} ${dir === "send" ? t("sent") : t("received")}`;
 		return `${arrow} ${t("failed")}`;
@@ -177,12 +181,13 @@ function TransferRow(props: {
 				>
 					{/* The speed stays out, or a screen reader would read it at every change. */}
 					<output>{label()}</output>
-					<Show when={isActive() && !stalled() && props.slot.speed}>
+					<Show when={isActive() && !isSilent() && !stalled() && props.slot.speed}>
 						{" "}
 						&middot; {props.slot.speed}
 					</Show>
 				</span>
-				<Show when={!isError()}>
+				{/* On a phone, the text about the other device needs the whole line. */}
+				<Show when={!isError() && !isSilent()}>
 					<span class="shrink-0 tabular-nums text-muted-foreground">
 						<Show when={isActive()} fallback={formatBytes(props.slot.bytesTotal)}>
 							{formatProgress(props.slot.bytesSent, props.slot.bytesTotal)}

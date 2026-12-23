@@ -18,6 +18,11 @@ impl IrohAuthenticatedChannel {
         }
     }
 
+    /// How many packets came from the other device.
+    pub(crate) fn received_packets(&self) -> u64 {
+        self.connection.stats().udp_rx.datagrams
+    }
+
     pub async fn closed(&self) {
         self.connection.closed().await;
     }
