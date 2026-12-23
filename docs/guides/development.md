@@ -39,6 +39,10 @@ Each version has a branch named `release/<version>`, created from `main`. Open a
 | --- | --- |
 | To `release/<version>` | `validate` and the desktop tests on Linux |
 | From the release to `main`, as a draft | The same |
-| From the release to `main`, ready for review | Everything, on Linux, Windows, and macOS |
+| To `main`, ready for review | Everything, on Linux, Windows, and macOS |
 
-Keep the pull request of the release as a draft while changes are still going in. Merge it only when it contains the current `main` and every check passed on its last commit. Nothing is tested again after the merge. Then create the tag `v<version>` on the merge commit, and only delete the release branch when the tag is on GitHub.
+Keep the pull request of the release as a draft while changes are still going in. Merge a pull request to `main` only when it contains the current `main` and every check passed on its last commit. Nothing is tested again after the merge.
+
+GitHub deletes a merged branch and points the pull requests that still target it to `main`. Move or close them before you merge the release. If one changes its target to `main`, check that the Windows and macOS tests ran; if they did not, close it and open it again.
+
+After the merge, create the tag `v<version>` on the merge commit.

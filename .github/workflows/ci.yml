@@ -3,10 +3,11 @@ name: CI
 # A pull request to a release branch runs `validate` and the desktop tests on
 # Linux. The other systems run when the pull request of the release to `main`
 # is ready for review. That is the last test, so a push to `main` runs nothing.
+# `edited` covers a pull request that changes its target branch.
 on:
   pull_request:
     branches: [main, "release/**"]
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review, edited]
 
 permissions:
   contents: read
