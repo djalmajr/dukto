@@ -334,7 +334,7 @@ test(
 	},
 );
 
-test("accept-a-transfer: a file whose name is taken shows the name it was saved with", async ({
+test("keep-both-files-with-the-same-name: the card shows the name that the file was saved with", async ({
 	app,
 	destination,
 	screen,

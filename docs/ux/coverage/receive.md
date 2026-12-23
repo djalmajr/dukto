@@ -26,8 +26,6 @@ See [how to read this map](README.md).
 | C8 | test | rust | `src-tauri/src/transfer/safe_destination.rs` | `safe_destination_rejects_symlink_parent_without_touching_external_files` |  |
 | C8 | test | tear | `src-tauri/src/transfer/safe_destination.rs` | `any_received_path_stays_inside_the_destination` |  |
 | C9 | test | e2e | `tests/e2e/receive.e2e.ts` | `accept-a-transfer: a long name of the sender is shown whole` |  |
-| C10 | test | e2e | `tests/e2e/receive.e2e.ts` | `accept-a-transfer: a file whose name is taken shows the name it was saved with` |  |
-| C10 | test | rust | `src-tauri/src/transfer/progress.rs` | `a_file_saved_under_another_name_is_announced_once_with_it` |  |
 
 ## reject-a-transfer
 
@@ -99,6 +97,8 @@ See [how to read this map](README.md).
 | C5 | test | rust | `src-tauri/src/transfer/fs.rs` | `sanitize_name_removes_invalid_chars` |  |
 | C5 | test | rust | `src-tauri/src/transfer/fs.rs` | `sanitize_name_handles_reserved_windows` |  |
 | C5 | test | tear | `src-tauri/src/transfer/safe_destination.rs` | `different_names_in_one_batch_never_become_the_same_file` |  |
+| C6 | test | e2e | `tests/e2e/receive.e2e.ts` | `keep-both-files-with-the-same-name: the card shows the name that the file was saved with` |  |
+| C6 | test | rust | `src-tauri/src/transfer/progress.rs` | `a_file_saved_under_another_name_is_announced_once_with_it` |  |
 | C5 | test | tear | `src-tauri/src/transfer/fs.rs` | `different_names_never_resolve_to_the_same_file` |  |
 | C5 | test | tear | `src-tauri/src/transfer/fs.rs` | `sanitized_names_are_already_clean` |  |
 | C5 | test | tear | `src-tauri/src/transfer/fs.rs` | `reserved_windows_names_are_always_changed` |  |

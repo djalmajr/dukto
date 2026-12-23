@@ -29,3 +29,4 @@ Both files exist with their own content.
 - **C3** Two transfers that finish together never replace each other.
 - **C4** Conflicts inside received folders behave the same over the internet.
 - **C5** Names that are invalid on the receiving system are changed without joining two different files.
+- **C6** The card shows the name that the file was saved with.

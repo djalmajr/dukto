@@ -6,6 +6,7 @@ This folder describes what people do with Dukto and how each promise is checked.
 - [Flows](flows/) describe one goal each: the persona, the platforms, the steps, and numbered criteria that can be observed.
 - [Coverage](coverage/README.md) says which existing test checks each criterion and which criteria have no test.
 - [Surfaces](coverage/surfaces.md) lists every screen, dialog, and message with the flows that reach it.
+- [Explorations](explorations/README.md) says which flows a model has explored in the real app, and in which version.
 
 ## Change the catalog
 
