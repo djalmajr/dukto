@@ -96,6 +96,19 @@ impl AppState {
         Ok(())
     }
 
+    pub fn set_run_in_background(&self, enabled: bool) -> Result<(), String> {
+        self.update_settings(|settings| settings.run_in_background = enabled)
+            .map_err(|error| error.to_string())
+    }
+
+    pub fn set_language(&self, language: String) -> Result<(), String> {
+        if !crate::native_text::is_supported(&language) {
+            return Err("unsupported language".to_owned());
+        }
+        self.update_settings(|settings| settings.language = Some(language))
+            .map_err(|error| error.to_string())
+    }
+
     /// Insert or update a peer from discovery.
     pub fn upsert_peer(&self, mut peer: PeerInfo) {
         match self.peers.entry(peer.device_id.clone()) {
@@ -275,5 +288,45 @@ mod tests {
             state.get_settings().display_name.as_deref(),
             Some("My Galaxy")
         );
+    }
+
+    #[test]
+    fn run_in_background_choice_is_persisted() {
+        let state = make_state();
+        for enabled in [false, true] {
+            state.set_run_in_background(enabled).unwrap();
+            assert_eq!(state.get_settings().run_in_background, enabled);
+            assert_eq!(Settings::load(&state.data_dir).run_in_background, enabled);
+        }
+    }
+
+    #[test]
+    fn supported_languages_are_persisted() {
+        let state = make_state();
+        for language in ["en", "pt", "es"] {
+            state.set_language(language.into()).unwrap();
+            assert_eq!(state.get_settings().language.as_deref(), Some(language));
+            assert_eq!(
+                Settings::load(&state.data_dir).language.as_deref(),
+                Some(language)
+            );
+        }
+    }
+
+    #[test]
+    fn unsupported_language_is_rejected_without_changes() {
+        let state = make_state();
+        state.set_language("pt".into()).unwrap();
+        for language in ["fr", "", "PT", "pt-BR", " en", "en\0"] {
+            assert_eq!(
+                state.set_language(language.into()),
+                Err("unsupported language".to_owned())
+            );
+            assert_eq!(state.get_settings().language.as_deref(), Some("pt"));
+            assert_eq!(
+                Settings::load(&state.data_dir).language.as_deref(),
+                Some("pt")
+            );
+        }
     }
 }

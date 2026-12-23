@@ -298,6 +298,44 @@ pub fn set_peer_order(state: State<'_, AppState>, order: Vec<String>) -> Result<
         .map_err(|e| e.to_string())
 }
 
+/// Save whether closing the window keeps Dukto running, and apply it at once.
+#[tauri::command]
+pub fn set_run_in_background(app_handle: tauri::AppHandle, enabled: bool) -> Result<(), String> {
+    #[cfg(all(
+        feature = "desktop",
+        not(any(target_os = "ios", target_os = "android"))
+    ))]
+    {
+        crate::platform::desktop_lifecycle::set_run_in_background(&app_handle, enabled)
+    }
+    #[cfg(not(all(
+        feature = "desktop",
+        not(any(target_os = "ios", target_os = "android"))
+    )))]
+    {
+        tauri::Manager::state::<AppState>(&app_handle).set_run_in_background(enabled)
+    }
+}
+
+/// Save the language of the native texts and update the ones on screen.
+#[tauri::command]
+pub fn set_language(app_handle: tauri::AppHandle, language: String) -> Result<(), String> {
+    #[cfg(all(
+        feature = "desktop",
+        not(any(target_os = "ios", target_os = "android"))
+    ))]
+    {
+        crate::platform::desktop_lifecycle::set_language(&app_handle, language)
+    }
+    #[cfg(not(all(
+        feature = "desktop",
+        not(any(target_os = "ios", target_os = "android"))
+    )))]
+    {
+        tauri::Manager::state::<AppState>(&app_handle).set_language(language)
+    }
+}
+
 type LanSetup = (
     quinn::Connection,
     quinn::SendStream,

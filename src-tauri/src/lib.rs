@@ -3,6 +3,7 @@ pub mod commands;
 pub mod crypto;
 pub mod discovery;
 pub mod internet;
+pub mod native_text;
 pub mod platform;
 pub mod protocol;
 pub mod state;
@@ -40,8 +41,17 @@ mod app_runner {
 
         let _ = rustls::crypto::ring::default_provider().install_default();
 
+        let builder = tauri::Builder::default();
+
+        // Must come before every other plugin, so that a second launch hands
+        // over to the running app before anything else starts.
+        #[cfg(all(feature = "desktop", any(target_os = "windows", target_os = "linux")))]
+        let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            crate::platform::desktop_lifecycle::show_main_window(app);
+        }));
+
         #[allow(unused_mut)]
-        let mut builder = tauri::Builder::default()
+        let mut builder = builder
             .plugin(tauri_plugin_deep_link::init())
             .plugin(tauri_plugin_dialog::init())
             .plugin(tauri_plugin_notification::init())
@@ -75,6 +85,8 @@ mod app_runner {
             commands::open_privacy_policy,
             commands::set_display_name,
             commands::set_peer_order,
+            commands::set_run_in_background,
+            commands::set_language,
             commands::resolve_file_metadata,
             commands::send_to_peer,
             commands::cancel_transfer,
@@ -103,6 +115,8 @@ mod app_runner {
             commands::open_privacy_policy,
             commands::set_display_name,
             commands::set_peer_order,
+            commands::set_run_in_background,
+            commands::set_language,
             commands::resolve_file_metadata,
             commands::send_to_peer,
             commands::cancel_transfer,
@@ -146,6 +160,12 @@ mod app_runner {
                     "Device identity loaded"
                 );
                 app.manage(app_state);
+
+                #[cfg(all(
+                    feature = "desktop",
+                    not(any(target_os = "ios", target_os = "android"))
+                ))]
+                crate::platform::desktop_lifecycle::init(app.handle());
 
                 let remote_session_handle = app.handle().clone();
                 tauri::async_runtime::spawn(async move {
@@ -214,6 +234,11 @@ mod app_runner {
             .build(tauri::generate_context!())
             .expect("error while building Dukto")
             .run(|app, event| {
+                #[cfg(all(
+                    feature = "desktop",
+                    not(any(target_os = "ios", target_os = "android"))
+                ))]
+                crate::platform::desktop_lifecycle::handle_run_event(app, &event);
                 if matches!(event, tauri::RunEvent::Exit) {
                     app.state::<DiscoveryHandle>().shutdown();
                     #[cfg(target_os = "ios")]

@@ -23,6 +23,17 @@ pub struct Settings {
     pub theme: ThemeMode,
     #[serde(default)]
     pub peer_order: Vec<String>,
+    /// Whether closing the main window keeps the desktop app receiving.
+    #[serde(default = "default_run_in_background")]
+    pub run_in_background: bool,
+    /// Language of the native texts: `en`, `pt`, or `es`.
+    #[serde(default)]
+    pub language: Option<String>,
+}
+
+/// Linux desktops may not show tray icons, so the option starts off there.
+fn default_run_in_background() -> bool {
+    cfg!(any(target_os = "macos", target_os = "windows"))
 }
 
 impl Default for Settings {
@@ -47,6 +58,8 @@ impl Default for Settings {
             display_name: None,
             theme: ThemeMode::default(),
             peer_order: Vec::new(),
+            run_in_background: default_run_in_background(),
+            language: None,
         }
     }
 }
@@ -184,6 +197,8 @@ mod tests {
             display_name: Some("Djalma's phone".into()),
             theme: ThemeMode::Dark,
             peer_order: vec!["linux".into(), "mac".into()],
+            run_in_background: false,
+            language: Some("es".into()),
         };
 
         settings.save(&dir).unwrap();
@@ -192,6 +207,18 @@ mod tests {
         assert_eq!(loaded.display_name.as_deref(), Some("Djalma's phone"));
         assert_eq!(loaded.theme, ThemeMode::Dark);
         assert_eq!(loaded.peer_order, vec!["linux", "mac"]);
+        assert!(!loaded.run_in_background);
+        assert_eq!(loaded.language.as_deref(), Some("es"));
+
+        let settings = Settings {
+            run_in_background: true,
+            language: None,
+            ..settings
+        };
+        settings.save(&dir).unwrap();
+        let loaded = Settings::load(&dir);
+        assert!(loaded.run_in_background);
+        assert_eq!(loaded.language, None);
 
         std::fs::remove_dir_all(&dir).ok();
     }
@@ -227,6 +254,58 @@ mod tests {
         std::fs::write(dir.join(SETTINGS_FILE), "not json!!!").unwrap();
         let loaded = Settings::load(&dir);
         assert!(!loaded.destination_dir.is_empty());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn load_old_settings_keeps_values_and_adds_background_defaults() {
+        let dir = temp_dir("no-background");
+        std::fs::write(
+            dir.join(SETTINGS_FILE),
+            r#"{"destination_dir":"/tmp/kept","display_name":"Desk","theme":"dark","peer_order":["a","b"]}"#,
+        )
+        .unwrap();
+        let loaded = Settings::load(&dir);
+        assert_eq!(loaded.destination_dir, "/tmp/kept");
+        assert_eq!(loaded.display_name.as_deref(), Some("Desk"));
+        assert_eq!(loaded.theme, ThemeMode::Dark);
+        assert_eq!(loaded.peer_order, vec!["a", "b"]);
+        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        assert!(loaded.run_in_background);
+        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        assert!(!loaded.run_in_background);
+        assert_eq!(loaded.language, None);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn load_empty_file_returns_background_defaults() {
+        let dir = temp_dir("empty");
+        std::fs::write(dir.join(SETTINGS_FILE), "").unwrap();
+        let loaded = Settings::load(&dir);
+        assert_eq!(
+            loaded.run_in_background,
+            Settings::default().run_in_background
+        );
+        assert_eq!(loaded.language, None);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn load_unknown_language_keeps_the_other_values() {
+        let dir = temp_dir("unknown-language");
+        std::fs::write(
+            dir.join(SETTINGS_FILE),
+            r#"{"destination_dir":"/tmp/kept","run_in_background":false,"language":"fr"}"#,
+        )
+        .unwrap();
+        let loaded = Settings::load(&dir);
+        assert_eq!(loaded.destination_dir, "/tmp/kept");
+        assert!(!loaded.run_in_background);
+        assert_eq!(
+            crate::native_text::native_text(loaded.language.as_deref()).open,
+            "Open Dukto"
+        );
         std::fs::remove_dir_all(&dir).ok();
     }
 }
