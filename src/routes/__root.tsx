@@ -1,7 +1,7 @@
 import { Outlet, createRootRoute, useNavigate, useSearch } from "@tanstack/solid-router";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { platform } from "@tauri-apps/plugin-os";
-import { Show, createEffect, createSignal, onCleanup, onMount } from "solid-js";
+import { Show, createEffect, createSignal, on, onCleanup, onMount } from "solid-js";
 import DuktoLogo from "~/components/dukto-logo";
 import { Button } from "~/components/ui/button";
 import Toast from "~/components/ui/toast";
@@ -14,6 +14,10 @@ import UpdateAvailableDialog from "~/routes/-components/settings/update-availabl
 import { incomingRequest } from "~/routes/-stores/transfers";
 import { appUpdates } from "~/stores/app-updates";
 import { device, setDeviceDisplayName } from "~/stores/device";
+import {
+	notificationPermission,
+	trackNotificationPermission,
+} from "~/stores/notification-permission";
 import {
 	resolvedTheme,
 	setDestinationDir,
@@ -59,8 +63,15 @@ function RootLayout() {
 
 	onMount(() => {
 		void appUpdates.startupCheck();
+		onCleanup(trackNotificationPermission());
 	});
 	onCleanup(() => clearTimeout(destinationOpenTimer));
+
+	createEffect(
+		on(showSettings, (open) => {
+			if (open) void notificationPermission.refresh();
+		}),
+	);
 
 	createEffect(() => {
 		const dark = resolvedTheme() === "dark";
@@ -204,11 +215,16 @@ function RootLayout() {
 				updateErrorMessage={appUpdates.state.errorMessage}
 				updateStatus={appUpdates.state.status}
 				showAppUpdates={!isMobile}
+				notifications={notificationPermission.active()}
+				notificationsAllowed={notificationPermission.allowed()}
+				runInBackground={notificationPermission.backgroundActive()}
 				onChangeDestination={handleChangeDestination}
 				onChangeDisplayName={handleChangeDisplayName}
 				onChangeTheme={setTheme}
 				onChangeLanguage={changeLanguage}
 				onCheckForUpdates={() => appUpdates.checkForUpdates(false)}
+				onChangeNotifications={notificationPermission.change}
+				onChangeRunInBackground={notificationPermission.changeBackground}
 				onClose={() => navigate({ to: "/", search: { internet: undefined, settings: undefined } })}
 			/>
 			<UpdateAvailableDialog />

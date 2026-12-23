@@ -1,4 +1,4 @@
-import { Show, createEffect, createSignal, onCleanup } from "solid-js";
+import { Show, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
 import { Button } from "~/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "~/components/ui/dialog";
 import { Tabs, TabsList, TabsTrigger } from "~/components/ui/tabs";
@@ -7,7 +7,17 @@ import Toast from "~/components/ui/toast";
 import type { AppUpdateErrorCode, AppUpdateStatus } from "~/helpers/app-update-controller";
 import { t } from "~/helpers/i18n";
 import { nativeErrorKey } from "~/helpers/native-error";
+import type { NotificationChange } from "~/helpers/notification-permission";
 import { openPrivacyPolicy } from "~/helpers/privacy-policy";
+import {
+	SettingSwitch,
+	settingDescriptionClass,
+	settingTitleClass,
+} from "~/routes/-components/settings/setting-switch";
+import {
+	type SettingToggle,
+	createSettingToggle,
+} from "~/routes/-components/settings/setting-toggle";
 import CarbonLaunch from "~icons/carbon/launch";
 import CarbonRenew from "~icons/carbon/renew";
 
@@ -27,11 +37,21 @@ interface SettingsModalProps {
 	updateErrorMessage: string | null;
 	updateStatus: AppUpdateStatus;
 	showAppUpdates: boolean;
+	/** What the notification switch shows, or `undefined` while the settings load. */
+	notifications: boolean | undefined;
+	/** Whether the system allows notifications. Only phones know the answer. */
+	notificationsAllowed: boolean;
+	/** What the background switch shows, or `undefined` while the settings load. */
+	runInBackground: boolean | undefined;
 	onChangeDisplayName: (displayName: string) => Promise<void>;
 	onChangeDestination: () => Promise<void>;
 	onChangeTheme: (theme: ThemeMode) => void;
 	onChangeLanguage?: (lang: string) => void;
 	onCheckForUpdates: () => Promise<void>;
+	/** Resolves to `blocked` when the system does not allow notifications. */
+	onChangeNotifications: (enabled: boolean) => Promise<NotificationChange>;
+	/** Resolves to `blocked` when Android does not allow the notification it needs. */
+	onChangeRunInBackground: (enabled: boolean) => Promise<NotificationChange>;
 	onClose: () => void;
 }
 
@@ -45,13 +65,50 @@ function SettingsModal(props: SettingsModalProps) {
 	const [upToDateToastVisible, setUpToDateToastVisible] = createSignal(false);
 	let toastTimer: ReturnType<typeof setTimeout> | undefined;
 
+	const blockedKey = (change: NotificationChange) =>
+		change === "blocked" ? "notificationsBlocked" : null;
+	const notificationsToggle = createSettingToggle(async (enabled) =>
+		blockedKey(await props.onChangeNotifications(enabled)),
+	);
+	const backgroundToggle = createSettingToggle(async (enabled) =>
+		blockedKey(await props.onChangeRunInBackground(enabled)),
+	);
+	const visibleMessageKey = (toggle: SettingToggle) => {
+		const key = toggle.messageKey();
+		// The user may allow notifications in the system settings and come back.
+		return key === "notificationsBlocked" && props.notificationsAllowed ? null : key;
+	};
+	const backgroundTexts = () => {
+		switch (props.currentPlatform) {
+			case "android":
+				return { title: "receiveInBackground", description: "receiveInBackgroundDescription" };
+			case "macos":
+				return { title: "keepReceiving", description: "keepReceivingMac" };
+			case "windows":
+				return { title: "keepReceiving", description: "keepReceivingWindows" };
+			default:
+				return { title: "keepReceiving", description: "keepReceivingLinux" };
+		}
+	};
+
+	// Any settings change updates `props.displayName`. Only a different name may replace the text.
+	const savedDisplayName = createMemo(() => props.displayName);
 	createEffect(() => {
-		if (!props.open) return;
-		setDisplayName(props.displayName);
-		setDisplayNameError(null);
-		setDestinationError(null);
-		setPrivacyError(false);
+		if (props.open) setDisplayName(savedDisplayName());
 	});
+	createEffect(
+		on(
+			() => props.open,
+			(open) => {
+				if (!open) return;
+				setDisplayNameError(null);
+				setDestinationError(null);
+				setPrivacyError(false);
+				notificationsToggle.clearMessage();
+				backgroundToggle.clearMessage();
+			},
+		),
+	);
 
 	const saveDisplayName = async () => {
 		const nextName = displayName().trim();
@@ -217,6 +274,32 @@ function SettingsModal(props: SettingsModalProps) {
 									</TabsList>
 								</Tabs>
 							</div>
+						</Show>
+						<SettingSwitch
+							title={t("notifications")}
+							description={t("notificationsDescription")}
+							checked={props.notifications}
+							messageKey={visibleMessageKey(notificationsToggle)}
+							pending={notificationsToggle.pending()}
+							onChange={(enabled) => void notificationsToggle.change(enabled)}
+						/>
+						<Show
+							when={props.currentPlatform !== "ios"}
+							fallback={
+								<div class="flex flex-col justify-center touch:min-h-11">
+									<p class={settingTitleClass}>{t("keepOpen")}</p>
+									<p class={settingDescriptionClass}>{t("keepOpenDescription")}</p>
+								</div>
+							}
+						>
+							<SettingSwitch
+								title={t(backgroundTexts().title)}
+								description={t(backgroundTexts().description)}
+								checked={props.runInBackground}
+								messageKey={visibleMessageKey(backgroundToggle)}
+								pending={backgroundToggle.pending()}
+								onChange={(enabled) => void backgroundToggle.change(enabled)}
+							/>
 						</Show>
 						<Show when={props.showAppUpdates}>
 							<div class="space-y-1.5">

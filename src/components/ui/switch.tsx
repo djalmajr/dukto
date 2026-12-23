@@ -1,0 +1,66 @@
+import type { PolymorphicProps } from "@kobalte/core/polymorphic";
+import * as SwitchPrimitive from "@kobalte/core/switch";
+import type { ValidComponent } from "solid-js";
+import { splitProps } from "solid-js";
+import { cn } from "~/utils/cn";
+
+type SwitchProps<T extends ValidComponent = "div"> = SwitchPrimitive.SwitchRootProps<T> & {
+	class?: string | undefined;
+};
+
+const Switch = <T extends ValidComponent = "div">(props: PolymorphicProps<T, SwitchProps<T>>) => {
+	const [, rest] = splitProps(props as SwitchProps, ["class"]);
+	return (
+		<SwitchPrimitive.Root
+			class={cn("relative flex items-center justify-between gap-3", props.class)}
+			{...rest}
+		/>
+	);
+};
+
+type SwitchControlProps<T extends ValidComponent = "div"> =
+	SwitchPrimitive.SwitchControlProps<T> & {
+		class?: string | undefined;
+	};
+
+/** The track and the thumb, with the native input that receives the focus. */
+const SwitchControl = <T extends ValidComponent = "div">(
+	props: PolymorphicProps<T, SwitchControlProps<T>>,
+) => {
+	const [, rest] = splitProps(props as SwitchControlProps, ["class"]);
+	return (
+		<>
+			<SwitchPrimitive.Input class="peer" />
+			<SwitchPrimitive.Control
+				class={cn(
+					"inline-flex h-5 w-9 shrink-0 items-center rounded-full bg-border p-0.5 ring-offset-background motion-safe:transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 data-[checked]:bg-primary data-[disabled]:opacity-50",
+					props.class,
+				)}
+				{...rest}
+			>
+				<SwitchPrimitive.Thumb class="size-4 rounded-full bg-background motion-safe:transition-transform data-[checked]:translate-x-4" />
+			</SwitchPrimitive.Control>
+		</>
+	);
+};
+
+type SwitchLabelProps<T extends ValidComponent = "label"> = SwitchPrimitive.SwitchLabelProps<T> & {
+	class?: string | undefined;
+};
+
+/** Covers the whole row, so that a tap anywhere on it moves the switch. */
+const SwitchLabel = <T extends ValidComponent = "label">(
+	props: PolymorphicProps<T, SwitchLabelProps<T>>,
+) => {
+	const [, rest] = splitProps(props as SwitchLabelProps, ["class"]);
+	return (
+		<SwitchPrimitive.Label
+			class={cn("after:absolute after:inset-0 after:content-['']", props.class)}
+			{...rest}
+		/>
+	);
+};
+
+const SwitchDescription = SwitchPrimitive.Description;
+
+export { Switch, SwitchControl, SwitchDescription, SwitchLabel };

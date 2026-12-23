@@ -5,6 +5,9 @@ export interface AppSettings {
 	destination_dir: string;
 	display_name: string | null;
 	peer_order: string[];
+	/** Whether closing the window keeps Dukto receiving. */
+	run_in_background: boolean;
+	notifications: boolean;
 }
 
 export type ThemeMode = "light" | "dark" | "system";
@@ -49,4 +52,14 @@ export { settings, theme, resolvedTheme, setTheme, setDestinationDir, updateDisp
 export async function savePeerOrder(order: string[]) {
 	await invoke("set_peer_order", { order });
 	mutateSettings((current) => (current ? { ...current, peer_order: order } : current));
+}
+
+export async function setNotifications(enabled: boolean) {
+	await invoke("set_notifications", { enabled });
+	mutateSettings((current) => (current ? { ...current, notifications: enabled } : current));
+}
+
+export async function setRunInBackground(enabled: boolean) {
+	await invoke("set_run_in_background", { enabled });
+	mutateSettings((current) => (current ? { ...current, run_in_background: enabled } : current));
 }
