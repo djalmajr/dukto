@@ -336,6 +336,34 @@ pub fn set_language(app_handle: tauri::AppHandle, language: String) -> Result<()
     }
 }
 
+#[tauri::command]
+pub fn set_notifications(state: State<'_, AppState>, enabled: bool) -> Result<(), String> {
+    state
+        .update_settings(|settings| settings.notifications = enabled)
+        .map_err(|error| error.to_string())
+}
+
+/// `granted`, `denied`, or `prompt`.
+#[tauri::command]
+pub async fn notification_permission(app_handle: tauri::AppHandle) -> Result<String, String> {
+    // Mobile systems answer on the main thread, so the wait happens elsewhere.
+    tauri::async_runtime::spawn_blocking(move || crate::notifications::permission(&app_handle))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+/// Ask the system for permission and return the resulting state.
+#[tauri::command]
+pub async fn request_notification_permission(
+    app_handle: tauri::AppHandle,
+) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::notifications::request_permission(&app_handle)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
 type LanSetup = (
     quinn::Connection,
     quinn::SendStream,

@@ -12,6 +12,7 @@ use crate::crypto::noise::{
 };
 use crate::internet::channel::IrohAuthenticatedChannel;
 use crate::internet::session::EstablishedInternetSession;
+use crate::notifications::{notify, NotificationKind};
 use crate::state::app_state::AppState;
 use crate::state::device::DeviceIdentity;
 use crate::transfer::cancellation::TransferRegistry;
@@ -153,6 +154,8 @@ where
     let was_rejected = Arc::new(AtomicBool::new(false));
     let was_remote_cancelled = Arc::new(AtomicBool::new(false));
     let active_transfer_for_approval = active_transfer.clone();
+    let summary = Arc::new(Mutex::new(None));
+    let summary_for_approval = summary.clone();
     let was_rejected_for_approval = was_rejected.clone();
     let was_remote_cancelled_for_approval = was_remote_cancelled.clone();
     let registry_for_approval = registry.clone();
@@ -196,6 +199,7 @@ where
             }
             *active_transfer_for_approval.lock().await =
                 Some((transfer_id.clone(), control.clone()));
+            *summary_for_approval.lock().await = Some((header.item_count, header.sender.clone()));
             cancellation_sender_for_approval.send_replace(Some(control.clone()));
 
             let (tx, mut rx) = mpsc::channel(1);
@@ -225,6 +229,12 @@ where
                 Ok(()) => tracing::info!(transfer_id = %transfer_id, "Incoming request emitted to UI"),
                 Err(error) => tracing::error!(transfer_id = %transfer_id, %error, "Could not emit incoming request to UI"),
             }
+            notify(
+                &approval_handle,
+                NotificationKind::Incoming,
+                request.item_count,
+                request.sender,
+            );
             let mut peer_cancelled = peer_cancelled;
             let peer_cancel_wait = async {
                 loop {
@@ -302,6 +312,9 @@ where
         match &result {
             Ok(receipt) => {
                 let _ = app_handle.emit("transfer:complete", receipt);
+                if let Some((item_count, sender)) = summary.lock().await.take() {
+                    notify(&app_handle, NotificationKind::Received, item_count, sender);
+                }
             }
             Err(error) => {
                 tracing::error!(%error, "Incoming transfer failed");
@@ -436,5 +449,212 @@ impl TransferServer {
         if let Some(p) = pending.remove(transfer_id) {
             let _ = p.tx.send(accepted).await;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::mpsc as std_mpsc;
+    use std::time::{Duration, Instant};
+
+    use tauri::test::{mock_builder, mock_context, noop_assets, MockRuntime};
+    use tauri::Listener;
+
+    use super::*;
+    use crate::crypto::noise::handshake_initiator;
+    use crate::notifications::test_support::Sink;
+    use crate::notifications::Message;
+    use crate::state::settings::Settings;
+    use crate::transfer::sender::send_transfer;
+
+    const WAIT: Duration = Duration::from_secs(20);
+
+    struct TempDir(PathBuf);
+
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            std::fs::remove_dir_all(&self.0).ok();
+        }
+    }
+
+    fn device(display_name: &str) -> DeviceIdentity {
+        DeviceIdentity {
+            device_id: "sender-id".into(),
+            display_name: display_name.into(),
+            hostname: "lab.local".into(),
+            platform: "linux".into(),
+        }
+    }
+
+    /// Send two files over loopback to the production receiver and answer the
+    /// request. Returns whether the sender succeeded and the emitted events.
+    async fn transfer(notifications: bool, accepted: bool, sink: Sink) -> (bool, Vec<String>) {
+        let root =
+            TempDir(std::env::temp_dir().join(format!("dukto-server-{}", uuid::Uuid::new_v4())));
+        let files = ["a.txt", "b.txt"].map(|name| root.0.join(name));
+        std::fs::create_dir_all(&root.0).unwrap();
+        for file in &files {
+            std::fs::write(file, "hello").unwrap();
+        }
+        Settings {
+            destination_dir: root.0.join("received").to_string_lossy().into_owned(),
+            notifications,
+            ..Settings::default()
+        }
+        .save(&root.0)
+        .unwrap();
+
+        let app = mock_builder()
+            .build(mock_context(noop_assets()))
+            .expect("failed to build the mock app");
+        app.manage(AppState::new(device("Receiver"), root.0.clone()));
+        app.manage(sink);
+        let handle: AppHandle<MockRuntime> = app.handle().clone();
+        let events = Arc::new(std::sync::Mutex::new(Vec::new()));
+        for name in [
+            "transfer:incoming",
+            "transfer:rejected",
+            "transfer:complete",
+        ] {
+            let events = events.clone();
+            handle.listen_any(name, move |_| events.lock().unwrap().push(name.to_owned()));
+        }
+
+        let listener = create_endpoint("127.0.0.1:0".parse().unwrap()).unwrap();
+        let address = listener.local_addr().unwrap();
+        let pending = Arc::new(Mutex::new(std::collections::HashMap::new()));
+        let server = TransferServer {
+            pending: pending.clone(),
+            registry: Arc::new(TransferRegistry::default()),
+        };
+        let registry = server.registry.clone();
+        let receiver = tokio::spawn(async move {
+            let connection = listener.accept().await.unwrap().await.unwrap();
+            let (mut send, mut recv) = connection.accept_bi().await.unwrap();
+            let noise = handshake_responder(&mut send, &mut recv).await.unwrap();
+            let incoming = AuthenticatedIncoming {
+                connection: IncomingConnection::Lan(connection),
+                on_transfer_started: None,
+            };
+            let _ = handle_authenticated_incoming(
+                handle, pending, registry, incoming, send, recv, noise,
+            )
+            .await;
+        });
+
+        let client = create_endpoint("127.0.0.1:0".parse().unwrap()).unwrap();
+        let sender = tokio::spawn(async move {
+            let connection = client.connect(address, "localhost").unwrap().await.unwrap();
+            let (mut send, mut recv) = connection.open_bi().await.unwrap();
+            let mut noise = handshake_initiator(&mut send, &mut recv).await.unwrap();
+            send_transfer(
+                &mut send,
+                &mut recv,
+                &mut noise,
+                &files,
+                "transfer-1",
+                &device("Ana"),
+                |_| {},
+            )
+            .await
+            .is_ok()
+        });
+
+        let sent = tokio::time::timeout(WAIT, async {
+            while !server.pending.lock().await.contains_key("transfer-1") {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            server.respond("transfer-1", accepted).await;
+            let sent = sender.await.unwrap();
+            receiver.await.unwrap();
+            sent
+        })
+        .await
+        .expect("the transfer did not finish");
+        let events = events.lock().unwrap().clone();
+        (sent, events)
+    }
+
+    fn recorder() -> (Sink, std_mpsc::Receiver<Message>) {
+        let (tx, rx) = std_mpsc::channel();
+        let sink = Sink(Box::new(move |message| {
+            tx.send(message).map_err(|error| error.to_string())
+        }));
+        (sink, rx)
+    }
+
+    /// Notifications run on other threads, so their order is not fixed.
+    fn messages(rx: &std_mpsc::Receiver<Message>, count: usize) -> Vec<(String, String)> {
+        let mut messages: Vec<_> = (0..count)
+            .map(|_| rx.recv_timeout(WAIT).expect("a notification is missing"))
+            .map(|message| (message.title, message.body))
+            .collect();
+        messages.sort();
+        messages
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn accepted_transfer_notifies_the_request_and_the_result() {
+        let (sink, rx) = recorder();
+        let (sent, events) = transfer(true, true, sink).await;
+        assert!(sent);
+        assert_eq!(events, ["transfer:incoming", "transfer:complete"]);
+        let body = "2 items from Ana@lab".to_owned();
+        assert_eq!(
+            messages(&rx, 2),
+            [
+                ("Incoming transfer".to_owned(), body.clone()),
+                ("Transfer received".to_owned(), body),
+            ]
+        );
+        assert!(rx.recv_timeout(Duration::from_millis(200)).is_err());
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn rejected_transfer_notifies_only_the_request() {
+        let (sink, rx) = recorder();
+        let (sent, events) = transfer(true, false, sink).await;
+        assert!(!sent);
+        assert_eq!(events, ["transfer:incoming", "transfer:rejected"]);
+        assert_eq!(messages(&rx, 1)[0].0, "Incoming transfer");
+        assert!(rx.recv_timeout(Duration::from_millis(200)).is_err());
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn disabled_notifications_do_not_change_the_events() {
+        let (sink, rx) = recorder();
+        let (sent, events) = transfer(false, true, sink).await;
+        assert!(sent);
+        assert_eq!(events, ["transfer:incoming", "transfer:complete"]);
+        assert!(rx.recv_timeout(Duration::from_millis(200)).is_err());
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn failing_notifications_do_not_affect_the_transfer() {
+        let (tx, rx) = std_mpsc::channel();
+        let sink = Sink(Box::new(move |message| {
+            tx.send(message).unwrap();
+            Err("the system refused".to_owned())
+        }));
+        let (sent, events) = transfer(true, true, sink).await;
+        assert!(sent);
+        assert_eq!(events, ["transfer:incoming", "transfer:complete"]);
+        assert_eq!(messages(&rx, 2).len(), 2);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn slow_notifications_do_not_delay_the_transfer() {
+        const STUCK: Duration = Duration::from_secs(6);
+        let (tx, rx) = std_mpsc::channel();
+        let sink = Sink(Box::new(move |message| {
+            std::thread::sleep(STUCK);
+            tx.send(message).map_err(|error| error.to_string())
+        }));
+        let started = Instant::now();
+        let (sent, events) = transfer(true, true, sink).await;
+        assert!(started.elapsed() < STUCK, "the transfer waited");
+        assert!(sent);
+        assert_eq!(events, ["transfer:incoming", "transfer:complete"]);
+        assert_eq!(messages(&rx, 2).len(), 2);
     }
 }

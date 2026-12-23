@@ -4,6 +4,8 @@ pub mod crypto;
 pub mod discovery;
 pub mod internet;
 pub mod native_text;
+#[cfg(feature = "app-common")]
+pub mod notifications;
 pub mod platform;
 pub mod protocol;
 pub mod state;
@@ -87,6 +89,9 @@ mod app_runner {
             commands::set_peer_order,
             commands::set_run_in_background,
             commands::set_language,
+            commands::set_notifications,
+            commands::notification_permission,
+            commands::request_notification_permission,
             commands::resolve_file_metadata,
             commands::send_to_peer,
             commands::cancel_transfer,
@@ -117,6 +122,9 @@ mod app_runner {
             commands::set_peer_order,
             commands::set_run_in_background,
             commands::set_language,
+            commands::set_notifications,
+            commands::notification_permission,
+            commands::request_notification_permission,
             commands::resolve_file_metadata,
             commands::send_to_peer,
             commands::cancel_transfer,
@@ -234,6 +242,7 @@ mod app_runner {
             .build(tauri::generate_context!())
             .expect("error while building Dukto")
             .run(|app, event| {
+                crate::notifications::handle_run_event(&event);
                 #[cfg(all(
                     feature = "desktop",
                     not(any(target_os = "ios", target_os = "android"))

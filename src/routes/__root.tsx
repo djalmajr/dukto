@@ -1,7 +1,5 @@
 import { Outlet, createRootRoute, useNavigate, useSearch } from "@tanstack/solid-router";
-import { type UnlistenFn, listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { sendNotification } from "@tauri-apps/plugin-notification";
 import { platform } from "@tauri-apps/plugin-os";
 import { Show, createEffect, createSignal, onCleanup, onMount } from "solid-js";
 import DuktoLogo from "~/components/dukto-logo";
@@ -13,7 +11,7 @@ import { changeLanguage, language, t } from "~/helpers/i18n";
 import { openDestinationDirectory } from "~/helpers/open-destination-directory";
 import SettingsModal from "~/routes/-components/settings/settings-modal";
 import UpdateAvailableDialog from "~/routes/-components/settings/update-available-dialog";
-import { type IncomingRequest, incomingRequest } from "~/routes/-stores/transfers";
+import { incomingRequest } from "~/routes/-stores/transfers";
 import { appUpdates } from "~/stores/app-updates";
 import { device, setDeviceDisplayName } from "~/stores/device";
 import {
@@ -59,33 +57,10 @@ function RootLayout() {
 	const [destinationOpenFailed, setDestinationOpenFailed] = createSignal(false);
 	let destinationOpenTimer: ReturnType<typeof setTimeout> | undefined;
 
-	let stopNotifications: UnlistenFn | undefined;
-	let disposed = false;
-	onMount(async () => {
+	onMount(() => {
 		void appUpdates.startupCheck();
-		const stop = await listen<IncomingRequest>("transfer:incoming", ({ payload }) => {
-			if (disposed) return;
-			const sender = payload.sender;
-			const name = sender
-				? [sender.display_name, formatDeviceHostname(sender.hostname)].filter(Boolean).join("@")
-				: t("anotherDevice");
-			try {
-				sendNotification({
-					title: t("incoming"),
-					body: t("incomingNotification", { count: payload.item_count, sender: name }),
-				});
-			} catch (error) {
-				console.error("Could not show incoming notification", error);
-			}
-		});
-		if (disposed) stop();
-		else stopNotifications = stop;
 	});
-	onCleanup(() => {
-		disposed = true;
-		stopNotifications?.();
-		clearTimeout(destinationOpenTimer);
-	});
+	onCleanup(() => clearTimeout(destinationOpenTimer));
 
 	createEffect(() => {
 		const dark = resolvedTheme() === "dark";

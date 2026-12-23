@@ -29,6 +29,13 @@ pub struct Settings {
     /// Language of the native texts: `en`, `pt`, or `es`.
     #[serde(default)]
     pub language: Option<String>,
+    /// Whether transfers show system notifications.
+    #[serde(default = "default_true")]
+    pub notifications: bool,
+}
+
+fn default_true() -> bool {
+    true
 }
 
 /// Linux desktops may not show tray icons, so the option starts off there.
@@ -60,6 +67,7 @@ impl Default for Settings {
             peer_order: Vec::new(),
             run_in_background: default_run_in_background(),
             language: None,
+            notifications: true,
         }
     }
 }
@@ -199,6 +207,7 @@ mod tests {
             peer_order: vec!["linux".into(), "mac".into()],
             run_in_background: false,
             language: Some("es".into()),
+            notifications: false,
         };
 
         settings.save(&dir).unwrap();
@@ -209,8 +218,10 @@ mod tests {
         assert_eq!(loaded.peer_order, vec!["linux", "mac"]);
         assert!(!loaded.run_in_background);
         assert_eq!(loaded.language.as_deref(), Some("es"));
+        assert!(!loaded.notifications);
 
         let settings = Settings {
+            notifications: true,
             run_in_background: true,
             language: None,
             ..settings
@@ -219,6 +230,7 @@ mod tests {
         let loaded = Settings::load(&dir);
         assert!(loaded.run_in_background);
         assert_eq!(loaded.language, None);
+        assert!(loaded.notifications);
 
         std::fs::remove_dir_all(&dir).ok();
     }
@@ -275,6 +287,7 @@ mod tests {
         #[cfg(not(any(target_os = "macos", target_os = "windows")))]
         assert!(!loaded.run_in_background);
         assert_eq!(loaded.language, None);
+        assert!(loaded.notifications);
         std::fs::remove_dir_all(&dir).ok();
     }
 
