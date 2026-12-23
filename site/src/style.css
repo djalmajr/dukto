@@ -1902,3 +1902,60 @@ footer > div > a:hover {
 .release-notice a > .arrow-icon {
 	margin: 0;
 }
+
+.screens {
+	padding-bottom: 96px;
+	display: grid;
+	grid-template-columns: .8fr 1.2fr;
+	gap: 64px;
+	align-items: center;
+}
+.screens .eyebrow {
+	margin-bottom: 22px;
+}
+.screens h2 {
+	margin-bottom: 20px;
+}
+.screens-copy p {
+	font-size: var(--font-body);
+	color: var(--site-muted);
+	max-width: 390px;
+	margin: 0;
+}
+.screens-stage {
+	position: relative;
+	padding: 0 14% 40px 0;
+}
+.screen img {
+	display: block;
+	width: 100%;
+	height: auto;
+}
+.screen .screen-dark,
+:root[data-theme="dark"] .screen .screen-light {
+	display: none;
+}
+:root[data-theme="dark"] .screen .screen-dark {
+	display: block;
+}
+.screen-desktop {
+	filter: drop-shadow(0 16px 32px rgb(0 0 0 / 10%));
+}
+.screen-phone {
+	position: absolute;
+	right: 0;
+	bottom: 0;
+	width: 36%;
+	filter: drop-shadow(0 16px 28px rgb(0 0 0 / 22%));
+}
+@media (max-width: 1100px) {
+	.screens {
+		gap: 40px;
+		grid-template-columns: 1fr;
+	}
+}
+@media (max-width: 760px) {
+	.screens {
+		padding-bottom: 72px;
+	}
+}

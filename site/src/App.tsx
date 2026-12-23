@@ -24,7 +24,7 @@ import { type Guide, guides } from "./guides";
 import { LocaleContext, localeValue, routeLocale, stripLocale, useLocale } from "./i18n";
 
 const github = "https://github.com/djalmajr/dukto";
-const releaseVersion = "0.2.5";
+const releaseVersion = "0.2.6";
 const releaseDownloads = `${github}/releases/download/v${releaseVersion}`;
 const releaseNotes = `${github}/releases/tag/v${releaseVersion}`;
 const releaseAsset = (filename: string) => `${releaseDownloads}/${filename}`;
@@ -294,6 +294,26 @@ function TransferScene() {
 		</div>
 	);
 }
+function Screen(props: { name: "desktop" | "phone"; alt: string; width: number; height: number }) {
+	const { locale } = useLocale();
+	return (
+		<div class={`screen screen-${props.name}`}>
+			<For each={["light", "dark"]}>
+				{(theme) => (
+					<img
+						class={`screen-${theme}`}
+						src={`/screens/${props.name}-${locale}-${theme}.webp`}
+						alt={props.alt}
+						width={props.width}
+						height={props.height}
+						loading="lazy"
+						decoding="async"
+					/>
+				)}
+			</For>
+		</div>
+	);
+}
 function Home() {
 	const { t, localPath } = useLocale();
 	return (
@@ -409,6 +429,37 @@ function Home() {
 								</article>
 							)}
 						</For>
+					</div>
+				</section>
+				<section class="screens wrap">
+					<div class="screens-copy">
+						<span class="eyebrow">{t("O DUKTO DE PERTO")}</span>
+						<h2>
+							{t("Cada envio,")}
+							<br />
+							<em>{t("à vista.")}</em>
+						</h2>
+						<p>
+							{t(
+								"Acompanhe cada arquivo no computador e decida no celular o que chega. No tema claro ou no escuro.",
+							)}
+						</p>
+					</div>
+					<div class="screens-stage">
+						<Screen
+							name="desktop"
+							width={624}
+							height={624}
+							alt={t(
+								"Dukto no computador: uma pasta e dois arquivos sendo enviados para outro dispositivo, com o progresso de cada um",
+							)}
+						/>
+						<Screen
+							name="phone"
+							width={426}
+							height={898}
+							alt={t("Dukto no celular: pedido de recebimento com os botões Rejeitar e Aceitar")}
+						/>
 					</div>
 				</section>
 				<section class="terminal-section wrap">
