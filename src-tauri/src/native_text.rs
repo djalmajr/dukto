@@ -12,6 +12,11 @@ pub struct NativeText {
     pub items_one: &'static str,
     pub items_other: &'static str,
     pub another_device: &'static str,
+    /// Fixed notification of the Android background service.
+    pub ready_title: &'static str,
+    pub ready_body: &'static str,
+    pub accept: &'static str,
+    pub reject: &'static str,
 }
 
 const EN: NativeText = NativeText {
@@ -22,6 +27,10 @@ const EN: NativeText = NativeText {
     items_one: "{n} item from {sender}",
     items_other: "{n} items from {sender}",
     another_device: "another device",
+    ready_title: "Ready to receive",
+    ready_body: "Nearby devices can find this phone.",
+    accept: "Accept",
+    reject: "Reject",
 };
 
 const PT: NativeText = NativeText {
@@ -32,6 +41,10 @@ const PT: NativeText = NativeText {
     items_one: "{n} item de {sender}",
     items_other: "{n} itens de {sender}",
     another_device: "outro dispositivo",
+    ready_title: "Pronto para receber",
+    ready_body: "Aparelhos próximos encontram este celular.",
+    accept: "Aceitar",
+    reject: "Rejeitar",
 };
 
 const ES: NativeText = NativeText {
@@ -42,6 +55,10 @@ const ES: NativeText = NativeText {
     items_one: "{n} elemento de {sender}",
     items_other: "{n} elementos de {sender}",
     another_device: "otro dispositivo",
+    ready_title: "Listo para recibir",
+    ready_body: "Los dispositivos cercanos pueden encontrar este teléfono.",
+    accept: "Aceptar",
+    reject: "Rechazar",
 };
 
 fn find(language: &str) -> Option<&'static NativeText> {
@@ -100,7 +117,35 @@ mod tests {
             assert_eq!(text.items_one, interface("incomingNotification_one"));
             assert_eq!(text.items_other, interface("incomingNotification_other"));
             assert_eq!(text.another_device, interface("anotherDevice"));
+            assert_eq!(text.accept, interface("accept"));
+            assert_eq!(text.reject, interface("reject"));
         }
+    }
+
+    #[test]
+    fn background_service_has_its_own_texts() {
+        let ready = |language| {
+            let text = native_text(Some(language));
+            (text.ready_title, text.ready_body)
+        };
+        assert_eq!(
+            ready("en"),
+            ("Ready to receive", "Nearby devices can find this phone.")
+        );
+        assert_eq!(
+            ready("pt"),
+            (
+                "Pronto para receber",
+                "Aparelhos próximos encontram este celular."
+            )
+        );
+        assert_eq!(
+            ready("es"),
+            (
+                "Listo para recibir",
+                "Los dispositivos cercanos pueden encontrar este teléfono."
+            )
+        );
     }
 
     #[test]

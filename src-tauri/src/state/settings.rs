@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
 const SETTINGS_FILE: &str = "settings.json";
+const UNREADABLE_COPY: &str = "settings.json.bak";
 
 /// Theme preference.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
@@ -78,9 +79,18 @@ impl Settings {
         let path = data_dir.join(SETTINGS_FILE);
         #[allow(unused_mut)]
         let mut settings = match std::fs::read_to_string(&path) {
-            Ok(content) => serde_json::from_str(&content).unwrap_or_default(),
-            Err(_) => Self::default(),
-        };
+            Ok(content) => serde_json::from_str(&content).map_err(|error| error.to_string()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
+            Err(error) => Err(error.to_string()),
+        }
+        .unwrap_or_else(|error| {
+            tracing::warn!(%error, "Could not read the settings, using the defaults");
+            // The next change writes over the file, so keep what it had.
+            if let Err(error) = std::fs::copy(&path, data_dir.join(UNREADABLE_COPY)) {
+                tracing::warn!(%error, "Could not copy the unreadable settings");
+            }
+            Self::default()
+        });
 
         // iOS changes the app-container UUID when it recreates the sandbox.
         // A persisted Documents URL must follow the current container, or the
@@ -301,6 +311,45 @@ mod tests {
             Settings::default().run_in_background
         );
         assert_eq!(loaded.language, None);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn unreadable_file_is_copied_before_it_is_overwritten() {
+        let dir = temp_dir("unreadable");
+        let copy = dir.join("settings.json.bak");
+        for content in [
+            &b"{\"destination_dir\": \"/tmp/kept\", oops"[..],
+            b"",
+            b"\xff\xfe{}",
+        ] {
+            std::fs::write(dir.join(SETTINGS_FILE), content).unwrap();
+            let loaded = Settings::load(&dir);
+            assert_eq!(loaded.destination_dir, Settings::default().destination_dir);
+            loaded.save(&dir).unwrap();
+            assert_eq!(std::fs::read(&copy).unwrap(), content);
+        }
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn missing_or_valid_file_is_not_copied() {
+        let dir = temp_dir("no-copy");
+        let settings = Settings::load(&dir);
+        settings.save(&dir).unwrap();
+        Settings::load(&dir);
+        assert!(!dir.join("settings.json.bak").exists());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn app_opens_when_the_unreadable_file_cannot_be_copied() {
+        let dir = temp_dir("copy-fails");
+        std::fs::write(dir.join(SETTINGS_FILE), "not json").unwrap();
+        // A folder in the way makes the copy fail on every system.
+        std::fs::create_dir(dir.join("settings.json.bak")).unwrap();
+        let loaded = Settings::load(&dir);
+        assert_eq!(loaded.destination_dir, Settings::default().destination_dir);
         std::fs::remove_dir_all(&dir).ok();
     }
 

@@ -1,5 +1,8 @@
 // Platform module — OS integration helpers.
 
+#[cfg(feature = "app-common")]
+pub mod android_background;
+
 #[cfg(target_os = "android")]
 pub mod android_destination;
 

@@ -12,7 +12,8 @@ use crate::crypto::noise::{
 };
 use crate::internet::channel::IrohAuthenticatedChannel;
 use crate::internet::session::EstablishedInternetSession;
-use crate::notifications::{notify, NotificationKind};
+use crate::notifications::{notify_incoming, notify_received};
+use crate::platform::android_background::TransferWakeLock;
 use crate::state::app_state::AppState;
 use crate::state::device::DeviceIdentity;
 use crate::transfer::cancellation::TransferRegistry;
@@ -156,6 +157,10 @@ where
     let active_transfer_for_approval = active_transfer.clone();
     let summary = Arc::new(Mutex::new(None));
     let summary_for_approval = summary.clone();
+    // Held from the approval to the end of the transfer, however it ends.
+    let wake_lock = Arc::new(std::sync::OnceLock::new());
+    let wake_lock_for_approval = wake_lock.clone();
+    let wake_lock_for_progress = wake_lock.clone();
     let was_rejected_for_approval = was_rejected.clone();
     let was_remote_cancelled_for_approval = was_remote_cancelled.clone();
     let registry_for_approval = registry.clone();
@@ -229,9 +234,10 @@ where
                 Ok(()) => tracing::info!(transfer_id = %transfer_id, "Incoming request emitted to UI"),
                 Err(error) => tracing::error!(transfer_id = %transfer_id, %error, "Could not emit incoming request to UI"),
             }
-            notify(
+            // Gone as soon as this request is answered, cancelled, or expired.
+            let _request_notification = notify_incoming(
                 &approval_handle,
-                NotificationKind::Incoming,
+                &transfer_id,
                 request.item_count,
                 request.sender,
             );
@@ -275,6 +281,10 @@ where
             }
             let accepted = decision.unwrap_or(false);
             tracing::info!(transfer_id = %transfer_id, accepted, "Incoming request resolved");
+            if accepted {
+                let _ = wake_lock_for_approval
+                    .set(TransferWakeLock::hold(&approval_handle, &transfer_id));
+            }
             if !accepted
                 && !control.is_cancelled()
                 && !was_remote_cancelled_for_approval.load(Ordering::Acquire)
@@ -286,10 +296,14 @@ where
         },
         move |progress| {
             let _ = progress_handle.emit("transfer:progress", progress);
+            if let Some(wake_lock) = wake_lock_for_progress.get() {
+                wake_lock.renew();
+            }
         },
         cancellation_wait,
     )
     .await;
+    drop(wake_lock);
     let result = if was_remote_cancelled.load(Ordering::Acquire) {
         Err(Box::new(RemoteTransferCancelled) as Box<dyn std::error::Error + Send + Sync>)
     } else {
@@ -313,7 +327,7 @@ where
             Ok(receipt) => {
                 let _ = app_handle.emit("transfer:complete", receipt);
                 if let Some((item_count, sender)) = summary.lock().await.take() {
-                    notify(&app_handle, NotificationKind::Received, item_count, sender);
+                    notify_received(&app_handle, &receipt.transfer_id, item_count, sender);
                 }
             }
             Err(error) => {
@@ -464,6 +478,8 @@ mod tests {
     use crate::crypto::noise::handshake_initiator;
     use crate::notifications::test_support::Sink;
     use crate::notifications::Message;
+    use crate::platform::android_background::test_support::Recorder;
+    use crate::platform::android_background::{answer_request, Call};
     use crate::state::settings::Settings;
     use crate::transfer::sender::send_transfer;
 
@@ -486,93 +502,289 @@ mod tests {
         }
     }
 
-    /// Send two files over loopback to the production receiver and answer the
-    /// request. Returns whether the sender succeeded and the emitted events.
-    async fn transfer(notifications: bool, accepted: bool, sink: Sink) -> (bool, Vec<String>) {
-        let root =
-            TempDir(std::env::temp_dir().join(format!("dukto-server-{}", uuid::Uuid::new_v4())));
-        let files = ["a.txt", "b.txt"].map(|name| root.0.join(name));
-        std::fs::create_dir_all(&root.0).unwrap();
-        for file in &files {
-            std::fs::write(file, "hello").unwrap();
-        }
-        Settings {
-            destination_dir: root.0.join("received").to_string_lossy().into_owned(),
-            notifications,
-            ..Settings::default()
-        }
-        .save(&root.0)
-        .unwrap();
+    /// The production receiver over loopback, with files to send to it.
+    struct Harness {
+        app: tauri::App<MockRuntime>,
+        server: Arc<TransferServer>,
+        address: SocketAddr,
+        events: Arc<std::sync::Mutex<Vec<String>>>,
+        finished: mpsc::UnboundedReceiver<()>,
+        root: TempDir,
+    }
 
-        let app = mock_builder()
-            .build(mock_context(noop_assets()))
-            .expect("failed to build the mock app");
-        app.manage(AppState::new(device("Receiver"), root.0.clone()));
-        app.manage(sink);
-        let handle: AppHandle<MockRuntime> = app.handle().clone();
-        let events = Arc::new(std::sync::Mutex::new(Vec::new()));
-        for name in [
-            "transfer:incoming",
-            "transfer:rejected",
-            "transfer:complete",
-        ] {
-            let events = events.clone();
-            handle.listen_any(name, move |_| events.lock().unwrap().push(name.to_owned()));
-        }
-
-        let listener = create_endpoint("127.0.0.1:0".parse().unwrap()).unwrap();
-        let address = listener.local_addr().unwrap();
-        let pending = Arc::new(Mutex::new(std::collections::HashMap::new()));
-        let server = TransferServer {
-            pending: pending.clone(),
-            registry: Arc::new(TransferRegistry::default()),
-        };
-        let registry = server.registry.clone();
-        let receiver = tokio::spawn(async move {
-            let connection = listener.accept().await.unwrap().await.unwrap();
-            let (mut send, mut recv) = connection.accept_bi().await.unwrap();
-            let noise = handshake_responder(&mut send, &mut recv).await.unwrap();
-            let incoming = AuthenticatedIncoming {
-                connection: IncomingConnection::Lan(connection),
-                on_transfer_started: None,
-            };
-            let _ = handle_authenticated_incoming(
-                handle, pending, registry, incoming, send, recv, noise,
-            )
-            .await;
-        });
-
-        let client = create_endpoint("127.0.0.1:0".parse().unwrap()).unwrap();
-        let sender = tokio::spawn(async move {
-            let connection = client.connect(address, "localhost").unwrap().await.unwrap();
-            let (mut send, mut recv) = connection.open_bi().await.unwrap();
-            let mut noise = handshake_initiator(&mut send, &mut recv).await.unwrap();
-            send_transfer(
-                &mut send,
-                &mut recv,
-                &mut noise,
-                &files,
-                "transfer-1",
-                &device("Ana"),
-                |_| {},
-            )
-            .await
-            .is_ok()
-        });
-
-        let sent = tokio::time::timeout(WAIT, async {
-            while !server.pending.lock().await.contains_key("transfer-1") {
-                tokio::time::sleep(Duration::from_millis(5)).await;
+    impl Harness {
+        fn start(notifications: bool, prepare: impl FnOnce(&tauri::App<MockRuntime>)) -> Self {
+            let root = TempDir(
+                std::env::temp_dir().join(format!("dukto-server-{}", uuid::Uuid::new_v4())),
+            );
+            Settings {
+                destination_dir: root.0.join("received").to_string_lossy().into_owned(),
+                notifications,
+                ..Settings::default()
             }
-            server.respond("transfer-1", accepted).await;
-            let sent = sender.await.unwrap();
-            receiver.await.unwrap();
-            sent
+            .save(&root.0)
+            .unwrap();
+
+            let app = mock_builder()
+                .build(mock_context(noop_assets()))
+                .expect("failed to build the mock app");
+            app.manage(AppState::new(device("Receiver"), root.0.clone()));
+            prepare(&app);
+            let handle: AppHandle<MockRuntime> = app.handle().clone();
+            let events = Arc::new(std::sync::Mutex::new(Vec::new()));
+            for name in [
+                "transfer:incoming",
+                "transfer:rejected",
+                "transfer:complete",
+            ] {
+                let events = events.clone();
+                handle.listen_any(name, move |_| events.lock().unwrap().push(name.to_owned()));
+            }
+
+            let listener = create_endpoint("127.0.0.1:0".parse().unwrap()).unwrap();
+            let address = listener.local_addr().unwrap();
+            let server = Arc::new(TransferServer {
+                pending: Arc::new(Mutex::new(std::collections::HashMap::new())),
+                registry: Arc::new(TransferRegistry::default()),
+            });
+            let (done, finished) = mpsc::unbounded_channel();
+            let (pending, registry) = (server.pending.clone(), server.registry.clone());
+            tokio::spawn(async move {
+                while let Some(incoming) = listener.accept().await {
+                    let (handle, done) = (handle.clone(), done.clone());
+                    let (pending, registry) = (pending.clone(), registry.clone());
+                    tokio::spawn(async move {
+                        let connection = incoming.await.unwrap();
+                        let (mut send, mut recv) = connection.accept_bi().await.unwrap();
+                        let noise = handshake_responder(&mut send, &mut recv).await.unwrap();
+                        let incoming = AuthenticatedIncoming {
+                            connection: IncomingConnection::Lan(connection),
+                            on_transfer_started: None,
+                        };
+                        let _ = handle_authenticated_incoming(
+                            handle, pending, registry, incoming, send, recv, noise,
+                        )
+                        .await;
+                        let _ = done.send(());
+                    });
+                }
+            });
+            Self {
+                app,
+                server,
+                address,
+                events,
+                finished,
+                root,
+            }
+        }
+
+        /// Send two files of the given size. The task returns whether it worked.
+        fn send(&self, transfer_id: &'static str, size: u64) -> tokio::task::JoinHandle<bool> {
+            let folder = self.root.0.join(transfer_id);
+            std::fs::create_dir_all(&folder).unwrap();
+            let files = ["a.txt", "b.txt"].map(|name| folder.join(name));
+            for file in &files {
+                std::fs::File::create(file).unwrap().set_len(size).unwrap();
+            }
+            let address = self.address;
+            tokio::spawn(async move {
+                let client = create_endpoint("127.0.0.1:0".parse().unwrap()).unwrap();
+                let connection = client.connect(address, "localhost").unwrap().await.unwrap();
+                let (mut send, mut recv) = connection.open_bi().await.unwrap();
+                let mut noise = handshake_initiator(&mut send, &mut recv).await.unwrap();
+                send_transfer(
+                    &mut send,
+                    &mut recv,
+                    &mut noise,
+                    &files,
+                    transfer_id,
+                    &device("Ana"),
+                    |_| {},
+                )
+                .await
+                .is_ok()
+            })
+        }
+
+        async fn wait_for_request(&self, transfer_id: &str) {
+            tokio::time::timeout(WAIT, async {
+                while !self.server.pending.lock().await.contains_key(transfer_id) {
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+            })
+            .await
+            .expect("the request did not arrive");
+        }
+
+        async fn wait_for_end(&mut self) {
+            tokio::time::timeout(WAIT, self.finished.recv())
+                .await
+                .expect("the transfer did not finish")
+                .unwrap();
+        }
+
+        /// What Android was asked to do for one transfer, once `last` was asked.
+        async fn android_calls(&self, transfer_id: &str, last: &str) -> Vec<&'static str> {
+            let calls = || -> Vec<&'static str> {
+                let recorder = self.app.state::<Recorder>();
+                let calls = recorder.0.lock().unwrap();
+                calls
+                    .iter()
+                    .filter_map(|call| match call {
+                        Call::ShowRequest { transfer_id, .. } => Some((transfer_id, "show")),
+                        Call::WithdrawRequest { transfer_id } => Some((transfer_id, "withdraw")),
+                        Call::ShowReceived { transfer_id, .. } => Some((transfer_id, "received")),
+                        Call::HoldWakeLock { transfer_id } => Some((transfer_id, "hold")),
+                        Call::ReleaseWakeLock { transfer_id } => Some((transfer_id, "release")),
+                        Call::StartService { .. } | Call::StopService => None,
+                    })
+                    .filter(|(id, _)| *id == transfer_id)
+                    .map(|(_, name)| name)
+                    .collect()
+            };
+            tokio::time::timeout(WAIT, async {
+                while !calls().contains(&last) {
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+            })
+            .await
+            .unwrap_or_else(|_| panic!("{last} is missing for {transfer_id}: {:?}", calls()));
+            // Leaves time for a call that should not come.
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            calls()
+        }
+    }
+
+    fn android() -> Harness {
+        Harness::start(true, |app| {
+            app.manage(Recorder::default());
         })
-        .await
-        .expect("the transfer did not finish");
-        let events = events.lock().unwrap().clone();
+    }
+
+    /// Send two files and answer the request. Returns whether the sender
+    /// succeeded and the emitted events.
+    async fn transfer(notifications: bool, accepted: bool, sink: Sink) -> (bool, Vec<String>) {
+        let mut harness = Harness::start(notifications, |app| {
+            app.manage(sink);
+        });
+        let sender = harness.send("transfer-1", 5);
+        harness.wait_for_request("transfer-1").await;
+        harness.server.respond("transfer-1", accepted).await;
+        let sent = tokio::time::timeout(WAIT, sender).await.unwrap().unwrap();
+        harness.wait_for_end().await;
+        let events = harness.events.lock().unwrap().clone();
         (sent, events)
+    }
+
+    fn answer(transfer_id: &str, accepted: bool) -> String {
+        serde_json::json!({ "transferId": transfer_id, "accepted": accepted }).to_string()
+    }
+
+    /// Two filtered lists, because requests and wake locks take separate ways
+    /// to the queue and only the order inside each one matters.
+    fn split(calls: &[&'static str]) -> (Vec<&'static str>, Vec<&'static str>) {
+        calls
+            .iter()
+            .partition(|call| !matches!(**call, "hold" | "release"))
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn notification_answers_reach_only_their_own_request() {
+        let mut harness = android();
+        let (first, second) = (harness.send("one", 5), harness.send("two", 5));
+        harness.wait_for_request("one").await;
+        harness.wait_for_request("two").await;
+
+        answer_request(&harness.server, &answer("two", false)).await;
+        assert!(!second.await.unwrap());
+        harness.wait_for_end().await;
+        assert!(harness.server.pending.lock().await.contains_key("one"));
+        answer_request(&harness.server, &answer("one", true)).await;
+        assert!(first.await.unwrap());
+        harness.wait_for_end().await;
+
+        let two = harness.android_calls("two", "withdraw").await;
+        assert_eq!(two, ["show", "withdraw"]);
+        let one = harness.android_calls("one", "received").await;
+        let (notifications, wake_lock) = split(&one);
+        assert_eq!(wake_lock, ["hold", "release"]);
+        assert_eq!(notifications[0], "show");
+        assert_eq!(notifications.len(), 3);
+        assert!(notifications.contains(&"withdraw"));
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn only_the_first_answer_counts() {
+        let mut harness = android();
+        let sender = harness.send("one", 5);
+        harness.wait_for_request("one").await;
+        answer_request(&harness.server, &answer("one", true)).await;
+        harness.server.respond("one", false).await;
+        assert!(sender.await.unwrap());
+        harness.wait_for_end().await;
+
+        answer_request(&harness.server, &answer("one", false)).await;
+        answer_request(&harness.server, &answer("unknown", true)).await;
+        answer_request(&harness.server, "not json").await;
+        let events = harness.events.lock().unwrap().clone();
+        assert_eq!(events, ["transfer:incoming", "transfer:complete"]);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn request_notification_goes_away_when_the_sender_leaves() {
+        let mut harness = android();
+        let sender = harness.send("one", 5);
+        harness.wait_for_request("one").await;
+        sender.abort();
+        harness.wait_for_end().await;
+        let calls = harness.android_calls("one", "withdraw").await;
+        assert_eq!(calls, ["show", "withdraw"]);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn request_notification_goes_away_when_it_is_cancelled_here() {
+        let mut harness = android();
+        let _sender = harness.send("one", 5);
+        harness.wait_for_request("one").await;
+        assert!(harness.server.registry.cancel("one").await);
+        harness.wait_for_end().await;
+        let calls = harness.android_calls("one", "withdraw").await;
+        assert_eq!(calls, ["show", "withdraw"]);
+    }
+
+    /// Waits for the real deadline, so it takes a minute.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn request_notification_goes_away_when_it_expires() {
+        let mut harness = android();
+        let started = Instant::now();
+        let sender = harness.send("one", 5);
+        harness.wait_for_request("one").await;
+        tokio::time::sleep(Duration::from_secs(58)).await;
+        assert_eq!(harness.android_calls("one", "show").await, ["show"]);
+
+        assert!(!sender.await.unwrap());
+        assert!(started.elapsed() >= Duration::from_secs(60));
+        harness.wait_for_end().await;
+        let calls = harness.android_calls("one", "withdraw").await;
+        assert_eq!(calls, ["show", "withdraw"]);
+        let events = harness.events.lock().unwrap().clone();
+        assert_eq!(events, ["transfer:incoming", "transfer:rejected"]);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn wake_lock_is_released_when_the_transfer_fails() {
+        let mut harness = android();
+        let sender = harness.send("one", 400 * 1024 * 1024);
+        harness.wait_for_request("one").await;
+        assert!(harness.android_calls("one", "show").await == ["show"]);
+        answer_request(&harness.server, &answer("one", true)).await;
+        harness.android_calls("one", "hold").await;
+        sender.abort();
+        harness.wait_for_end().await;
+        let calls = harness.android_calls("one", "release").await;
+        assert_eq!(split(&calls).1, ["hold", "release"]);
+        assert!(!calls.contains(&"received"));
     }
 
     fn recorder() -> (Sink, std_mpsc::Receiver<Message>) {
