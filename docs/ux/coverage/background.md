@@ -13,8 +13,9 @@ See [how to read this map](README.md).
 | C2 | test | rust | `src-tauri/src/platform/desktop_lifecycle.rs` | `tray_is_created_once_and_follows_the_option` | With a stand-in for the tray |
 | C2 | gap | e2e |  |  | Check the real icon on the three desktop systems. |
 | C3 | test | rust | `src-tauri/src/platform/desktop_lifecycle.rs` | `app_nap_activity_is_held_once_and_released` | Only that macOS does not slow the app |
-| C3 | gap | e2e |  |  | Hide the window and send with dukto-cli. |
-| C4 | gap | e2e |  |  | Show the window during the 60 seconds and answer. |
+| C3 | test | e2e | `tests/e2e/background.e2e.ts` | `close-the-window-and-keep-receiving: a request that arrives with the window closed waits for its return` | Receiving, not staying visible to other devices |
+| C3 | gap | e2e |  |  | Hide the window and look for the device from another one. |
+| C4 | test | e2e | `tests/e2e/background.e2e.ts` | `close-the-window-and-keep-receiving: a request that arrives with the window closed waits for its return` | Opens the window with the function of the tray menu, not with the menu |
 | C5 | gap | e2e |  |  | Read the active app after closing the window. |
 
 ## use-the-tray-menu

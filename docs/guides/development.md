@@ -40,6 +40,10 @@ On macOS, the window stays almost entirely off the screen, in the bottom right c
 
 Start the title of each test with the ID of its flow in the [usage catalog](../ux/README.md). The log of the builds and of the app is in `.tmp/e2e-tauri`.
 
+The suite takes more than a minute, because one test waits for a request to expire. While you work on another test, run it alone with `bun run test:e2e --grep "<part of the title>"`.
+
+A test cannot reach the tray menu. To open the window like **Open Dukto**, it sends the event `e2e:open-from-tray`, which only the test app listens to. The test app never becomes the active app, so the browser never draws the focus ring: check it by hand.
+
 ## Build and validate
 
 ~~~sh

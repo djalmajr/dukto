@@ -1,11 +1,12 @@
-import { afterEach, test as base, expect } from "e2e";
-import type { TauriFixtures } from "e2e-tauri";
-
-const test = base.extend<TauriFixtures>();
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { expect } from "e2e";
+import { test } from "./fixtures.ts";
 
 // One app serves the whole run, so each test leaves it as it was.
 test.afterEach(async ({ app, tauri }) => {
 	await tauri.invoke("set_notifications", { enabled: false });
+	await tauri.invoke("set_run_in_background", { enabled: false });
 	// The address keeps Settings open when the page starts over.
 	await tauri.evalJs('history.replaceState(null, "", "/")');
 	await app.clearState();
@@ -50,3 +51,59 @@ test("change-the-device-name: text that is being typed is not lost when another 
 	await expect(name).toHaveValue("Not saved yet");
 	expect(await tauri.invoke("get_settings")).toMatchObject({ notifications: true });
 });
+
+test("turn-notifications-on-and-off: the choice is saved and shown again after a reload", async ({
+	app,
+	destination,
+	screen,
+}) => {
+	await app.open();
+	await screen.getByRole("button", "Settings").tap();
+	const option = screen.getByRole("dialog", "Settings").getByRole("switch", "Notifications");
+	await expect(option).not.toBeChecked();
+
+	await option.tap();
+	await expect(option).toBeChecked();
+	expect(savedSettings(destination)).toMatchObject({ notifications: true });
+	await app.restart();
+	await expect(option).toBeChecked();
+
+	await option.tap();
+	await expect(option).not.toBeChecked();
+	expect(savedSettings(destination)).toMatchObject({ notifications: false });
+	await app.restart();
+	await expect(option).toBeVisible();
+	await expect(option).not.toBeChecked();
+});
+
+test("turn-background-receiving-on-and-off: the choice is saved and shown again after a reload", async ({
+	app,
+	destination,
+	screen,
+}) => {
+	await app.open();
+	await screen.getByRole("button", "Settings").tap();
+	const option = screen
+		.getByRole("dialog", "Settings")
+		.getByRole("switch", "Keep receiving when the window is closed");
+	await expect(option).not.toBeChecked();
+
+	await option.tap();
+	await expect(option).toBeChecked();
+	expect(savedSettings(destination)).toMatchObject({ run_in_background: true });
+	await app.restart();
+	await expect(option).toBeChecked();
+
+	await option.tap();
+	await expect(option).not.toBeChecked();
+	expect(savedSettings(destination)).toMatchObject({ run_in_background: false });
+	await app.restart();
+	await expect(option).toBeVisible();
+	await expect(option).not.toBeChecked();
+});
+
+/** What the app will read the next time it starts. */
+function savedSettings(destination: string) {
+	// `e2e.config.ts` puts both in the folder of the run.
+	return JSON.parse(readFileSync(path.join(destination, "../settings.json"), "utf8"));
+}

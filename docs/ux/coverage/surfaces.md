@@ -23,7 +23,7 @@ Every screen, dialog, and message that a person can reach. A new one needs a lin
 | State of the invitation | `src/routes/-components/peers/remote-session-status.tsx` | `cancel-or-expire-an-invitation` |
 | Internet card, with Direct or Relay | `src/routes/-components/peers/remote-peer-entry.tsx` | `join-by-link`, `transfer-and-disconnect`, `lose-the-internet-connection` |
 | Internet messages: copied, shared, failed | `src/routes/-components/peers/remote-peer-entry.tsx` | `invite-by-link-or-qr`, `join-by-link`, `lose-the-internet-connection` |
-| Settings | `src/routes/-components/settings/settings-modal.tsx` | `change-the-device-name`, `change-the-destination-folder`, `change-the-look-and-language`, `turn-notifications-on-and-off`, `read-the-privacy-policy`, `keep-dukto-open-on-iphone`, `use-settings-with-the-keyboard` |
+| Settings | `src/routes/-components/settings/settings-modal.tsx` | `change-the-device-name`, `change-the-destination-folder`, `change-the-look-and-language`, `turn-notifications-on-and-off`, `turn-background-receiving-on-and-off`, `read-the-privacy-policy`, `keep-dukto-open-on-iphone`, `use-settings-with-the-keyboard` |
 | Messages of the switches | `src/routes/-components/settings/setting-switch.tsx` | `close-the-window-and-quit`, `allow-notifications-on-a-phone`, `receive-in-background-on-android` |
 | Message with the latest version | `src/routes/-components/settings/settings-modal.tsx` | `check-for-updates` |
 | Update dialog | `src/routes/-components/settings/update-available-dialog.tsx` | `install-an-update`, `postpone-an-update` |

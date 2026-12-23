@@ -166,6 +166,8 @@ mod app_runner {
                 if let Some(window) = app.get_webview_window("main") {
                     crate::e2e_support::put_aside(&window)?;
                 }
+                #[cfg(feature = "e2e")]
+                crate::e2e_support::show_window_on_request(app);
                 #[cfg(target_os = "windows")]
                 if let Some(window) = app.get_webview_window("main") {
                     window.set_decorations(false)?;

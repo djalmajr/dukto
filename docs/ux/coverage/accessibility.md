@@ -22,10 +22,11 @@ See [how to read this map](README.md).
 
 | Criterion | State | Layer | File | Test | Note |
 | --- | --- | --- | --- | --- | --- |
-| C1 | gap | e2e |  |  | Emit a request and read the active element and its description. |
+| C1 | test | e2e | `tests/e2e/keyboard.e2e.ts` | `answer-with-the-keyboard: the dialog takes the focus and keeps it until the answer` |  |
 | C2 | gap | e2e |  |  | The sender is outside the title and the description today. |
-| C3 | gap | e2e |  |  | Press Tab through the dialog and answer. |
-| C4 | gap | e2e |  |  | Make respond_transfer fail and find the alert. |
+| C3 | test | e2e | `tests/e2e/keyboard.e2e.ts` | `answer-with-the-keyboard: the dialog takes the focus and keeps it until the answer` | From the first Tab to the answer |
+| C3 | gap | e2e |  |  | Today the focus is lost when the dialog closes, and Shift+Tab as the first key leaves the dialog. |
+| C4 | test | e2e | `tests/e2e/keyboard.e2e.ts` | `answer-with-the-keyboard: an answer that fails is announced` |  |
 
 ## use-settings-with-the-keyboard
 
@@ -34,9 +35,12 @@ See [how to read this map](README.md).
 | Criterion | State | Layer | File | Test | Note |
 | --- | --- | --- | --- | --- | --- |
 | C1 | gap | e2e |  |  | The two text fields have a paragraph above them instead of a label today. |
+| C2 | test | e2e | `tests/e2e/keyboard.e2e.ts` | `use-settings-with-the-keyboard: arrows and Space change options without losing the focus` | After the change is saved |
 | C2 | gap | e2e |  |  | Hold the reply and read the active element. |
-| C3 | gap | e2e |  |  | Cause each message and find its live region. |
-| C4 | gap | e2e |  |  | Close with Tab and Enter. Escape does not close Settings today. |
+| C3 | test | e2e | `tests/e2e/keyboard.e2e.ts` | `use-settings-with-the-keyboard: the message for an empty name is announced` | Only this message |
+| C3 | gap | e2e |  |  | Cause each of the other messages and find its live region. |
+| C4 | test | e2e | `tests/e2e/keyboard.e2e.ts` | `use-settings-with-the-keyboard: Tab reaches every control and Enter on Close closes the dialog` | Only that it closes |
+| C4 | gap | e2e |  |  | Today the focus is lost when Settings closes. Escape does not close it. |
 | C5 | gap | e2e |  |  | Run a contrast check on every dialog. |
 
 ## reorder-with-the-keyboard

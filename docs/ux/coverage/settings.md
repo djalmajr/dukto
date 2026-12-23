@@ -54,6 +54,16 @@ See [how to read this map](README.md).
 | C3 | test | rust | `src-tauri/src/transfer/server.rs` | `disabled_notifications_do_not_change_the_events` |  |
 | C4 | test | unit | `src/helpers/notification-permission.test.ts` | `the switches have no value until the first read ends` |  |
 | C4 | gap | e2e |  |  | Hold the reply and check that the switch is disabled. |
+| C5 | test | e2e | `tests/e2e/settings.e2e.ts` | `turn-notifications-on-and-off: the choice is saved and shown again after a reload` |  |
+
+## turn-background-receiving-on-and-off
+
+[Turn receiving with the window closed on and off](../flows/settings/turn-background-receiving-on-and-off.md)
+
+| Criterion | State | Layer | File | Test | Note |
+| --- | --- | --- | --- | --- | --- |
+| C1 | test | e2e | `tests/e2e/settings.e2e.ts` | `turn-background-receiving-on-and-off: the choice is saved and shown again after a reload` |  |
+| C2 | test | e2e | `tests/e2e/settings.e2e.ts` | `turn-background-receiving-on-and-off: the choice is saved and shown again after a reload` |  |
 
 ## read-the-privacy-policy
 

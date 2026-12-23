@@ -28,3 +28,4 @@ The switch and the notifications agree.
 - **C2** Fast clicks make one change at a time.
 - **C3** With the switch off there is no notification.
 - **C4** While the value is not known, the switch is not available.
+- **C5** The choice is saved and shown again when the page loads again.

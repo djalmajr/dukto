@@ -1,0 +1,142 @@
+import { type ChildProcess, spawn } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { test as base, expect } from "e2e";
+import type { TauriFixtures } from "e2e-tauri";
+import { cliPath, quicPort } from "./environment.ts";
+
+export interface Sending {
+	/** Settles when the command-line tool exits, with its exit code and its output. */
+	readonly result: Promise<{ code: number | null; output: string }>;
+}
+
+interface SendOptions {
+	/** The name of the sending device. Each name is another device. */
+	from?: string;
+	/** How many seconds the sender waits for the whole transfer. */
+	timeout?: number;
+}
+
+interface Fixtures {
+	/** The folder where the app saves files. */
+	destination: string;
+	/** Sends a file to the app from the command-line tool, as another device. */
+	send: (name: string, content: Buffer, options?: SendOptions) => Sending;
+}
+
+export const test = base.extend<TauriFixtures>().extend<Fixtures>({
+	destination: async ({ tauri }, use) => {
+		const settings = (await tauri.invoke("get_settings")) as { destination_dir: string };
+		await use(settings.destination_dir);
+	},
+	// biome-ignore lint/correctness/noEmptyPattern: the runner reads the names of the fixtures here.
+	send: async ({}, use) => {
+		const directory = mkdtempSync(path.join(tmpdir(), "dukto-e2e-"));
+		const senders: ChildProcess[] = [];
+		try {
+			await use((name, content, { from = "Test sender", timeout = 60 } = {}) => {
+				const device = path.join(directory, from);
+				mkdirSync(device, { recursive: true });
+				const file = path.join(device, name);
+				writeFileSync(file, content);
+				const sender = spawn(cliPath, [
+					"--json",
+					"--data-dir",
+					path.join(device, "identity"),
+					"--name",
+					from,
+					"send",
+					"--address",
+					`127.0.0.1:${quicPort}`,
+					"--timeout",
+					String(timeout),
+					file,
+				]);
+				senders.push(sender);
+				let output = "";
+				sender.stdout.on("data", (text) => {
+					output += text;
+				});
+				sender.stderr.on("data", (text) => {
+					output += text;
+				});
+				const result = new Promise<{ code: number | null; output: string }>((resolve, reject) => {
+					sender.once("error", reject);
+					sender.once("close", (code) => resolve({ code, output }));
+				});
+				result.catch(() => {}); // The test that waits for it reports the failure.
+				return { result };
+			});
+		} finally {
+			for (const sender of senders) sender.kill();
+			rmSync(directory, { recursive: true, force: true });
+		}
+	},
+});
+
+export async function expectSent({ result }: Sending) {
+	const { code, output } = await result;
+	expect(output).toContain('"event":"sent"');
+	expect(code).toBe(0);
+}
+
+export async function expectRejected({ result }: Sending) {
+	const { code, output } = await result;
+	expect(output).toContain('"event":"error"');
+	expect(output).toMatch(/reject/i);
+	expect(code).toBe(1);
+}
+
+/** Makes the next answer to a request fail on its way to the native side, once. */
+export async function failNextAnswer(tauri: TauriFixtures["tauri"]) {
+	await tauri.evalJs(`(() => {
+		const send = window.fetch;
+		window.fetch = (input, init) => {
+			if (!String(input).endsWith("/respond_transfer")) return send(input, init);
+			window.fetch = send;
+			const headers = { "Content-Type": "text/plain", "Tauri-Response": "error" };
+			return Promise.resolve(new Response("connection lost", { headers }));
+		};
+		return true;
+	})()`);
+}
+
+/** Returns a function that lists who asked to send since now, in order of arrival. */
+export async function watchRequests(tauri: TauriFixtures["tauri"]) {
+	await tauri.evalJs(`(() => {
+		const { listen } = window.__TAURI__.event;
+		const senders = [];
+		void listen("transfer:incoming", ({ payload }) => senders.push(payload.sender.display_name))
+			.then(() => { window.e2eSenders = senders; });
+		return true;
+	})()`);
+	const senders = () => tauri.evalJs("window.e2eSenders ?? null");
+	await expect.poll(senders).toEqual([]);
+	return senders;
+}
+
+/**
+ * Presses Tab where the focus is. The engine needs a locator for a key, and it starts from the top
+ * of the page when the focus is on a dialog instead of a control. A browser goes on from the dialog.
+ */
+export async function pressTab(tauri: TauriFixtures["tauri"], { shift = false } = {}) {
+	await tauri.evalJs(`(() => {
+		const from = document.activeElement;
+		const key = { key: "Tab", code: "Tab", shiftKey: ${shift}, bubbles: true, cancelable: true };
+		if (from.dispatchEvent(new KeyboardEvent("keydown", key))) {
+			const follows = ${shift} ? Node.DOCUMENT_POSITION_PRECEDING : Node.DOCUMENT_POSITION_FOLLOWING;
+			const controls = [...document.querySelectorAll("a[href], button, input, [tabindex]")].filter(
+				(control) =>
+					control.tabIndex >= 0 &&
+					!control.disabled &&
+					!control.closest("[inert]") &&
+					control.checkVisibility({ visibilityProperty: true }) &&
+					(from === document.body || from.compareDocumentPosition(control) & follows),
+			);
+			controls.at(${shift} ? -1 : 0)?.focus();
+		}
+		document.activeElement.dispatchEvent(new KeyboardEvent("keyup", key));
+		return true;
+	})()`);
+}

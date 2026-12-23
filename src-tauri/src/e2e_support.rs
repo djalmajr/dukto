@@ -73,6 +73,20 @@ impl E2eOptions {
     }
 }
 
+/// Lets a test open the window the way the tray menu does. The menu is part of
+/// the desktop, so a test cannot reach it.
+pub fn show_window_on_request(app: &tauri::App) {
+    use tauri::Listener;
+
+    let handle = app.handle().clone();
+    app.listen("e2e:open-from-tray", move |_| {
+        let app = handle.clone();
+        let _ = handle.run_on_main_thread(move || {
+            crate::platform::desktop_lifecycle::show_main_window(&app);
+        });
+    });
+}
+
 /// Leaves a thin line of the window in the bottom right corner of the screen
 /// and lets the pointer through it. macOS stops drawing a page that is hidden or
 /// fully covered, and then its animations never end.

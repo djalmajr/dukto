@@ -1,71 +1,8 @@
-import { type ChildProcess, spawn } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
-import { afterEach, test as base, expect } from "e2e";
-import type { TauriFixtures } from "e2e-tauri";
-import { cliPath, quicPort } from "./environment.ts";
-
-interface Sending {
-	/** Settles when the command-line tool exits, with its exit code and its output. */
-	readonly result: Promise<{ code: number | null; output: string }>;
-}
-
-interface Fixtures {
-	/** The folder where the app saves files. */
-	destination: string;
-	/** Sends a file to the app from the command-line tool, as another device. */
-	send: (name: string, content: Buffer) => Sending;
-}
-
-const test = base.extend<TauriFixtures>().extend<Fixtures>({
-	destination: async ({ tauri }, use) => {
-		const settings = (await tauri.invoke("get_settings")) as { destination_dir: string };
-		await use(settings.destination_dir);
-	},
-	// biome-ignore lint/correctness/noEmptyPattern: the runner reads the names of the fixtures here.
-	send: async ({}, use) => {
-		const directory = mkdtempSync(path.join(tmpdir(), "dukto-e2e-"));
-		const senders: ChildProcess[] = [];
-		try {
-			await use((name, content) => {
-				const file = path.join(directory, name);
-				writeFileSync(file, content);
-				const sender = spawn(cliPath, [
-					"--json",
-					"--data-dir",
-					path.join(directory, "identity"),
-					"--name",
-					"Test sender",
-					"send",
-					"--address",
-					`127.0.0.1:${quicPort}`,
-					"--timeout",
-					"60",
-					file,
-				]);
-				senders.push(sender);
-				let output = "";
-				sender.stdout.on("data", (text) => {
-					output += text;
-				});
-				sender.stderr.on("data", (text) => {
-					output += text;
-				});
-				const result = new Promise<{ code: number | null; output: string }>((resolve, reject) => {
-					sender.once("error", reject);
-					sender.once("close", (code) => resolve({ code, output }));
-				});
-				result.catch(() => {}); // The test that waits for it reports the failure.
-				return { result };
-			});
-		} finally {
-			for (const sender of senders) sender.kill();
-			rmSync(directory, { recursive: true, force: true });
-		}
-	},
-});
+import { expect } from "e2e";
+import { expectRejected, expectSent, failNextAnswer, test, watchRequests } from "./fixtures.ts";
 
 // A fresh page has no cards from the test before.
 test.afterEach(async ({ app }) => {
@@ -94,10 +31,70 @@ test("accept-a-transfer: the file is saved only after Accept", async ({
 
 	await expect(request).toBeHidden();
 	await expect(screen.getByText("Received", { exact: false })).toBeVisible({ timeout: 15_000 });
-	const { code, output } = await sending.result;
-	expect(output).toContain('"event":"sent"');
-	expect(code).toBe(0);
+	await expectSent(sending);
 	expect(readdirSync(destination).sort()).toEqual([...before, name].sort());
+	expect(readFileSync(path.join(destination, name)).equals(content)).toBe(true);
+});
+
+test("accept-a-transfer: Escape and a click outside do not answer the request", async ({
+	app,
+	destination,
+	screen,
+	send,
+	tauri,
+}) => {
+	await app.open();
+	const name = `${randomUUID()}.bin`;
+	const content = randomBytes(300 * 1024);
+	const sending = send(name, content);
+	const request = screen.getByRole("dialog", "Incoming transfer");
+	await expect(request).toBeVisible({ timeout: 15_000 });
+
+	await request.press("Escape");
+	// The engine only taps elements that have a role or a text, and the backdrop has none.
+	const outside = await tauri.evalJs(`(() => {
+		const at = { bubbles: true, cancelable: true, clientX: 20, clientY: window.innerHeight - 20 };
+		const target = document.elementFromPoint(at.clientX, at.clientY);
+		target.dispatchEvent(new PointerEvent("pointerdown", at));
+		target.dispatchEvent(new MouseEvent("mousedown", at));
+		target.dispatchEvent(new PointerEvent("pointerup", at));
+		target.dispatchEvent(new MouseEvent("mouseup", at));
+		target.dispatchEvent(new MouseEvent("click", at));
+		return target.closest("[role=dialog]") === null;
+	})()`);
+	expect(outside).toBe(true);
+
+	// An answer already given would win over this one.
+	await request.getByRole("button", "Accept").tap();
+	await expect(request).toBeHidden();
+	await expectSent(sending);
+	expect(readFileSync(path.join(destination, name)).equals(content)).toBe(true);
+});
+
+test("accept-a-transfer: an answer that cannot be delivered keeps the request and shows a message", async ({
+	app,
+	destination,
+	screen,
+	send,
+	tauri,
+}) => {
+	await app.open();
+	const before = readdirSync(destination);
+	const name = `${randomUUID()}.bin`;
+	const content = randomBytes(300 * 1024);
+	const sending = send(name, content);
+	const request = screen.getByRole("dialog", "Incoming transfer");
+	await expect(request).toBeVisible({ timeout: 15_000 });
+	await failNextAnswer(tauri);
+
+	await request.getByRole("button", "Accept").tap();
+
+	await expect(request.getByRole("alert")).toContainText("Connection lost.");
+	expect(readdirSync(destination)).toEqual(before);
+
+	await request.getByRole("button", "Accept").tap();
+	await expect(request).toBeHidden();
+	await expectSent(sending);
 	expect(readFileSync(path.join(destination, name)).equals(content)).toBe(true);
 });
 
@@ -116,10 +113,87 @@ test("reject-a-transfer: Reject saves nothing and tells the sender", async ({
 	await request.getByRole("button", "Reject").tap();
 
 	await expect(request).toBeHidden();
-	const { code, output } = await sending.result;
-	expect(output).toContain('"event":"error"');
-	expect(output).toMatch(/reject/i);
-	expect(code).toBe(1);
+	await expectRejected(sending);
 	expect(readdirSync(destination)).toEqual(before);
 	await expect(screen.getByText("Received", { exact: false })).toHaveCount(0);
 });
+
+test("answer-several-requests: each file follows the answer given to its own request", async ({
+	app,
+	destination,
+	screen,
+	send,
+	tauri,
+}) => {
+	await app.open();
+	const before = readdirSync(destination);
+	const accepted = { name: `${randomUUID()}.bin`, content: randomBytes(300 * 1024) };
+	const requests = await watchRequests(tauri);
+	const request = screen.getByRole("dialog", "Incoming transfer");
+
+	const first = send(`${randomUUID()}.bin`, randomBytes(200 * 1024), { from: "First sender" });
+	await expect(request.getByText("First sender")).toBeVisible({ timeout: 15_000 });
+	const second = send(accepted.name, accepted.content, { from: "Second sender" });
+	await expect.poll(requests, { timeout: 15_000 }).toEqual(["First sender", "Second sender"]);
+
+	await expect(request).toHaveCount(1);
+	await expect(request.getByText("First sender")).toBeVisible();
+	await request.getByRole("button", "Reject").tap();
+	await expect(request.getByText("Second sender")).toBeVisible();
+	await expect(request.getByText("1 item · 300.0 KB")).toBeVisible();
+	await expectRejected(first);
+	expect(readdirSync(destination)).toEqual(before);
+	await request.getByRole("button", "Accept").tap();
+
+	await expect(request).toBeHidden();
+	await expectSent(second);
+	expect(readdirSync(destination).sort()).toEqual([...before, accepted.name].sort());
+	expect(readFileSync(path.join(destination, accepted.name)).equals(accepted.content)).toBe(true);
+});
+
+test(
+	"let-a-request-expire: the request leaves after 60 seconds and the next one works",
+	{
+		timeout: 150_000,
+	},
+	async ({ app, destination, screen, send, tauri }) => {
+		await app.open();
+		const before = readdirSync(destination);
+		const expired = send(`${randomUUID()}.bin`, randomBytes(300 * 1024), { timeout: 75 });
+		const request = screen.getByRole("dialog", "Incoming transfer");
+		await expect(request).toBeVisible({ timeout: 15_000 });
+		const waitingSince = Date.now();
+		// The page notes when the dialog leaves, so the test does not have to read it for a minute.
+		await tauri.evalJs(`(() => {
+			const dialog = document.querySelector("[role=dialog]");
+			const shownAt = performance.now();
+			new MutationObserver((_, observer) => {
+				if (dialog.isConnected) return;
+				observer.disconnect();
+				window.e2eSecondsShown = (performance.now() - shownAt) / 1000;
+			}).observe(document.body, { childList: true, subtree: true });
+			return true;
+		})()`);
+
+		await expectRejected(expired);
+		// The request was on the screen a moment after it arrived.
+		const secondsWaited = (Date.now() - waitingSince) / 1000;
+		expect(secondsWaited).toBeGreaterThan(55);
+		expect(secondsWaited).toBeLessThan(65);
+		// On a busy computer, a page in the background can stop answering for some seconds after a
+		// minute. The engine fails on the first slow read, so wait here for the page to answer.
+		const secondsShown = () => tauri.evalJs("window.e2eSecondsShown ?? 0").catch(() => 0);
+		await expect.poll(secondsShown, { timeout: 30_000 }).toBeGreaterThan(55);
+		await expect(request).toBeHidden();
+		expect(readdirSync(destination)).toEqual(before);
+
+		const name = `${randomUUID()}.bin`;
+		const content = randomBytes(300 * 1024);
+		const sending = send(name, content);
+		await expect(request).toBeVisible({ timeout: 15_000 });
+		await request.getByRole("button", "Accept").tap();
+		await expectSent(sending);
+		expect(readdirSync(destination).sort()).toEqual([...before, name].sort());
+		expect(readFileSync(path.join(destination, name)).equals(content)).toBe(true);
+	},
+);

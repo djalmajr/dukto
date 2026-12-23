@@ -11,7 +11,7 @@ See [how to read this map](README.md).
 | C1 | test | rust | `src-tauri/tests/transfer_e2e.rs` | `transfer_header_delivers_sender_identity_over_quic` |  |
 | C1 | test | rust | `src-tauri/src/transfer/server.rs` | `accepted_transfer_notifies_the_request_and_the_result` | The event and the count |
 | C1 | test | e2e | `tests/e2e/receive.e2e.ts` | `accept-a-transfer: the file is saved only after Accept` |  |
-| C2 | gap | e2e |  |  | Do both and check that no answer was sent. |
+| C2 | test | e2e | `tests/e2e/receive.e2e.ts` | `accept-a-transfer: Escape and a click outside do not answer the request` |  |
 | C3 | test | rust | `src-tauri/tests/transfer_e2e.rs` | `transfer_rejected_by_receiver` | Through the refusal |
 | C3 | test | rust | `src-tauri/tests/internet_transfer_e2e.rs` | `rejection_and_cancellation_are_bounded_on_direct_and_relay_paths` | Through the refusal |
 | C3 | test | e2e | `tests/e2e/receive.e2e.ts` | `accept-a-transfer: the file is saved only after Accept` |  |
@@ -19,7 +19,7 @@ See [how to read this map](README.md).
 | C4 | test | rust | `src-tauri/src/transfer/server.rs` | `accepted_transfer_notifies_the_request_and_the_result` |  |
 | C5 | test | unit | `src/routes/-stores/transfers.test.ts` | `keeps concurrent transfers independent and incoming approvals ordered and recoverable` |  |
 | C6 | test | unit | `src/routes/-stores/transfers.test.ts` | `keeps concurrent transfers independent and incoming approvals ordered and recoverable` | Only that the request stays |
-| C6 | gap | e2e |  |  | Make respond_transfer fail and read the message. |
+| C6 | test | e2e | `tests/e2e/receive.e2e.ts` | `accept-a-transfer: an answer that cannot be delivered keeps the request and shows a message` | With a failure planted in the page |
 | C7 | test | unit | `src/routes/-stores/transfers.test.ts` | `keeps concurrent transfers independent and incoming approvals ordered and recoverable` |  |
 | C8 | test | rust | `src-tauri/tests/receiver_path_safety.rs` | `receiver_rejects_symlinked_parent_without_writing_outside_destination` |  |
 | C8 | test | rust | `src-tauri/src/transfer/safe_destination.rs` | `safe_destination_rejects_symlink_parent_without_touching_external_files` |  |
@@ -45,10 +45,11 @@ See [how to read this map](README.md).
 
 | Criterion | State | Layer | File | Test | Note |
 | --- | --- | --- | --- | --- | --- |
-| C1 | gap | rust |  |  | Pause the clock and check transfer:rejected at the limit and not before it. |
+| C1 | test | e2e | `tests/e2e/receive.e2e.ts` | `let-a-request-expire: the request leaves after 60 seconds and the next one works` |  |
 | C1 | test | unit | `src/routes/-stores/transfers.test.ts` | `keeps concurrent transfers independent and incoming approvals ordered and recoverable` | Only that the event closes the dialog |
 | C2 | gap | tear-concurrency-rust |  |  | Race respond with the 60-second limit in TransferServer. |
-| C3 | gap | rust |  |  | After the limit, check that TransferRegistry is empty. |
+| C3 | test | e2e | `tests/e2e/receive.e2e.ts` | `let-a-request-expire: the request leaves after 60 seconds and the next one works` | A new transfer |
+| C3 | gap | rust |  |  | After the limit, check that TransferRegistry is empty, so an update is not blocked. |
 
 ## answer-several-requests
 
@@ -57,7 +58,9 @@ See [how to read this map](README.md).
 | Criterion | State | Layer | File | Test | Note |
 | --- | --- | --- | --- | --- | --- |
 | C1 | test | unit | `src/routes/-stores/transfers.test.ts` | `keeps concurrent transfers independent and incoming approvals ordered and recoverable` |  |
+| C1 | test | e2e | `tests/e2e/receive.e2e.ts` | `answer-several-requests: each file follows the answer given to its own request` |  |
 | C2 | test | unit | `src/routes/-stores/transfers.test.ts` | `keeps concurrent transfers independent and incoming approvals ordered and recoverable` |  |
+| C2 | test | e2e | `tests/e2e/receive.e2e.ts` | `answer-several-requests: each file follows the answer given to its own request` |  |
 | C3 | test | unit | `src/routes/-stores/transfers.test.ts` | `keeps concurrent transfers independent and incoming approvals ordered and recoverable` |  |
 | C4 | test | tear | `tests/races/requests.tear.ts` | `incoming requests are answered once and leave the screen when they end` |  |
 
