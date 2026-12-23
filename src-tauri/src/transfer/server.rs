@@ -22,6 +22,7 @@ use crate::transfer::channel::{
 };
 use crate::transfer::quic::create_endpoint;
 use crate::transfer::receiver::{is_transfer_rejected, receive_transfer_with_cancellation};
+use crate::transfer::silence::SilenceWatch;
 
 /// How long a request waits for an answer.
 pub(crate) const REQUEST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
@@ -71,6 +72,14 @@ impl IncomingConnection {
         match self {
             Self::Lan(connection) => control.attach_connection(connection.clone()).await,
             Self::Internet(_) => !control.is_cancelled(),
+        }
+    }
+
+    /// How many packets came from the other device.
+    fn received_packets(&self) -> u64 {
+        match self {
+            Self::Lan(connection) => connection.stats().udp_rx.datagrams,
+            Self::Internet(channel) => channel.received_packets(),
         }
     }
 
@@ -163,6 +172,8 @@ where
     // Held from the approval to the end of the transfer, however it ends.
     let wake_lock = Arc::new(std::sync::OnceLock::new());
     let wake_lock_for_approval = wake_lock.clone();
+    let silence = Arc::new(std::sync::OnceLock::new());
+    let silence_for_approval = silence.clone();
     let wake_lock_for_progress = wake_lock.clone();
     let was_rejected_for_approval = was_rejected.clone();
     let was_remote_cancelled_for_approval = was_remote_cancelled.clone();
@@ -294,6 +305,12 @@ where
                 let _ = approval_handle.emit("transfer:accepted", &transfer_id);
                 let _ = wake_lock_for_approval
                     .set(TransferWakeLock::hold(&approval_handle, &transfer_id));
+                let watched = approval_connection.clone();
+                let _ = silence_for_approval.set(SilenceWatch::start(
+                    &approval_handle,
+                    &transfer_id,
+                    move || watched.received_packets(),
+                ));
             }
             if !accepted
                 && !control.is_cancelled()
@@ -314,6 +331,7 @@ where
     )
     .await;
     drop(wake_lock);
+    drop(silence);
     let result = if was_remote_cancelled.load(Ordering::Acquire) {
         Err(Box::new(RemoteTransferCancelled) as Box<dyn std::error::Error + Send + Sync>)
     } else {

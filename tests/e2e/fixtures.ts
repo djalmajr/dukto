@@ -9,6 +9,9 @@ import { cliPath, quicPort } from "./environment.ts";
 export interface Sending {
 	/** Settles when the command-line tool exits, with its exit code and its output. */
 	readonly result: Promise<{ code: number | null; output: string }>;
+	/** Freezes the sending device, as when it sleeps. It neither sends nor answers until `resume`. */
+	pause: () => void;
+	resume: () => void;
 }
 
 interface SendOptions {
@@ -18,9 +21,19 @@ interface SendOptions {
 	timeout?: number;
 }
 
+interface Receiver {
+	/** Makes the app send a file of this size to the device. */
+	receive: (size: number) => Promise<void>;
+	/** Freezes the device, as when it sleeps. It neither reads nor answers until `resume`. */
+	pause: () => void;
+	resume: () => void;
+}
+
 interface Fixtures {
 	/** The folder where the app saves files. */
 	destination: string;
+	/** Another device on the list of the app, which accepts everything. */
+	receiver: Receiver;
 	/** Sends a file to the app from the command-line tool, as another device. */
 	send: (name: string, content: Buffer, options?: SendOptions) => Sending;
 }
@@ -29,6 +42,60 @@ export const test = base.extend<TauriFixtures>().extend<Fixtures>({
 	destination: async ({ tauri }, use) => {
 		const settings = (await tauri.invoke("get_settings")) as { destination_dir: string };
 		await use(settings.destination_dir);
+	},
+	receiver: async ({ tauri }, use) => {
+		const directory = mkdtempSync(path.join(tmpdir(), "dukto-e2e-"));
+		const port = quicPort + 1;
+		const device = spawn(cliPath, [
+			"--json",
+			"--data-dir",
+			path.join(directory, "identity"),
+			"--name",
+			"Test receiver",
+			"receive",
+			"--destination",
+			directory,
+			"--port",
+			String(port),
+			"--accept",
+		]);
+		try {
+			await new Promise<void>((resolve, reject) => {
+				device.once("error", reject);
+				device.once("exit", (code) => reject(new Error(`the receiver ended with ${code}`)));
+				device.stdout.once("data", () => resolve());
+			});
+			// The test does not depend on the discovery of the network.
+			const peer = {
+				device_id: "test-receiver",
+				display_name: "Test receiver",
+				hostname: "test",
+				platform: "linux",
+				addresses: ["127.0.0.1"],
+				port,
+				protocol_version: "0.2",
+			};
+			await use({
+				receive: async (size) => {
+					const file = path.join(directory, "large.bin");
+					writeFileSync(file, Buffer.alloc(size));
+					await tauri.evalJs(
+						`window.__TAURI__.event.emit("peer:found", ${JSON.stringify(peer)}).then(() => true)`,
+					);
+					await tauri.invoke("send_to_peer", {
+						deviceId: peer.device_id,
+						paths: [file],
+						peerAddress: "127.0.0.1",
+						peerPort: port,
+					});
+				},
+				pause: () => void device.kill("SIGSTOP"),
+				resume: () => void device.kill("SIGCONT"),
+			});
+		} finally {
+			device.kill("SIGKILL");
+			rmSync(directory, { recursive: true, force: true });
+		}
 	},
 	// biome-ignore lint/correctness/noEmptyPattern: the runner reads the names of the fixtures here.
 	send: async ({}, use) => {
@@ -66,10 +133,14 @@ export const test = base.extend<TauriFixtures>().extend<Fixtures>({
 					sender.once("close", (code) => resolve({ code, output }));
 				});
 				result.catch(() => {}); // The test that waits for it reports the failure.
-				return { result };
+				return {
+					result,
+					pause: () => void sender.kill("SIGSTOP"),
+					resume: () => void sender.kill("SIGCONT"),
+				};
 			});
 		} finally {
-			for (const sender of senders) sender.kill();
+			for (const sender of senders) sender.kill("SIGKILL"); // A paused process ignores the others.
 			rmSync(directory, { recursive: true, force: true });
 		}
 	},

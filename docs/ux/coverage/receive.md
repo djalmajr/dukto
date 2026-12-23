@@ -117,6 +117,9 @@ See [how to read this map](README.md).
 | C4 | test | unit | `src/helpers/native-error.test.ts` | `native failures map to actionable translation keys` | Only the message |
 | C4 | gap | rust |  |  | Write to a destination that returns StorageFull. |
 | C5 | test | e2e | `tests/e2e/receive.e2e.ts` | `stop-or-lose-a-receive: the speed leaves when the bytes stop coming` | With events that the test creates |
+| C6 | test | e2e | `tests/e2e/receive.e2e.ts` | `stop-or-lose-a-receive: the card says when the other device goes silent and when it is back` | With a frozen sender |
+| C6 | test | rust | `src-tauri/src/transfer/silence.rs` | `a_connection_without_data_is_not_silent_but_a_stopped_device_is` | The connection of the local network |
+| C6 | gap | e2e |  |  | Receive over the internet from a device that freezes. |
 
 ## allow-storage-on-android
 

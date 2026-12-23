@@ -19,6 +19,7 @@ use crate::state::settings::Settings;
 use crate::transfer::quic::create_endpoint;
 use crate::transfer::sender::{send_transfer_with_cancellation, CancellableSendCallbacks};
 use crate::transfer::server::TransferServer;
+use crate::transfer::silence::SilenceWatch;
 
 #[tauri::command]
 pub fn get_device_info(state: State<'_, AppState>) -> DeviceIdentity {
@@ -606,11 +607,14 @@ pub async fn send_to_peer(
                         return Err("Transfer cancelled".to_string());
                     }
                     tracing::info!(transfer_id = %tid, addr = %selected_addr, "Noise handshake done, sending files");
-                    Ok::<_, String>((send, recv, noise))
+                    let silence = SilenceWatch::start(&handle, &tid, move || {
+                        conn.stats().udp_rx.datagrams
+                    });
+                    Ok::<_, String>((send, recv, noise, silence))
                 } => result,
             };
             let result = match setup {
-                Ok((mut send, mut recv, mut noise)) => {
+                Ok((mut send, mut recv, mut noise, _silence)) => {
                     let handle_progress = handle.clone();
                     let handle_accepted = handle.clone();
                     let tid_accepted = tid.clone();

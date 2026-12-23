@@ -32,3 +32,4 @@ The file arrives without a new selection.
 - **C4** A retry that cannot start keeps the failed entry and its files.
 - **C5** A connection that drops during the transfer shows "Failed" on both devices.
 - **C6** Try again is not offered while the device is away.
+- **C7** When nothing comes from the other device for about twelve seconds during the transfer, the card says that it does not answer, and goes back when it is there again. A slow write to the disk on either device does not count.

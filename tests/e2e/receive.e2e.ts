@@ -404,3 +404,24 @@ test("stop-or-lose-a-receive: the speed leaves when the bytes stop coming", asyn
 	await transfer.progress(2_000_000);
 	await expect(speed).toBeVisible();
 });
+
+test("stop-or-lose-a-receive: the card says when the other device goes silent and when it is back", async ({
+	app,
+	screen,
+	send,
+	tauri,
+}) => {
+	await app.open();
+	const sending = send(`${randomUUID()}.bin`, Buffer.alloc(400 * 1024 * 1024));
+	await answer(tauri, screen.getByRole("dialog", "Incoming transfer"), "Accept");
+	const state = screen.getByRole("status");
+	await expect(state).toHaveText("↓ Receiving...");
+
+	sending.pause();
+	await expect(state).toHaveText("↓ No answer from the other device...", { timeout: 25_000 });
+
+	sending.resume();
+	await expect(state).toHaveText("↓ Receiving...", { timeout: 25_000 });
+	await screen.getByRole("button", "Cancel transfer").tap();
+	await sending.result;
+});

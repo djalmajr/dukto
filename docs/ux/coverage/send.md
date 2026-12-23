@@ -111,6 +111,10 @@ See [how to read this map](README.md).
 | C5 | test | rust | `src-tauri/src/transfer/receiver.rs` | `ordinary_connection_loss_is_not_misreported_as_cancellation` | Receiving side |
 | C5 | gap | rust |  |  | Drop the connection and check the error on the sending side. |
 | C6 | gap | unit |  |  | Remove the peer and check that the card has no retry action. |
+| C7 | test | e2e | `tests/e2e/send.e2e.ts` | `send-without-network: the card says when the other device goes silent and when it is back` | With a frozen receiver |
+| C7 | test | rust | `src-tauri/src/internet/endpoint.rs` | `an_idle_connection_still_receives_packets` | Only the signal, on a direct internet connection |
+| C7 | test | rust | `src-tauri/src/transfer/silence.rs` | `a_pause_of_this_device_is_not_a_silence_of_the_other_one` | Only the decision |
+| C7 | gap | e2e |  |  | On real devices: turn off the Wi-Fi during a transfer, and leave the app on an iPhone during one. |
 
 ## send-to-several-devices
 
