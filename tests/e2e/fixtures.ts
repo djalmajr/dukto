@@ -2,7 +2,7 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { test as base, expect } from "e2e";
+import { type Locator, test as base, expect } from "e2e";
 import type { TauriFixtures } from "e2e-tauri";
 import { cliPath, quicPort } from "./environment.ts";
 
@@ -102,18 +102,84 @@ export async function failNextAnswer(tauri: TauriFixtures["tauri"]) {
 	})()`);
 }
 
+/** What a screen reader says after the title of the dialog that has the focus. */
+export function readDescription(tauri: TauriFixtures["tauri"]) {
+	return tauri.evalJs(`(() => {
+		const ids = document.activeElement.getAttribute("aria-describedby")?.split(" ") ?? [];
+		return ids.map((id) => document.getElementById(id)?.innerText).join(" ");
+	})()`);
+}
+
+/**
+ * Waits until the request on the screen can be answered. A request ignores Accept and Reject for its
+ * first 500 ms, and nothing on the page shows it, so this reads the clock of the page.
+ */
+export async function waitToAnswer(tauri: TauriFixtures["tauri"]) {
+	const now = async () => Number(await tauri.evalJs("performance.now()"));
+	const seenAt = await now();
+	await expect.poll(async () => (await now()) - seenAt).toBeGreaterThan(500);
+}
+
+/** Answers the request on the screen as a person does, after the time it takes to read it. */
+export async function answer(
+	tauri: TauriFixtures["tauri"],
+	request: Locator,
+	name: "Accept" | "Reject",
+	how: "tap" | "Enter" = "tap",
+) {
+	await expect(request).toBeVisible();
+	await waitToAnswer(tauri);
+	const button = request.getByRole("button", name);
+	if (how === "tap") await button.tap();
+	else await button.press("Enter");
+}
+
 /** Returns a function that lists who asked to send since now, in order of arrival. */
 export async function watchRequests(tauri: TauriFixtures["tauri"]) {
 	await tauri.evalJs(`(() => {
 		const { listen } = window.__TAURI__.event;
 		const senders = [];
-		void listen("transfer:incoming", ({ payload }) => senders.push(payload.sender.display_name))
+		window.e2eRequestIds = [];
+		void listen("transfer:incoming", ({ payload }) => {
+			window.e2eRequestIds.push(payload.transfer_id);
+			senders.push(payload.sender.display_name);
+		})
 			.then(() => { window.e2eSenders = senders; });
 		return true;
 	})()`);
 	const senders = () => tauri.evalJs("window.e2eSenders ?? null");
 	await expect.poll(senders).toEqual([]);
 	return senders;
+}
+
+/** Shows a transfer that only the page knows, to control each event of it. */
+export async function startFakeReceive(tauri: TauriFixtures["tauri"]) {
+	const id = `fake-${Date.now()}`;
+	const emit = async (event: string, payload: unknown) => {
+		await tauri.evalJs(
+			`window.__TAURI__.event.emit(${JSON.stringify(event)}, ${JSON.stringify(payload)}).then(() => true)`,
+		);
+	};
+	const sender = { device_id: id, display_name: "Fake sender", hostname: "", platform: "linux" };
+	await emit("transfer:incoming", {
+		transfer_id: id,
+		sender_device_id: id,
+		sender,
+		item_count: 1,
+		total_size: 10_000_000,
+	});
+	await emit("transfer:accepted", id);
+	return {
+		progress: (bytes: number) =>
+			emit("transfer:progress", {
+				transfer_id: id,
+				bytes_sent: bytes,
+				bytes_total: 10_000_000,
+				speed_bps: 2 * 1024 * 1024,
+				percent: bytes / 100_000,
+			}),
+		fail: (error: string) => emit("transfer:receive-error", { transfer_id: id, error }),
+	};
 }
 
 /**

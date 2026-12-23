@@ -30,3 +30,4 @@ The app uses the chosen theme and language everywhere.
 - **C3** Every text exists in the three languages.
 - **C4** The tray and the notifications use the language of the app.
 - **C5** No text is cut or overlaps in any language at the smallest window size.
+- **C6** The page declares its language, so a screen reader uses the right voice.

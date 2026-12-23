@@ -25,6 +25,7 @@ See [how to read this map](README.md).
 | C8 | test | rust | `src-tauri/tests/receiver_path_safety.rs` | `receiver_rejects_symlinked_parent_without_writing_outside_destination` |  |
 | C8 | test | rust | `src-tauri/src/transfer/safe_destination.rs` | `safe_destination_rejects_symlink_parent_without_touching_external_files` |  |
 | C8 | test | tear | `src-tauri/src/transfer/safe_destination.rs` | `any_received_path_stays_inside_the_destination` |  |
+| C9 | test | e2e | `tests/e2e/receive.e2e.ts` | `accept-a-transfer: a long name of the sender is shown whole` |  |
 
 ## reject-a-transfer
 
@@ -48,6 +49,8 @@ See [how to read this map](README.md).
 | --- | --- | --- | --- | --- | --- |
 | C1 | test | e2e | `tests/e2e/receive.e2e.ts` | `let-a-request-expire: the request leaves after 60 seconds and the next one works` |  |
 | C1 | test | unit | `src/routes/-stores/transfers.test.ts` | `keeps concurrent transfers independent and incoming approvals ordered and recoverable` | Only that the event closes the dialog |
+| C1 | test | rust | `src-tauri/src/transfer/server.rs` | `request_notification_goes_away_when_it_expires` | The real limit, and no answer counts after it |
+| C2 | test | rust | `src-tauri/src/transfer/server.rs` | `answer_that_counts_just_before_it_expires_is_followed` | One order of the two |
 | C2 | gap | tear-concurrency-rust |  |  | Race respond with the 60-second limit in TransferServer. |
 | C3 | test | e2e | `tests/e2e/receive.e2e.ts` | `let-a-request-expire: the request leaves after 60 seconds and the next one works` | A new transfer |
 | C3 | gap | rust |  |  | After the limit, check that TransferRegistry is empty, so an update is not blocked. |
@@ -66,6 +69,18 @@ See [how to read this map](README.md).
 | C3 | test | unit | `src/routes/-stores/transfers.test.ts` | `keeps concurrent transfers independent and incoming approvals ordered and recoverable` |  |
 | C3 | test | tear | `tests/races/requests.tear.ts` | `incoming requests are answered once and leave the screen when they end` |  |
 | C4 | test | tear | `tests/races/requests.tear.ts` | `incoming requests are answered once and leave the screen when they end` | With answers on the screen and on the notification |
+| C5 | test | e2e | `tests/e2e/receive.e2e.ts` | `answer-several-requests: a repeated Enter does not answer the next request` | A second press of Enter |
+| C5 | gap | e2e |  |  | Hold Enter and Space down. The engine does not repeat a key. |
+| C6 | test | unit | `src/routes/-components/transfers/answer-guard.test.ts` | `a press in the first 500 ms of a request is ignored` | Only the decision |
+| C6 | test | unit | `src/routes/-components/transfers/answer-guard.test.ts` | `a press from before the request came in is ignored` | Only the decision |
+| C6 | test | e2e | `tests/e2e/receive.e2e.ts` | `answer-several-requests: the second half of a double click does not answer the next request` | A click after an answer |
+| C6 | test | unit | `src/routes/-components/transfers/answer-guard.test.ts` | `a click counts from when the pointer went down, however late the release is` | Only the decision |
+| C6 | test | unit | `src/routes/-components/transfers/answer-guard.test.ts` | `a second finger does not hide a press that started too early` | Only the decision |
+| C6 | test | e2e | `tests/e2e/receive.e2e.ts` | `answer-several-requests: a press that starts on one request does not answer the next, however late the release is` | With events of a mouse that the page creates |
+| C6 | gap | e2e |  |  | Press the request that opens the dialog at once, and with a finger and a pen. |
+| C7 | test | unit | `src/routes/-components/transfers/answer-guard.test.ts` | `a press after 500 ms answers` | Only the decision |
+| C7 | test | e2e | `tests/e2e/receive.e2e.ts` | `answer-several-requests: each file follows the answer given to its own request` |  |
+| C8 | gap | e2e |  |  | Hold an answer, let the next request take over, and make the answer fail. |
 
 ## keep-both-files-with-the-same-name
 
@@ -82,6 +97,8 @@ See [how to read this map](README.md).
 | C5 | test | rust | `src-tauri/src/transfer/fs.rs` | `sanitize_name_removes_invalid_chars` |  |
 | C5 | test | rust | `src-tauri/src/transfer/fs.rs` | `sanitize_name_handles_reserved_windows` |  |
 | C5 | test | tear | `src-tauri/src/transfer/safe_destination.rs` | `different_names_in_one_batch_never_become_the_same_file` |  |
+| C6 | test | e2e | `tests/e2e/receive.e2e.ts` | `keep-both-files-with-the-same-name: the card shows the name that the file was saved with` |  |
+| C6 | test | rust | `src-tauri/src/transfer/progress.rs` | `a_file_saved_under_another_name_is_announced_once_with_it` |  |
 | C5 | test | tear | `src-tauri/src/transfer/fs.rs` | `different_names_never_resolve_to_the_same_file` |  |
 | C5 | test | tear | `src-tauri/src/transfer/fs.rs` | `sanitized_names_are_already_clean` |  |
 | C5 | test | tear | `src-tauri/src/transfer/fs.rs` | `reserved_windows_names_are_always_changed` |  |
@@ -99,6 +116,7 @@ See [how to read this map](README.md).
 | C3 | gap | rust |  |  | Interrupt a batch in its second file and check the first. |
 | C4 | test | unit | `src/helpers/native-error.test.ts` | `native failures map to actionable translation keys` | Only the message |
 | C4 | gap | rust |  |  | Write to a destination that returns StorageFull. |
+| C5 | test | e2e | `tests/e2e/receive.e2e.ts` | `stop-or-lose-a-receive: the speed leaves when the bytes stop coming` | With events that the test creates |
 
 ## allow-storage-on-android
 

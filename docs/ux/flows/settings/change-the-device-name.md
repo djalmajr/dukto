@@ -29,3 +29,4 @@ Both devices show the new name, also after a restart.
 - **C2** Other devices see the new name.
 - **C3** An empty name is refused with a message.
 - **C4** Text that is being typed is not lost when another setting changes.
+- **C5** The message about an empty name follows the language and leaves when the person types.

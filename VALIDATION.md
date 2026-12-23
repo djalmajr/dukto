@@ -10,7 +10,7 @@ This applies to every change to the app, the command-line tool, the shared crate
 
 Check each one first and record the version. A missing precondition makes the item that needs it BLOCKED.
 
-- Bun: `bun --version`. CI uses 1.4.0. With Bun 1.5.0, `remote-session-status.test.ts` fails.
+- Bun: `bun --version`. CI uses 1.4.0. With Bun 1.4.4 and 1.5.0, `remote-session-status.test.ts` fails.
 - Node.js: `node --version`. The end-to-end tests need 24.8 or newer, or 22.22.3 or newer on 22.
 - Dependencies: `bun install --frozen-lockfile`.
 - Route types: `src/routeTree.gen.ts` exists. `bun run vite:build` creates it.
@@ -19,7 +19,7 @@ Check each one first and record the version. A missing precondition makes the it
 ## Test layers
 
 - unit: `bun run test`
-- integration: manual: the CI jobs `validate` and `Desktop` run the `cargo test` commands in `.github/workflows/ci.yml` on Linux, Windows, and macOS
+- integration: manual: the CI jobs `validate` and `Desktop` run the `cargo test` commands in `.github/workflows/ci.yml`: on Linux for a pull request to a release, and also on Windows and macOS for one to `main` that is ready for review
 - contract: n/a: the app publishes no API for other projects. The Rust tests of the transfer header check compatibility with older versions.
 - e2e: `bun run test:e2e` on macOS or Linux, on a computer with a screen. It covers a few flows so far. The [coverage map](docs/ux/coverage/README.md) lists the criteria that still need a test, and people follow the [manual UI tests](docs/guides/manual-ui-tests.md) for them.
 - mutation: n/a: the project has no mutation tool. `bun run test:tear` replays the failures of 20 planted defects.
@@ -31,7 +31,7 @@ Check each one first and record the version. A missing precondition makes the it
 2. Unit tests (required): `bun run test`. Evidence: the totals, with 0 failures.
 3. Usage catalog (required): `bun run ux:audit`. Evidence: the line with the totals and exit code 0.
 4. Order of transfer events (required when `src/routes/-stores/transfers.ts`, `src/helpers/tauri.ts`, the send commands, or the way `TransferServer` handles answers change): `bun run test:tear`. Evidence: every replay and the search pass.
-5. Native tests (required when Rust code changes): the CI jobs `validate`, `Desktop`, and `desktop-update-guard`. Evidence: the link to the green run on the commit.
+5. Native tests (required when Rust code changes): the CI jobs `validate` and `Desktop` on Linux. A pull request to `main` also needs `Desktop` on Windows and macOS and `desktop-update-guard`, and a skipped job does not count. Evidence: the link to the green run on the commit.
 6. Discovery on a real network (required when `src-tauri/src/discovery` changes): CI skips the tests that need multicast, so run the discovery tests on a computer with a network. Evidence: the test output.
 7. Two devices (required when a transfer, the native file dialogs, or the window behavior change): the matching part of the [manual UI tests](docs/guides/manual-ui-tests.md). Evidence: the direction, the case, and the observed result.
 8. End-to-end tests (required when the receive dialog, Settings, the app startup, or `tests/e2e` change): `bun run test:e2e`. Evidence: the totals, with 0 failures, and the version of the operating system.

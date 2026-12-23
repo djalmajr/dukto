@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { expect } from "e2e";
-import { test as base, expectSent } from "./fixtures.ts";
+import { answer, test as base, expectSent } from "./fixtures.ts";
 
 interface MainWindow {
 	/** Closes the window as its close button does. */
@@ -42,6 +42,7 @@ test("close-the-window-and-keep-receiving: a request that arrives with the windo
 	mainWindow,
 	screen,
 	send,
+	tauri,
 }) => {
 	await app.open();
 	const before = readdirSync(destination);
@@ -59,7 +60,7 @@ test("close-the-window-and-keep-receiving: a request that arrives with the windo
 	await mainWindow.open();
 	await expect.poll(mainWindow.isVisible).toBe(true);
 	await expect(request.getByText("Test sender")).toBeVisible();
-	await request.getByRole("button", "Accept").tap();
+	await answer(tauri, request, "Accept");
 
 	await expect(request).toBeHidden();
 	await expectSent(sending);

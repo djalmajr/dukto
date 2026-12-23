@@ -1,4 +1,12 @@
-import { Show, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
+import {
+	Show,
+	createEffect,
+	createMemo,
+	createSignal,
+	createUniqueId,
+	on,
+	onCleanup,
+} from "solid-js";
 import { Button } from "~/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "~/components/ui/dialog";
 import { Tabs, TabsList, TabsTrigger } from "~/components/ui/tabs";
@@ -60,6 +68,10 @@ interface SettingsModalProps {
 }
 
 function SettingsModal(props: SettingsModalProps) {
+	const userNameId = createUniqueId();
+	const saveFilesToId = createUniqueId();
+	const appearanceId = createUniqueId();
+	const languageId = createUniqueId();
 	const [displayName, setDisplayName] = createSignal(props.displayName);
 	const [savingDisplayName, setSavingDisplayName] = createSignal(false);
 	const [displayNameError, setDisplayNameError] = createSignal<string | null>(null);
@@ -68,6 +80,15 @@ function SettingsModal(props: SettingsModalProps) {
 	const [privacyError, setPrivacyError] = createSignal(false);
 	const [upToDateToastVisible, setUpToDateToastVisible] = createSignal(false);
 	let toastTimer: ReturnType<typeof setTimeout> | undefined;
+
+	// The end of a long path has the name of the folder, so the field shows that part.
+	let destinationInput: HTMLInputElement | undefined;
+	const showFolderName = () => {
+		if (destinationInput) destinationInput.scrollLeft = destinationInput.scrollWidth;
+	};
+	const destinationSize = new ResizeObserver(showFolderName);
+	createEffect(on(() => props.destinationDir, showFolderName));
+	onCleanup(() => destinationSize.disconnect());
 
 	const blockedKey = (change: NotificationChange) =>
 		change === "blocked" ? "notificationsBlocked" : null;
@@ -124,7 +145,7 @@ function SettingsModal(props: SettingsModalProps) {
 	const saveDisplayName = async () => {
 		const nextName = displayName().trim();
 		if (!nextName) {
-			setDisplayNameError(t("userNameRequired"));
+			setDisplayNameError("userNameRequired");
 			return;
 		}
 		setSavingDisplayName(true);
@@ -133,7 +154,7 @@ function SettingsModal(props: SettingsModalProps) {
 			await props.onChangeDisplayName(nextName);
 			setDisplayName(nextName);
 		} catch {
-			setDisplayNameError(t("userNameSaveFailed"));
+			setDisplayNameError("userNameSaveFailed");
 		} finally {
 			setSavingDisplayName(false);
 		}
@@ -145,7 +166,7 @@ function SettingsModal(props: SettingsModalProps) {
 		try {
 			await props.onChangeDestination();
 		} catch {
-			setDestinationError(t("destinationFolderChangeFailed"));
+			setDestinationError("destinationFolderChangeFailed");
 		} finally {
 			setChangingDestination(false);
 		}
@@ -192,20 +213,23 @@ function SettingsModal(props: SettingsModalProps) {
 	return (
 		<>
 			<Dialog open={props.open} onOpenChange={(open) => !open && props.onClose()}>
-				<DialogContent
-					class="w-4/5 max-w-none"
-					onEscapeKeyDown={(event: Event) => event.preventDefault()}
-				>
+				<DialogContent class="w-4/5 max-w-none">
 					<DialogTitle class="min-h-7 pr-10">{t("settings")}</DialogTitle>
 					<div class="grid gap-4 touch:gap-5">
 						<div class="space-y-1.5">
-							<p class="text-xs font-medium text-muted-foreground">{t("userName")}</p>
+							<p id={userNameId} class="text-xs font-medium text-muted-foreground">
+								{t("userName")}
+							</p>
 							<div class="flex items-center gap-2">
 								<TextField class="min-w-0 flex-1">
 									<TextFieldInput
+										aria-labelledby={userNameId}
 										value={displayName()}
 										maxlength={64}
-										onInput={(event) => setDisplayName(event.currentTarget.value)}
+										onInput={(event) => {
+											setDisplayName(event.currentTarget.value);
+											setDisplayNameError(null);
+										}}
 										onKeyDown={(event) => {
 											if (event.key === "Enter") {
 												event.preventDefault();
@@ -227,16 +251,26 @@ function SettingsModal(props: SettingsModalProps) {
 								</Button>
 							</div>
 							<Show when={displayNameError()}>
-								{(message) => (
-									<output class="block text-xs text-error-foreground">{message()}</output>
-								)}
+								{(key) => <output class="block text-xs text-error-foreground">{t(key())}</output>}
 							</Show>
 						</div>
 						<div class="space-y-1.5">
-							<p class="text-xs font-medium text-muted-foreground">{t("saveFilesTo")}</p>
+							<p id={saveFilesToId} class="text-xs font-medium text-muted-foreground">
+								{t("saveFilesTo")}
+							</p>
 							<div class="flex items-center gap-2">
 								<TextField class="min-w-0 flex-1">
-									<TextFieldInput disabled value={props.destinationDir} />
+									<TextFieldInput
+										aria-labelledby={saveFilesToId}
+										disabled
+										ref={(element: HTMLInputElement) => {
+											destinationInput = element;
+											destinationSize.disconnect();
+											destinationSize.observe(element);
+										}}
+										title={props.destinationDir}
+										value={props.destinationDir}
+									/>
 								</TextField>
 								<Button
 									variant="outline"
@@ -247,18 +281,18 @@ function SettingsModal(props: SettingsModalProps) {
 								</Button>
 							</div>
 							<Show when={destinationError()}>
-								{(message) => (
-									<output class="block text-xs text-error-foreground">{message()}</output>
-								)}
+								{(key) => <output class="block text-xs text-error-foreground">{t(key())}</output>}
 							</Show>
 						</div>
 						<div class="space-y-1.5">
-							<p class="text-xs font-medium text-muted-foreground">{t("appearance")}</p>
+							<p id={appearanceId} class="text-xs font-medium text-muted-foreground">
+								{t("appearance")}
+							</p>
 							<Tabs
 								value={props.theme}
 								onChange={(value) => props.onChangeTheme(value as ThemeMode)}
 							>
-								<TabsList>
+								<TabsList aria-labelledby={appearanceId}>
 									<TabsTrigger value="light" class="capitalize">
 										{t("light")}
 									</TabsTrigger>
@@ -273,12 +307,14 @@ function SettingsModal(props: SettingsModalProps) {
 						</div>
 						<Show when={props.onChangeLanguage}>
 							<div class="space-y-1.5">
-								<p class="text-xs font-medium text-muted-foreground">{t("language")}</p>
+								<p id={languageId} class="text-xs font-medium text-muted-foreground">
+									{t("language")}
+								</p>
 								<Tabs
 									value={props.language ?? "pt"}
 									onChange={(value) => props.onChangeLanguage?.(value)}
 								>
-									<TabsList>
+									<TabsList aria-labelledby={languageId}>
 										<TabsTrigger value="en">English</TabsTrigger>
 										<TabsTrigger value="pt">Português</TabsTrigger>
 										<TabsTrigger value="es">Español</TabsTrigger>

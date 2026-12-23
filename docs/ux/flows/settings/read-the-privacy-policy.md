@@ -25,4 +25,4 @@ The privacy page is open in the browser.
 
 - **C1** Privacy opens the published page on every platform.
 - **C2** When it cannot be opened, a message is shown below the link.
-- **C3** Settings closes with Close or a click outside, and on phones by dragging the handle.
+- **C3** Settings closes with Close, Escape, or a click outside, and on phones by dragging the handle.

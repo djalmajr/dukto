@@ -91,13 +91,17 @@ All app dialogs use the same neutral black, 40%-opacity overlay with a subtle bl
 
 All desktop dialog surfaces use the same 12-pixel corner radius and 20-pixel content padding at every window size. Keep these values in the shared dialog component, not in individual dialogs.
 
-Settings has an overlay and closes through its close control or a click on the overlay. Incoming transfer requests show the sender's platform, name, and hostname. They require an explicit accept or reject action, have no close control, and do not dismiss through the overlay.
+Settings has an overlay and closes through its close control, a click on the overlay, or Escape. Incoming transfer requests show the sender's platform, name, and hostname. They require an explicit accept or reject action, have no close control, and do not dismiss through the overlay.
 
 Place the outlined Check for updates action directly below the background receiving row. Keep the Settings footer informational, with the current version aligned left and Privacy aligned right. A successful manual check that finds no update appears as a transient toast; never persist that message in the dialog or show it after an automatic startup check.
 
 Create and join internet invitations in a dismissible dialog opened from the title bar. It shows one step at a time: create or paste an invitation, then either share the invitation created here or confirm the pairing code of the one received. Create and Connect show an inline spinner while their operation is pending. Cancel invite uses the outlined button treatment, and successful link copying appears as a transient toast.
 
 After authentication, close the dialog and show the internet peer in the host list until the connection fails, either app exits, or the user explicitly disconnects it. Invitation expiry only limits admission and must never expire an authenticated session. Show Direct or Relay as a compact badge beside the peer name, not as a separate status row, and place Disconnect in the peer ellipsis menu.
+
+When a dialog closes, the focus returns to the control that had it before. If that control is gone or disabled, the focus goes to the dialog below, then to what had the focus before that one, then to the page content. While a dialog is open, Tab and Shift+Tab stay inside it. If the control that has the focus is disabled or goes away while the dialog is open, the focus goes to the dialog itself. Every text field and segmented control takes its accessible name from its visible label.
+
+The description of an incoming request includes the sender, the item count, and the size. When the queue moves to the next request, the focus goes to the dialog itself, so a repeated key press cannot answer a request that was not read yet. Holding Enter or Space down activates a button only once. Every request ignores Accept and Reject for its first 500 milliseconds, without any visual change, so a click that was already on its way cannot answer it. With a pointer, the time counts from when it goes down. An answer that fails shows its error on its own request, or on the page when another request has taken its place.
 
 Use native file selection and drag and drop while keeping all actions accessible by keyboard.
 

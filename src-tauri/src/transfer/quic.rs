@@ -1,7 +1,12 @@
 use std::net::SocketAddr;
 use std::sync::Arc;
+use std::time::Duration;
 
 use crate::crypto::cert::generate_self_signed_config;
+
+/// How long a connection without any packet stays open. Wi-Fi links can briefly stall while another
+/// transfer is active, and an approved transfer must outlive that so QUIC can recover its path.
+pub(super) const IDLE_LIMIT: Duration = Duration::from_secs(90);
 
 /// Create a QUIC endpoint configured as both server and client.
 pub fn create_endpoint(
@@ -10,10 +15,8 @@ pub fn create_endpoint(
     let (server_tls, client_tls) = generate_self_signed_config()?;
 
     let mut transport = quinn::TransportConfig::default();
-    // Wi-Fi links can briefly stall while another transfer is active. Keep an
-    // approved transfer alive long enough for QUIC to recover its path.
-    transport.max_idle_timeout(Some(std::time::Duration::from_secs(90).try_into()?));
-    transport.keep_alive_interval(Some(std::time::Duration::from_secs(5)));
+    transport.max_idle_timeout(Some(IDLE_LIMIT.try_into()?));
+    transport.keep_alive_interval(Some(Duration::from_secs(5)));
     let transport = Arc::new(transport);
     let mut server_config = quinn::ServerConfig::with_crypto(Arc::new(
         quinn::crypto::rustls::QuicServerConfig::try_from(server_tls)?,

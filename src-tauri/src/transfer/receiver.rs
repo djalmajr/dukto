@@ -208,7 +208,7 @@ where
                         )
                         .await?;
 
-                        partial_file.commit_to(&dest_path).await?;
+                        progress.saved_as(&partial_file.commit_to(&dest_path).await?);
                         items_received += 1;
                     }
                 }

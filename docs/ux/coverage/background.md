@@ -64,7 +64,8 @@ See [how to read this map](README.md).
 | C4 | test | rust | `src-tauri/src/notifications.rs` | `control_characters_in_names_become_spaces` |  |
 | C4 | test | rust | `src-tauri/src/notifications.rs` | `markup_is_escaped_once` |  |
 | C4 | test | rust | `src-tauri/src/notifications.rs` | `long_names_are_cut_to_64_characters_each` |  |
-| C5 | gap | e2e |  |  | Select a real notification with the window hidden. |
+| C5 | test | rust | `src-tauri/src/transfer/server.rs` | `click_shows_the_window_and_does_not_answer` | With a test notification server, on Linux |
+| C5 | gap | e2e |  |  | Select a real notification with the window hidden. Done by hand on macOS and Linux, not yet on Windows. |
 | C6 | test | rust | `src-tauri/src/transfer/server.rs` | `slow_notifications_do_not_delay_the_transfer` |  |
 | C6 | test | rust | `src-tauri/src/transfer/server.rs` | `failing_notifications_do_not_affect_the_transfer` |  |
 
@@ -93,8 +94,11 @@ See [how to read this map](README.md).
 | C1 | test | unit | `src/stores/notification-permission.test.ts` | `Android saves the background choice only with the permission` |  |
 | C1 | test | unit | `src/helpers/notification-permission.test.ts` | `on Android it stays off and unsaved when the user does not allow notifications` |  |
 | C2 | test | unit | `src/helpers/notification-permission.test.ts` | `turning it off on Android does not read or ask for the permission` |  |
-| C3 | gap | e2e |  |  | The repository has no Android service that shows it yet, so this cannot pass today. |
-| C4 | gap | e2e |  |  | Depends on the same Android service. |
+| C3 | gap | e2e |  |  | Checked by hand on an emulator. The end-to-end runner does not support phones. |
+| C4 | gap | e2e |  |  | Checked by hand on an emulator with the screen off. Repeat it on a physical phone, where the maker may save battery in its own way. |
+| C5 | test | rust | `src-tauri/src/transfer/server.rs` | `notification_answers_reach_only_their_own_request` |  |
+| C5 | test | rust | `src-tauri/src/transfer/server.rs` | `only_the_first_answer_counts` |  |
+| C6 | test | tear | `tests/races/requests.tear.ts` | `incoming requests are answered once and leave the screen when they end` | With a simulated native side |
 
 ## keep-dukto-open-on-iphone
 

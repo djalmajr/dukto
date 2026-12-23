@@ -13,7 +13,7 @@ See [how to read this map](README.md).
 | C2 | test | contract | `src/routes/-components/peers/peer-card-hostname-contract.test.ts` | `activates file actions by pointer or keyboard without forwarding the gesture to the host` |  |
 | C2 | gap | e2e |  |  | Open, move, choose, and close with keys only. |
 | C3 | gap | e2e |  |  | Follow the active element through a whole send. |
-| C4 | gap | e2e |  |  | The state text of a transfer is not in a live region today. |
+| C4 | gap | e2e |  |  | The row is the same as in a receive, but no test sends from the app. |
 | C5 | gap | e2e |  |  | Read each state as text in the accessibility tree. |
 
 ## answer-with-the-keyboard
@@ -23,10 +23,16 @@ See [how to read this map](README.md).
 | Criterion | State | Layer | File | Test | Note |
 | --- | --- | --- | --- | --- | --- |
 | C1 | test | e2e | `tests/e2e/keyboard.e2e.ts` | `answer-with-the-keyboard: the dialog takes the focus and keeps it until the answer` |  |
-| C2 | gap | e2e |  |  | The sender is outside the title and the description today. |
+| C2 | test | e2e | `tests/e2e/keyboard.e2e.ts` | `answer-with-the-keyboard: the dialog takes the focus and keeps it until the answer` |  |
 | C3 | test | e2e | `tests/e2e/keyboard.e2e.ts` | `answer-with-the-keyboard: the dialog takes the focus and keeps it until the answer` | From the first Tab to the answer |
-| C3 | gap | e2e |  |  | Today the focus is lost when the dialog closes, and Shift+Tab as the first key leaves the dialog. |
+| C3 | test | unit | `src/components/ui/dialog-focus.test.ts` | `each dialog returns the focus to what had it before` | Only the choice of the control |
+| C3 | test | e2e | `tests/e2e/keyboard.e2e.ts` | `answer-with-the-keyboard: Shift+Tab as the first key goes to Accept` |  |
+| C3 | test | e2e | `tests/e2e/keyboard.e2e.ts` | `answer-with-the-keyboard: the focus returns to the control from before the request` |  |
+| C3 | test | e2e | `tests/e2e/keyboard.e2e.ts` | `answer-with-the-keyboard: a request over Settings takes the focus and gives it back` |  |
 | C4 | test | e2e | `tests/e2e/keyboard.e2e.ts` | `answer-with-the-keyboard: an answer that fails is announced` |  |
+| C5 | test | e2e | `tests/e2e/keyboard.e2e.ts` | `answer-with-the-keyboard: each state of the transfer is announced, without the speed` | With events that the test creates |
+| C5 | test | e2e | `tests/e2e/keyboard.e2e.ts` | `answer-with-the-keyboard: the end of a receive is announced` |  |
+| C5 | gap | e2e |  |  | End a receive while Settings or another request is open. The page behind a dialog is hidden from screen readers. |
 
 ## use-settings-with-the-keyboard
 
@@ -34,13 +40,17 @@ See [how to read this map](README.md).
 
 | Criterion | State | Layer | File | Test | Note |
 | --- | --- | --- | --- | --- | --- |
-| C1 | gap | e2e |  |  | The two text fields have a paragraph above them instead of a label today. |
+| C1 | test | e2e | `tests/e2e/keyboard.e2e.ts` | `use-settings-with-the-keyboard: fields and groups are named after their labels, and closing returns the focus` | The text fields and the groups |
+| C1 | test | e2e | `tests/e2e/keyboard.e2e.ts` | `use-settings-with-the-keyboard: Tab reaches every control and Enter on Close closes the dialog` | The other controls |
 | C2 | test | e2e | `tests/e2e/keyboard.e2e.ts` | `use-settings-with-the-keyboard: arrows and Space change options without losing the focus` | After the change is saved |
 | C2 | gap | e2e |  |  | Hold the reply and read the active element. |
 | C3 | test | e2e | `tests/e2e/keyboard.e2e.ts` | `use-settings-with-the-keyboard: the message for an empty name is announced` | Only this message |
 | C3 | gap | e2e |  |  | Cause each of the other messages and find its live region. |
 | C4 | test | e2e | `tests/e2e/keyboard.e2e.ts` | `use-settings-with-the-keyboard: Tab reaches every control and Enter on Close closes the dialog` | Only that it closes |
-| C4 | gap | e2e |  |  | Today the focus is lost when Settings closes. Escape does not close it. |
+| C4 | test | e2e | `tests/e2e/keyboard.e2e.ts` | `use-settings-with-the-keyboard: Escape closes the dialog and returns the focus` |  |
+| C4 | test | unit | `src/components/ui/dialog-focus.test.ts` | `each dialog returns the focus to what had it before` | Only the choice of the control |
+| C4 | test | e2e | `tests/e2e/keyboard.e2e.ts` | `use-settings-with-the-keyboard: fields and groups are named after their labels, and closing returns the focus` |  |
+| C4 | test | e2e | `tests/e2e/keyboard.e2e.ts` | `use-settings-with-the-keyboard: a click that does not focus the button still gets the focus back` | Opened with a click |
 | C5 | gap | e2e |  |  | Run a contrast check on every dialog. |
 
 ## reorder-with-the-keyboard

@@ -14,6 +14,7 @@ See [how to read this map](README.md).
 | C2 | gap | rust |  |  | Change the name with update_identity and read it from a second discovery. |
 | C3 | test | e2e | `tests/e2e/settings.e2e.ts` | `change-the-device-name: an empty name is refused with a message` |  |
 | C4 | test | e2e | `tests/e2e/settings.e2e.ts` | `change-the-device-name: text that is being typed is not lost when another setting changes` |  |
+| C5 | test | e2e | `tests/e2e/settings.e2e.ts` | `change-the-device-name: the message follows the language and leaves when a name is typed` |  |
 
 ## change-the-destination-folder
 
@@ -27,6 +28,7 @@ See [how to read this map](README.md).
 | C3 | gap | unit |  |  | Return null from the picker and check that nothing is saved. |
 | C4 | gap | e2e |  |  | Return an error from the picker and read the message. |
 | C5 | gap | rust |  |  | Change the setting between two transfers through TransferServer. |
+| C6 | test | e2e | `tests/e2e/settings.e2e.ts` | `change-the-destination-folder: a long path shows the name of the folder` |  |
 
 ## change-the-look-and-language
 
@@ -41,6 +43,8 @@ See [how to read this map](README.md).
 | C4 | test | rust | `src-tauri/src/state/app_state.rs` | `supported_languages_are_persisted` |  |
 | C4 | test | rust | `src-tauri/src/platform/desktop_lifecycle.rs` | `language_change_updates_the_menu_texts` |  |
 | C5 | gap | e2e |  |  | Open every dialog at 480 by 360 in the three languages. The fixture tests/ui/localization.html covers only part of it by hand. |
+| C6 | test | unit | `src/helpers/page-language.test.ts` | `the page tells that its Portuguese is from Brazil` | Only the rule |
+| C6 | test | e2e | `tests/e2e/settings.e2e.ts` | `change-the-look-and-language: the texts and the declared language of the page follow the choice` |  |
 
 ## turn-notifications-on-and-off
 

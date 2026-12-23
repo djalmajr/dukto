@@ -3,6 +3,12 @@ import type { PolymorphicProps } from "@kobalte/core/polymorphic";
 import type { Component, ComponentProps, JSX, ValidComponent } from "solid-js";
 import { Show, splitProps } from "solid-js";
 import { Button } from "~/components/ui/button";
+import {
+	focusLastControl,
+	keepFocus,
+	rememberFocus,
+	restoreFocus,
+} from "~/components/ui/dialog-focus";
 import { t } from "~/helpers/i18n";
 import { cn } from "~/utils/cn";
 import CarbonClose from "~icons/carbon/close";
@@ -86,6 +92,7 @@ const DialogContent = <T extends ValidComponent = "div">(
 	const mountEl = () =>
 		local.mountId ? (document.getElementById(local.mountId) ?? undefined) : undefined;
 	const isContained = () => !!mountEl();
+	let stopKeepingFocus: (() => void) | undefined;
 
 	return (
 		<DialogPrimitive.Portal mount={mountEl()}>
@@ -113,7 +120,24 @@ const DialogContent = <T extends ValidComponent = "div">(
 					// Focus the dialog, not its first control, so phones do not open the keyboard.
 					onOpenAutoFocus={(event: Event) => {
 						event.preventDefault();
-						(event.target as HTMLElement).focus();
+						const dialog = event.target as HTMLElement;
+						rememberFocus(dialog);
+						// A dialog below still holds the focus until the current update ends.
+						queueMicrotask(() => dialog.focus());
+						stopKeepingFocus = keepFocus(dialog);
+					}}
+					// These dialogs have no trigger, so Kobalte does not know where the focus was.
+					onCloseAutoFocus={(event: Event) => {
+						stopKeepingFocus?.();
+						// Kobalte prevents the event when something else, such as another dialog, has the focus.
+						if (!event.defaultPrevented) restoreFocus(event.target as HTMLElement);
+					}}
+					// Kobalte only goes round from the first control, not from the dialog itself.
+					onKeyDown={(event: KeyboardEvent) => {
+						if (event.key !== "Tab" || !event.shiftKey || event.target !== event.currentTarget)
+							return;
+						event.preventDefault();
+						focusLastControl(event.currentTarget as HTMLElement);
 					}}
 					{...rest}
 				>
