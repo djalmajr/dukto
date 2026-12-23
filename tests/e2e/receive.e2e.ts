@@ -387,7 +387,7 @@ test("accept-a-transfer: a long name of the sender is shown whole", async ({
 	await expectRejected(sending);
 });
 
-test("stop-or-lose-a-receive: the card says when the bytes stop coming and when they return", async ({
+test("stop-or-lose-a-receive: the speed leaves when the bytes stop coming", async ({
 	app,
 	screen,
 	tauri,
@@ -398,11 +398,9 @@ test("stop-or-lose-a-receive: the card says when the bytes stop coming and when 
 	const speed = screen.getByText("2.0 MB/s", { exact: false });
 	await expect(speed).toBeVisible();
 
-	const state = screen.getByRole("status");
-	await expect(state).toHaveText("↓ No answer from the other device...", { timeout: 10_000 });
-	await expect(speed).toBeHidden();
+	await expect(speed).toBeHidden({ timeout: 10_000 });
+	await expect(screen.getByText("Receiving...", { exact: false })).toBeVisible();
 
 	await transfer.progress(2_000_000);
-	await expect(state).toHaveText("↓ Receiving...");
 	await expect(speed).toBeVisible();
 });

@@ -45,7 +45,6 @@
 	"noDevicesHint": "Make sure other devices are running Dukto on the same network",
 	"received": "Received",
 	"receiving": "Receiving...",
-	"noAnswer": "No answer from the other device...",
 	"reject": "Reject",
 	"releaseNotes": "Release notes",
 	"retryDownload": "Retry download",

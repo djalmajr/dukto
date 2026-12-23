@@ -21,7 +21,9 @@ import CarbonImage from "~icons/carbon/image";
 import CarbonLogout from "~icons/carbon/logout";
 import CarbonOverflowMenuVertical from "~icons/carbon/overflow-menu-vertical";
 import CarbonRenew from "~icons/carbon/renew";
-import { STALLED_AFTER_MS, expectsBytes } from "./transfer-stall";
+
+/** How long the last speed stays on the screen after the bytes stop coming. */
+const STALLED_AFTER_MS = 5_000;
 
 export interface TransferSlot {
 	id: string;
@@ -138,7 +140,6 @@ function TransferRow(props: {
 		const timer = setTimeout(() => setStalled(true), STALLED_AFTER_MS);
 		onCleanup(() => clearTimeout(timer));
 	});
-	const isUnanswered = () => stalled() && expectsBytes(props.slot);
 	const itemPercent = (item: TransferItemSlot) => {
 		if (item.completed) return 100;
 		if (item.bytes_total <= 0) return 0;
@@ -149,7 +150,6 @@ function TransferRow(props: {
 		const dir = props.slot.direction;
 		const arrow = dir === "send" ? "\u2191" : "\u2193";
 		if (isWaiting()) return `${arrow} ${t("waitingForApproval")}`;
-		if (isUnanswered()) return `${arrow} ${t("noAnswer")}`;
 		if (isActive()) return `${arrow} ${dir === "send" ? t("sending") : t("receiving")}`;
 		if (isDone()) return `${arrow} ${dir === "send" ? t("sent") : t("received")}`;
 		return `${arrow} ${t("failed")}`;
@@ -182,8 +182,7 @@ function TransferRow(props: {
 						&middot; {props.slot.speed}
 					</Show>
 				</span>
-				{/* On a phone, the text about the other device needs the whole line. */}
-				<Show when={!isError() && !isUnanswered()}>
+				<Show when={!isError()}>
 					<span class="shrink-0 tabular-nums text-muted-foreground">
 						<Show when={isActive()} fallback={formatBytes(props.slot.bytesTotal)}>
 							{formatProgress(props.slot.bytesSent, props.slot.bytesTotal)}
