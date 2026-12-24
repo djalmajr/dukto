@@ -26,4 +26,4 @@ The new order is saved and was announced.
 
 - **C1** The arrow keys move the card one place.
 - **C2** The focus stays on the moved card.
-- **C3** The move is announced.
+- **C3** Each move is announced with the new position.

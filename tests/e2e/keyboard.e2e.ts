@@ -335,3 +335,101 @@ test("use-settings-with-the-keyboard: the message for an empty name is announced
 	expect(announced).toBe("Enter a user name.");
 	await expect(name).toBeFocused();
 });
+
+test("send-with-the-keyboard: the focus stays in the card when the used button leaves it", async ({
+	app,
+	receiver,
+	screen,
+}) => {
+	await app.open();
+	await receiver.offer(["notes.txt", "photo.jpg"]);
+	const actions = screen.getByRole("button", "Actions for Test receiver (test)");
+	const addFiles = async () => {
+		await actions.press("Enter");
+		await screen.getByRole("menuitem", "Add files").press("Enter");
+		await expect(screen.getByText("2 items · 8 B").first()).toBeVisible();
+	};
+
+	await addFiles();
+	await screen.getByRole("button", "Remove notes.txt").press("Enter");
+	await expect(screen.getByRole("button", "Remove photo.jpg")).toBeFocused();
+	await screen.getByRole("button", "Remove photo.jpg").press("Enter");
+	await expect(actions).toBeFocused();
+
+	await addFiles();
+	await screen.getByRole("button", "Cancel").press("Enter");
+	await expect(actions).toBeFocused();
+
+	await addFiles();
+	await screen.getByRole("button", "Send").press("Enter");
+	await expect(screen.getByRole("status")).toHaveText("↑ Sent", { timeout: 15_000 });
+	await expect(actions).toBeFocused();
+	await screen.getByRole("button", "Dismiss transfer").press("Enter");
+	await expect(actions).toBeFocused();
+});
+
+test("send-with-the-keyboard: the chosen files are announced", async ({
+	app,
+	receiver,
+	screen,
+	tauri,
+}) => {
+	await app.open();
+	await receiver.offer(["notes.txt", "photo.jpg"]);
+	const announced = () =>
+		tauri.evalJs(
+			`[...document.querySelectorAll("[aria-live]")].map((e) => e.textContent.trim()).join("")`,
+		);
+	expect(await announced()).toBe("");
+	await screen.getByRole("button", "Actions for Test receiver (test)").press("Enter");
+	await screen.getByRole("menuitem", "Add files").press("Enter");
+	await expect.poll(announced).toBe("2 items · 8 B");
+	await screen.getByRole("button", "Remove notes.txt").press("Enter");
+	await expect.poll(announced).toBe("1 item · 4 B");
+});
+
+test("reorder-with-the-keyboard: each move keeps the focus and says the new position", async ({
+	app,
+	screen,
+	tauri,
+}) => {
+	await app.open();
+	for (const name of ["Alpha", "Beta", "Gamma"]) {
+		const peer = {
+			device_id: `order-${name}`,
+			display_name: name,
+			hostname: name.toLowerCase(),
+			platform: "linux",
+			addresses: ["192.168.0.250"],
+			port: 4242,
+			protocol_version: "0.2",
+		};
+		await tauri.evalJs(
+			`window.__TAURI__.event.emit("peer:found", ${JSON.stringify(peer)}).then(() => true)`,
+		);
+	}
+	const order = () =>
+		tauri.evalJs(
+			`[...document.querySelectorAll("[data-order-id]")].map((e) => e.dataset.orderId).join()`,
+		);
+	const announced = () =>
+		tauri.evalJs(
+			`[...document.querySelectorAll("[aria-live]")].map((e) => e.textContent.trim()).join("")`,
+		);
+	await expect.poll(order).toBe("order-Alpha,order-Beta,order-Gamma");
+	const header = screen.getByRole("group", "Reorder Alpha@alpha");
+
+	await header.press("ArrowDown");
+	await expect.poll(announced).toBe("Alpha@alpha moved to position 2 of 3");
+	expect(await order()).toBe("order-Beta,order-Alpha,order-Gamma");
+	await expect(header).toBeFocused();
+
+	await header.press("ArrowDown");
+	await expect.poll(announced).toBe("Alpha@alpha moved to position 3 of 3");
+	expect(await order()).toBe("order-Beta,order-Gamma,order-Alpha");
+	await expect(header).toBeFocused();
+
+	await screen.getByRole("button", "Settings").press("Enter");
+	await screen.getByRole("tab", "Português").tap();
+	await expect.poll(announced).toBe("Alpha@alpha movido para a posição 3 de 3");
+});

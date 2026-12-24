@@ -12,8 +12,9 @@ See [how to read this map](README.md).
 | C1 | gap | e2e |  |  | Read the name in the accessibility tree. |
 | C2 | test | contract | `src/routes/-components/peers/peer-card-hostname-contract.test.ts` | `activates file actions by pointer or keyboard without forwarding the gesture to the host` |  |
 | C2 | gap | e2e |  |  | Open, move, choose, and close with keys only. |
-| C3 | gap | e2e |  |  | Follow the active element through a whole send. |
-| C4 | gap | e2e |  |  | The row is the same as in a receive, but no test sends from the app. |
+| C3 | test | e2e | `tests/e2e/keyboard.e2e.ts` | `send-with-the-keyboard: the focus stays in the card when the used button leaves it` | Not Try again, or a card that leaves with its last transfer |
+| C4 | test | e2e | `tests/e2e/keyboard.e2e.ts` | `send-with-the-keyboard: the chosen files are announced` | Only the files |
+| C4 | gap | e2e |  |  | Read the announcement of each state of a send. |
 | C5 | gap | e2e |  |  | Read each state as text in the accessibility tree. |
 
 ## answer-with-the-keyboard
@@ -60,6 +61,6 @@ See [how to read this map](README.md).
 | Criterion | State | Layer | File | Test | Note |
 | --- | --- | --- | --- | --- | --- |
 | C1 | test | unit | `src/routes/-helpers/peer-order.test.ts` | `moves up and down, without duplicating IDs` | Only the calculation |
-| C1 | gap | e2e |  |  | Press the keys and read the order. |
-| C2 | gap | e2e |  |  | Read the active element after the move. |
-| C3 | gap | e2e |  |  | Read the live region after the move. |
+| C1 | test | e2e | `tests/e2e/keyboard.e2e.ts` | `reorder-with-the-keyboard: each move keeps the focus and says the new position` |  |
+| C2 | test | e2e | `tests/e2e/keyboard.e2e.ts` | `reorder-with-the-keyboard: each move keeps the focus and says the new position` |  |
+| C3 | test | e2e | `tests/e2e/keyboard.e2e.ts` | `reorder-with-the-keyboard: each move keeps the focus and says the new position` | The text, not a real screen reader |

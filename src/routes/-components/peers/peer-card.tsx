@@ -21,6 +21,7 @@ import CarbonImage from "~icons/carbon/image";
 import CarbonLogout from "~icons/carbon/logout";
 import CarbonOverflowMenuVertical from "~icons/carbon/overflow-menu-vertical";
 import CarbonRenew from "~icons/carbon/renew";
+import { keepFocus } from "./keep-focus";
 
 /** How long the last speed stays on the screen after the bytes stop coming. */
 const STALLED_AFTER_MS = 5_000;
@@ -348,6 +349,8 @@ function PeerActionMenuItem(props: {
 }
 
 function PeerCard(props: PeerCardProps) {
+	let card!: HTMLDivElement;
+	keepFocus(() => card);
 	const slots = () => props.transfers ?? [];
 	const hasActions = () =>
 		Boolean(props.onAddFiles || props.onAddFolders || props.onAddMedia || props.onDisconnect);
@@ -358,6 +361,7 @@ function PeerCard(props: PeerCardProps) {
 
 	return (
 		<div
+			ref={card}
 			data-peer-id={props.dropTargetEnabled === false ? undefined : props.peer.device_id}
 			class="relative shrink-0 overflow-hidden rounded-xl border shadow-card transition-colors"
 			classList={{

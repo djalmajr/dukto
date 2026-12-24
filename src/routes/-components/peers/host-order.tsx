@@ -48,7 +48,7 @@ export default function HostOrder(props: HostOrderProps) {
 		y: number;
 		width: number;
 	}>();
-	const [announcement, setAnnouncement] = createSignal("");
+	const [lastMove, setLastMove] = createSignal<{ host: string; position: number; count: number }>();
 
 	function cancel(keepOrder = false) {
 		cancelAnimationFrame(frame);
@@ -123,7 +123,12 @@ export default function HostOrder(props: HostOrderProps) {
 		const moved = await props.onMove(source, target, after);
 		if (focused instanceof HTMLElement && focused.isConnected && list.contains(focused))
 			focused.focus();
-		if (moved) setAnnouncement(t("hostMoved", { host: props.label(source) }));
+		if (moved)
+			setLastMove({
+				host: props.label(source),
+				position: props.ids.indexOf(source) + 1,
+				count: props.ids.length,
+			});
 	}
 
 	function headerProps(
@@ -253,7 +258,7 @@ export default function HostOrder(props: HostOrderProps) {
 			}}
 		>
 			<div class="sr-only" aria-live="polite">
-				{announcement()}
+				<Show when={lastMove()}>{(move) => t("hostMoved", move())}</Show>
 			</div>
 			<For each={order()}>
 				{(id) => (
