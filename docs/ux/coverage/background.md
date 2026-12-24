@@ -100,6 +100,8 @@ See [how to read this map](README.md).
 | C5 | test | rust | `src-tauri/src/transfer/server.rs` | `notification_answers_reach_only_their_own_request` |  |
 | C5 | test | rust | `src-tauri/src/transfer/server.rs` | `only_the_first_answer_counts` |  |
 | C6 | test | tear | `tests/races/requests.tear.ts` | `incoming requests are answered once and leave the screen when they end` | With a simulated native side |
+| C7 | test | contract | `scripts/configure-android.test.mjs` | `going back from the first screen never ends Dukto` | The generated activity |
+| C7 | gap | e2e |  |  | Checked by hand on an Android 16 emulator, with a request after Back. |
 
 ## keep-dukto-open-on-iphone
 

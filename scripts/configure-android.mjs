@@ -177,7 +177,6 @@ async function configureMainActivity() {
 
 import android.content.Context
 import android.net.wifi.WifiManager
-import android.os.Build
 import android.os.Bundle
 import android.view.View
 import androidx.activity.OnBackPressedCallback
@@ -192,7 +191,7 @@ class MainActivity : TauriActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
     // Before every other callback, so that this one only runs when no other wants the event.
-    keepReceivingAfterBack()
+    stayOpenAfterBack()
     super.onCreate(savedInstanceState)
     warnAboutOldWebView()
     keepContentAboveKeyboard()
@@ -204,14 +203,14 @@ class MainActivity : TauriActivity() {
     }
   }
 
-  // Until Android 11, going back from the first screen closes the activity, and Dukto with it.
-  private fun keepReceivingAfterBack() {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) return
+  // Closing the activity ends the whole process, and Android records that as a crash. So going back
+  // from the first screen leaves Dukto behind the other apps, as the Home button does.
+  private fun stayOpenAfterBack() {
     onBackPressedDispatcher.addCallback(
       this,
       object : OnBackPressedCallback(true) {
         override fun handleOnBackPressed() {
-          if (BackgroundService.isRunning && moveTaskToBack(false)) return
+          if (moveTaskToBack(false)) return
           isEnabled = false
           onBackPressedDispatcher.onBackPressed()
           isEnabled = true

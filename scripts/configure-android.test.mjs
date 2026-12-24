@@ -160,6 +160,17 @@ describe("Android project configuration", () => {
 		expect(icon.match(/android:pathData="M/g)).toHaveLength(2);
 	});
 
+	test("going back from the first screen never ends Dukto", async () => {
+		expect(configure().ok).toBe(true);
+		const activity = await readFile(path.join(main, "java/app/dukto/MainActivity.kt"), "utf8");
+		// Registered before the others, so it only runs when no other wants the event.
+		expect(activity).toMatch(/stayOpenAfterBack\(\)\s*super\.onCreate\(savedInstanceState\)/);
+		const back = activity.match(/private fun stayOpenAfterBack\(\) \{([\s\S]*?)\n {2}\}\n/)?.[1];
+		// Neither the Android version nor the background option may skip it.
+		expect(back?.trim()).toStartWith("onBackPressedDispatcher.addCallback(");
+		expect(back).toMatch(/handleOnBackPressed\(\) \{\s*if \(moveTaskToBack\(false\)\) return\n/);
+	});
+
 	test("keeps target SDK 36", async () => {
 		expect(configure().ok).toBe(true);
 		const file = path.join(root, "src-tauri", "gen", "android", "app", "build.gradle.kts");
