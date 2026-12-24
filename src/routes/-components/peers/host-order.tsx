@@ -1,4 +1,14 @@
-import { For, type JSX, Show, createMemo, createSignal, onCleanup, onMount } from "solid-js";
+import {
+	For,
+	type JSX,
+	Show,
+	createEffect,
+	createMemo,
+	createSignal,
+	on,
+	onCleanup,
+	onMount,
+} from "solid-js";
 import { Portal } from "solid-js/web";
 import { t } from "~/helpers/i18n";
 
@@ -48,7 +58,10 @@ export default function HostOrder(props: HostOrderProps) {
 		y: number;
 		width: number;
 	}>();
-	const [announcement, setAnnouncement] = createSignal("");
+	const [lastMove, setLastMove] = createSignal<{ host: string; position: number; count: number }>();
+	// The position is of no use after a device joins or leaves.
+	const deviceCount = createMemo(() => props.ids.length);
+	createEffect(on(deviceCount, () => setLastMove(undefined)));
 
 	function cancel(keepOrder = false) {
 		cancelAnimationFrame(frame);
@@ -123,7 +136,12 @@ export default function HostOrder(props: HostOrderProps) {
 		const moved = await props.onMove(source, target, after);
 		if (focused instanceof HTMLElement && focused.isConnected && list.contains(focused))
 			focused.focus();
-		if (moved) setAnnouncement(t("hostMoved", { host: props.label(source) }));
+		if (moved)
+			setLastMove({
+				host: props.label(source),
+				position: props.ids.indexOf(source) + 1,
+				count: props.ids.length,
+			});
 	}
 
 	function headerProps(
@@ -253,7 +271,7 @@ export default function HostOrder(props: HostOrderProps) {
 			}}
 		>
 			<div class="sr-only" aria-live="polite">
-				{announcement()}
+				{lastMove() ? t("hostMoved", lastMove()) : ""}
 			</div>
 			<For each={order()}>
 				{(id) => (

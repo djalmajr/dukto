@@ -1,6 +1,6 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { networkInterfaces, tmpdir } from "node:os";
 import path from "node:path";
 import { type Locator, test as base, expect } from "e2e";
 import type { TauriFixtures } from "e2e-tauri";
@@ -21,7 +21,16 @@ interface SendOptions {
 	timeout?: number;
 }
 
+function networkAddress(): string {
+	const found = Object.values(networkInterfaces())
+		.flat()
+		.find((a) => a?.family === "IPv4" && !a.internal && !a.address.startsWith("169.254."));
+	return found?.address ?? "127.0.0.1";
+}
+
 interface Receiver {
+	/** Puts the device on the list and prepares what Add files gives, without a system window. */
+	offer: (names: string[]) => Promise<void>;
 	/** Makes the app send a file of this size to the device. */
 	receive: (size: number) => Promise<void>;
 	/** Freezes the device, as when it sleeps. It neither reads nor answers until `resume`. */
@@ -71,17 +80,35 @@ export const test = base.extend<TauriFixtures>().extend<Fixtures>({
 				display_name: "Test receiver",
 				hostname: "test",
 				platform: "linux",
-				addresses: ["127.0.0.1"],
+				// The page refuses 127.0.0.1, because no real device announces it.
+				addresses: [networkAddress()],
 				port,
 				protocol_version: "0.2",
 			};
+			const join = () =>
+				tauri.evalJs(
+					`window.__TAURI__.event.emit("peer:found", ${JSON.stringify(peer)}).then(() => true)`,
+				);
 			await use({
+				offer: async (names) => {
+					const files = names.map((name) => path.join(directory, name));
+					for (const file of files) writeFileSync(file, "test");
+					await tauri.evalJs(`(() => {
+						const send = window.fetch;
+						window.fetch = (input, init) =>
+							decodeURIComponent(String(input.url ?? input)).includes("plugin:dialog|open")
+								? new Promise((choose) => setTimeout(choose, 300)).then(() =>
+										new Response(${JSON.stringify(JSON.stringify(files))}, {
+											headers: { "Content-Type": "application/json", "Tauri-Response": "ok" } }))
+								: send(input, init);
+						return true;
+					})()`);
+					await join();
+				},
 				receive: async (size) => {
 					const file = path.join(directory, "large.bin");
 					writeFileSync(file, Buffer.alloc(size));
-					await tauri.evalJs(
-						`window.__TAURI__.event.emit("peer:found", ${JSON.stringify(peer)}).then(() => true)`,
-					);
+					await join();
 					await tauri.invoke("send_to_peer", {
 						deviceId: peer.device_id,
 						paths: [file],

@@ -87,7 +87,7 @@
 	"viewUpdate": "Ver actualización",
 	"reorderHost": "Reordenar {{host}}",
 	"reorderHostHint": "Arrastra para reordenar o usa las flechas arriba/abajo",
-	"hostMoved": "{{host}} movido",
+	"hostMoved": "{{host}} movido a la posición {{position}} de {{count}}",
 	"hostOrderSaveFailed": "No se pudo guardar el orden de los dispositivos. Inténtalo de nuevo.",
 	"close": "Cerrar",
 	"dismissError": "Descartar error",

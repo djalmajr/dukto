@@ -21,6 +21,7 @@ import CarbonImage from "~icons/carbon/image";
 import CarbonLogout from "~icons/carbon/logout";
 import CarbonOverflowMenuVertical from "~icons/carbon/overflow-menu-vertical";
 import CarbonRenew from "~icons/carbon/renew";
+import { keepFocus } from "./keep-focus";
 
 /** How long the last speed stays on the screen after the bytes stop coming. */
 const STALLED_AFTER_MS = 5_000;
@@ -64,6 +65,8 @@ export interface PeerCardProps {
 	};
 	transfers?: TransferSlot[];
 	expandedContent?: JSX.Element;
+	/** What a screen reader says when the chosen files of this device change. */
+	selectionSummary?: string;
 	headerDrag?: JSX.HTMLAttributes<HTMLDivElement>;
 	dropHighlight?: boolean;
 	dropTargetEnabled?: boolean;
@@ -348,16 +351,31 @@ function PeerActionMenuItem(props: {
 }
 
 function PeerCard(props: PeerCardProps) {
+	let card!: HTMLDivElement;
+	keepFocus(() => card);
 	const slots = () => props.transfers ?? [];
 	const hasActions = () =>
 		Boolean(props.onAddFiles || props.onAddFolders || props.onAddMedia || props.onDisconnect);
 	const actionsUnavailable = () => props.actionsDisabled || !hasActions();
+	// The menu cannot give the focus back to its button while a file window is open.
+	let returnsToActions = false;
+	createEffect(() => {
+		if (actionsUnavailable() || !returnsToActions) return;
+		returnsToActions = false;
+		if (document.activeElement === document.body)
+			card.querySelector<HTMLElement>(".peer-actions-trigger")?.focus({ preventScroll: true });
+	});
+	const act = (action?: () => void) => {
+		returnsToActions = true;
+		action?.();
+	};
 	const hasError = () => slots().some((s) => s.status === "error");
 	const hasAny = () => slots().length > 0;
 	const isExpanded = () => hasAny() || Boolean(props.expandedContent);
 
 	return (
 		<div
+			ref={card}
 			data-peer-id={props.dropTargetEnabled === false ? undefined : props.peer.device_id}
 			class="relative shrink-0 overflow-hidden rounded-xl border shadow-card transition-colors"
 			classList={{
@@ -426,7 +444,7 @@ function PeerCard(props: PeerCardProps) {
 								<Show when={props.onAddFiles}>
 									<PeerActionMenuItem
 										disabled={actionsUnavailable()}
-										onActivate={() => props.onAddFiles?.()}
+										onActivate={() => act(props.onAddFiles)}
 									>
 										<CarbonDocumentAdd class="size-4" />
 										{t("addFiles")}
@@ -435,7 +453,7 @@ function PeerCard(props: PeerCardProps) {
 								<Show when={props.onAddFolders}>
 									<PeerActionMenuItem
 										disabled={actionsUnavailable()}
-										onActivate={() => props.onAddFolders?.()}
+										onActivate={() => act(props.onAddFolders)}
 									>
 										<CarbonFolderAdd class="size-4" />
 										{t("addFolders")}
@@ -444,7 +462,7 @@ function PeerCard(props: PeerCardProps) {
 								<Show when={props.onAddMedia}>
 									<PeerActionMenuItem
 										disabled={actionsUnavailable()}
-										onActivate={() => props.onAddMedia?.()}
+										onActivate={() => act(props.onAddMedia)}
 									>
 										<CarbonImage class="size-4" />
 										{t("addPhotosAndVideos")}
@@ -463,6 +481,9 @@ function PeerCard(props: PeerCardProps) {
 						</DropdownMenuPortal>
 					</DropdownMenu>
 				</Show>
+			</div>
+			<div class="sr-only" aria-live="polite">
+				{props.selectionSummary}
 			</div>
 			<Show when={hasAny()}>
 				<div class="space-y-4 px-3.5 pb-3.5">

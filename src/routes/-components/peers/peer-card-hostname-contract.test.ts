@@ -26,8 +26,8 @@ describe("PeerCard unavailable action contract", () => {
 		expect(peerCardSource).toMatch(
 			/onClick=\{\(event\) => \{\s*event\.stopPropagation\(\);\s*activate\(\);/,
 		);
-		expect(peerCardSource).toContain("onActivate={() => props.onAddFiles?.()}");
-		expect(peerCardSource).toContain("onActivate={() => props.onAddFolders?.()}");
+		expect(peerCardSource).toContain("onActivate={() => act(props.onAddFiles)}");
+		expect(peerCardSource).toContain("onActivate={() => act(props.onAddFolders)}");
 		expect(hostOrderSource).toContain(
 			'document.querySelector(".peer-actions-menu[data-expanded]")',
 		);

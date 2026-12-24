@@ -87,7 +87,7 @@
 	"viewUpdate": "View update",
 	"reorderHost": "Reorder {{host}}",
 	"reorderHostHint": "Drag to reorder, or use the up/down arrow keys",
-	"hostMoved": "{{host}} moved",
+	"hostMoved": "{{host}} moved to position {{position}} of {{count}}",
 	"hostOrderSaveFailed": "Could not save the order of the devices. Please try again.",
 	"close": "Close",
 	"dismissError": "Dismiss error",
