@@ -26,6 +26,10 @@ describe("PeerCard unavailable action contract", () => {
 		expect(peerCardSource).toMatch(
 			/onPointerUp=\{\(event\) => \{\s*event\.stopPropagation\(\);[^}]*stopTapThrough\(document,/,
 		);
+		expect(peerCardSource).toContain("event.currentTarget.closest(\"[role='menu']\")");
+		expect(peerCardSource).toContain(
+			"stopTapThrough(document, (target) => menu?.contains(target as Node) ?? false)",
+		);
 		expect(peerCardSource).toMatch(
 			/onClick=\{\(event\) => \{\s*event\.stopPropagation\(\);\s*activate\(\);/,
 		);
