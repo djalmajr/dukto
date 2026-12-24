@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -168,7 +168,71 @@ describe("Android project configuration", () => {
 		const back = activity.match(/private fun stayOpenAfterBack\(\) \{([\s\S]*?)\n {2}\}\n/)?.[1];
 		// Neither the Android version nor the background option may skip it.
 		expect(back?.trim()).toStartWith("onBackPressedDispatcher.addCallback(");
-		expect(back).toMatch(/handleOnBackPressed\(\) \{\s*if \(moveTaskToBack\(false\)\) return\n/);
+		// True, or a window left under Dukto makes Back close it.
+		expect(back).toMatch(
+			/handleOnBackPressed\(\) \{\s*(?:\/\/[^\n]*\s*)*if \(moveTaskToBack\(true\)\) return\n/,
+		);
+	});
+
+	test("with an older WebView, the page gets only the space between the system bars", async () => {
+		expect(configure().ok).toBe(true);
+		const activity = await readFile(path.join(main, "java/app/dukto/MainActivity.kt"), "utf8");
+		const older = activity.match(/if \(!pageKnowsSystemBars\) \{([\s\S]*?)\n {6}\}\n/)?.[1];
+		expect(older).toContain("Type.systemBars() or WindowInsetsCompat.Type.displayCutout()");
+		expect(older).toContain(
+			"view.setPadding(covered.left, covered.top, covered.right, maxOf(covered.bottom, keyboard))",
+		);
+		// Consumed, or the page would reserve the space of a camera cutout again.
+		expect(older).toContain("WindowInsetsCompat.CONSUMED");
+		expect(activity).toContain(
+			"if (!pageKnowsSystemBars) content.setBackgroundResource(R.color.dukto_page_background)",
+		);
+		// Without it, Android 10 and earlier hide the size of the keyboard, which covers the fields.
+		expect(activity).toContain(
+			"window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)",
+		);
+		expect(activity).toContain("val pageKnowsSystemBars = pageKnowsSystemBars()");
+		expect(activity).toMatch(/warnAboutOldWebView\(\)\s+keepContentVisible\(\)/);
+
+		const check = await readFile(path.join(main, "java/app/dukto/WebViewCheck.kt"), "utf8");
+		expect(check).toContain("FIRST_VERSION_WITH_SYSTEM_BARS = 140");
+		expect(check).toContain('Regex("""Chrome/(\\d+)""")');
+		expect(check).toContain(
+			"(chromiumVersion() ?: FIRST_VERSION_WITH_SYSTEM_BARS) >= FIRST_VERSION_WITH_SYSTEM_BARS",
+		);
+	});
+
+	test("no comment of an Android resource has two hyphens, which stops the build", async () => {
+		const resources = path.join(repository, "src-tauri/android/res");
+		const files = (await readdir(resources, { recursive: true })).filter((file) =>
+			file.endsWith(".xml"),
+		);
+		expect(files).toContain(path.join("values", "dukto_colors.xml"));
+		for (const file of files) {
+			const xml = await readFile(path.join(resources, file), "utf8");
+			for (const [, comment] of xml.matchAll(/<!--([\s\S]*?)-->/g))
+				expect(comment).not.toContain("--");
+		}
+	});
+
+	test("the bars have the background of the page in both themes", async () => {
+		const css = await readFile(path.join(repository, "src", "styles", "solid-ui.css"), "utf8");
+		const pages = [...css.matchAll(/--background: ([\d.]+) ([\d.]+)% ([\d.]+)%;/g)].map((match) => {
+			const [hue, saturation, light] = match.slice(1).map(Number);
+			const range = (saturation / 100) * Math.min(light / 100, 1 - light / 100);
+			const channel = (offset) => {
+				const k = (offset + hue / 30) % 12;
+				const value = light / 100 - range * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+				return Math.round(value * 255);
+			};
+			return [0, 8, 4].map(channel);
+		});
+		expect(pages).toHaveLength(2);
+		for (const [index, folder] of ["values", "values-night"].entries()) {
+			const file = path.join(repository, "src-tauri/android/res", folder, "dukto_colors.xml");
+			const hex = (await readFile(file, "utf8")).match(/dukto_page_background">#(\w{6})</)?.[1];
+			expect(hex?.match(/../g)?.map((pair) => Number.parseInt(pair, 16))).toEqual(pages[index]);
+		}
 	});
 
 	test("keeps target SDK 36", async () => {
