@@ -4,7 +4,7 @@
 	"bundle": {
 		"android": {
 			"minSdkVersion": 26,
-			"versionCode": 2008
+			"versionCode": 2009
 		}
 	},
 	"build": {
