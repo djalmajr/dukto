@@ -179,6 +179,7 @@ import android.content.Context
 import android.net.wifi.WifiManager
 import android.os.Bundle
 import android.view.View
+import android.view.WindowManager
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.core.graphics.Insets
@@ -224,6 +225,8 @@ class MainActivity : TauriActivity() {
   // Android does not resize edge-to-edge windows for the keyboard, which would cover bottom sheets.
   // With an older WebView, the bars would cover them too, so the page gets only the space between.
   private fun keepContentVisible() {
+    // Android 10 and earlier report the size of the keyboard only in this mode.
+    window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
     val pageKnowsSystemBars = pageKnowsSystemBars()
     val content = findViewById<View>(android.R.id.content)
     // The bars have no background of their own, and the window has the color of the splash.

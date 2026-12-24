@@ -187,6 +187,10 @@ describe("Android project configuration", () => {
 		expect(activity).toContain(
 			"if (!pageKnowsSystemBars) content.setBackgroundResource(R.color.dukto_page_background)",
 		);
+		// Without it, Android 10 and earlier hide the size of the keyboard, which covers the fields.
+		expect(activity).toContain(
+			"window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)",
+		);
 		expect(activity).toContain("val pageKnowsSystemBars = pageKnowsSystemBars()");
 		expect(activity).toMatch(/warnAboutOldWebView\(\)\s+keepContentVisible\(\)/);
 
