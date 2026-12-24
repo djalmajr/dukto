@@ -15,21 +15,21 @@ function visit(...wanted: Array<"internet" | "settings" | undefined>) {
 }
 
 test("Back closes the open dialog", () => {
-	expect(visit("settings")).toEqual({ shown: "settings", behind: [undefined] });
-	expect(visit("internet")).toEqual({ shown: "internet", behind: [undefined] });
+	expect(visit("settings")).toStrictEqual({ shown: "settings", behind: [undefined] });
+	expect(visit("internet")).toStrictEqual({ shown: "internet", behind: [undefined] });
 });
 
 test("Back never opens a dialog that was closed", () => {
-	expect(visit("settings", undefined)).toEqual({ shown: undefined, behind: [] });
-	expect(visit("settings", undefined, "internet", undefined)).toEqual({
+	expect(visit("settings", undefined)).toStrictEqual({ shown: undefined, behind: [] });
+	expect(visit("settings", undefined, "internet", undefined)).toStrictEqual({
 		shown: undefined,
 		behind: [],
 	});
 });
 
 test("an invitation link that arrives over Settings takes its place", () => {
-	expect(visit("settings", "internet")).toEqual({ shown: "internet", behind: [undefined] });
-	expect(visit("settings", "internet", undefined)).toEqual({ shown: undefined, behind: [] });
+	expect(visit("settings", "internet")).toStrictEqual({ shown: "internet", behind: [undefined] });
+	expect(visit("settings", "internet", undefined)).toStrictEqual({ shown: undefined, behind: [] });
 });
 
 test("closing twice does nothing more", () => {
