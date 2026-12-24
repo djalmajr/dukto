@@ -1,11 +1,14 @@
-# Dukto 0.2.6
+# Dukto 0.3.0
 
-- Use a redesigned interface on macOS, Windows, Linux, Android, and iOS, in light and dark themes.
-- Use a layout made for phones, with larger controls and panels that close when you drag them down.
-- Follow each transfer more easily: every device card shows its files, progress, and failures.
-- Connect over the internet one step at a time: create or paste an invitation, share it, then confirm the code.
-- Keep finding devices on iPhone and iPad when one of them stops answering.
-- Keep text fields visible above the keyboard on Android and iOS.
+- Keep receiving after you close the window. On macOS and Windows, Dukto now stays in the menu bar or the system tray. On Linux, you can turn this on in Settings.
+- Quit Dukto from its icon in the menu bar or the system tray, or turn the option off in Settings to quit with the window.
+- Get a notification for each incoming request and each received transfer. On Android, you can accept or reject it there.
+- Receive on Android while you use another app. Turn on Receive in the background in Settings.
+- Scroll the list on a phone with your finger over the cards. To change the order, hold a card and then drag it.
+- Send every photo you choose on an iPhone, also when two of them have the same name.
+- See when the other device stops answering during a transfer.
+- Fixed: on Android, adding photos could send the files that were already on the card.
+- Fixed: on Android, the Back button could close Dukto with an error.
 
 ## Downloads
 
