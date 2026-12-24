@@ -168,7 +168,10 @@ describe("Android project configuration", () => {
 		const back = activity.match(/private fun stayOpenAfterBack\(\) \{([\s\S]*?)\n {2}\}\n/)?.[1];
 		// Neither the Android version nor the background option may skip it.
 		expect(back?.trim()).toStartWith("onBackPressedDispatcher.addCallback(");
-		expect(back).toMatch(/handleOnBackPressed\(\) \{\s*if \(moveTaskToBack\(false\)\) return\n/);
+		// True, or a window left under Dukto makes Back close it.
+		expect(back).toMatch(
+			/handleOnBackPressed\(\) \{\s*(?:\/\/[^\n]*\s*)*if \(moveTaskToBack\(true\)\) return\n/,
+		);
 	});
 
 	test("keeps target SDK 36", async () => {

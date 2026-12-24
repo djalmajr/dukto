@@ -210,7 +210,9 @@ class MainActivity : TauriActivity() {
       this,
       object : OnBackPressedCallback(true) {
         override fun handleOnBackPressed() {
-          if (moveTaskToBack(false)) return
+          // True: also when another window is under this one. Android 10 keeps the permission question
+          // there when the process ended with it open.
+          if (moveTaskToBack(true)) return
           isEnabled = false
           onBackPressedDispatcher.onBackPressed()
           isEnabled = true
