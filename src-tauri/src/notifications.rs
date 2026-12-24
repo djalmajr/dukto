@@ -332,12 +332,17 @@ fn reported_focus_counts(reported: bool, visible: bool, minimized: bool) -> bool
 
 fn focus_change(event: &RunEvent) -> Option<bool> {
     match event {
-        RunEvent::WindowEvent { label, event, .. } if label == MAIN_WINDOW => match event {
-            WindowEvent::Focused(focused) => Some(*focused),
-            #[cfg(target_os = "android")]
-            WindowEvent::Suspended => Some(false),
-            _ => None,
-        },
+        RunEvent::WindowEvent {
+            label,
+            event: WindowEvent::Focused(focused),
+            ..
+        } if label == MAIN_WINDOW => Some(*focused),
+        #[cfg(target_os = "android")]
+        RunEvent::WindowEvent {
+            label,
+            event: WindowEvent::Suspended,
+            ..
+        } if label == MAIN_WINDOW => Some(false),
         _ => None,
     }
 }
