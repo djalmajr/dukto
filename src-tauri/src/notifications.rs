@@ -286,11 +286,11 @@ fn show<R: Runtime>(
         crate::platform::desktop_notification::show(app, message, open_label, ended);
         return Ok(());
     }
-    // Only the notification server uses them.
-    let _ = (language, ended);
+    // Only the notification server uses them all.
+    let _ = (language, &ended);
     #[cfg(all(feature = "desktop", target_os = "windows"))]
     {
-        crate::platform::desktop_notification::show(app, message)
+        crate::platform::desktop_notification::show(app, message, ended.is_some())
     }
     #[cfg(not(all(feature = "desktop", target_os = "windows")))]
     notification(app)?
