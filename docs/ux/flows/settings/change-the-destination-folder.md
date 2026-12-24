@@ -32,3 +32,4 @@ New files go to the chosen folder, also after a restart.
 - **C4** A folder that cannot be used shows a message and the old folder stays.
 - **C5** The next transfer uses the new folder.
 - **C6** A long path shows its end, with the name of the folder, and the whole path in a tooltip.
+- **C7** On iPhone, where the folder is fixed, Settings says where the files are and offers no change.

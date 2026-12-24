@@ -160,6 +160,11 @@ function SettingsModal(props: SettingsModalProps) {
 		}
 	};
 
+	/** iOS offers no folder choice to the app, and its path says nothing to a person. */
+	const fixedDestination = () => props.currentPlatform === "ios";
+	const shownDestination = () =>
+		fixedDestination() ? t("destinationFolderInFiles") : props.destinationDir;
+
 	const changeDestination = async () => {
 		setChangingDestination(true);
 		setDestinationError(null);
@@ -268,17 +273,19 @@ function SettingsModal(props: SettingsModalProps) {
 											destinationSize.disconnect();
 											destinationSize.observe(element);
 										}}
-										title={props.destinationDir}
-										value={props.destinationDir}
+										title={shownDestination()}
+										value={shownDestination()}
 									/>
 								</TextField>
-								<Button
-									variant="outline"
-									disabled={changingDestination()}
-									onClick={() => void changeDestination()}
-								>
-									{changingDestination() ? t("saving") : t("change")}
-								</Button>
+								<Show when={!fixedDestination()}>
+									<Button
+										variant="outline"
+										disabled={changingDestination()}
+										onClick={() => void changeDestination()}
+									>
+										{changingDestination() ? t("saving") : t("change")}
+									</Button>
+								</Show>
 							</div>
 							<Show when={destinationError()}>
 								{(key) => <output class="block text-xs text-error-foreground">{t(key())}</output>}

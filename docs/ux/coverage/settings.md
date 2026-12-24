@@ -29,6 +29,7 @@ See [how to read this map](README.md).
 | C4 | gap | e2e |  |  | Return an error from the picker and read the message. |
 | C5 | gap | rust |  |  | Change the setting between two transfers through TransferServer. |
 | C6 | test | e2e | `tests/e2e/settings.e2e.ts` | `change-the-destination-folder: a long path shows the name of the folder` |  |
+| C7 | gap | e2e |  |  | Open Settings on an iPhone. Checked by hand in the iPhone simulator, because GitHub does not build the iOS app. |
 
 ## change-the-look-and-language
 
