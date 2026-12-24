@@ -14,7 +14,7 @@ Know why the iPhone must stay on Dukto to receive.
 
 ## Steps
 
-1. In Settings, **read Keep Dukto open to receive** → the text explains that iPhone pauses apps that are not on the screen. There is no switch.
+1. In Settings, **read Keep Dukto open to receive** → the text explains that the system pauses apps that are not on the screen. There is no switch.
 2. **Leave Dukto on the screen without touching it** → the screen does not turn off.
 3. **Open another app and return** → nearby devices appear again.
 

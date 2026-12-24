@@ -40,7 +40,7 @@
 	"receiveInBackground": "Receive in the background",
 	"receiveInBackgroundDescription": "Android shows a permanent notification while this is on.",
 	"keepOpen": "Keep Dukto open to receive",
-	"keepOpenDescription": "iPhone pauses apps that are not on the screen.",
+	"keepOpenDescription": "The system pauses apps that are not on the screen.",
 	"noDevices": "No devices found",
 	"noDevicesHint": "Make sure other devices are running Dukto on the same network",
 	"received": "Received",
