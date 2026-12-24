@@ -27,6 +27,8 @@ const github = "https://github.com/djalmajr/dukto";
 const releaseVersion = "0.2.6";
 const releaseDownloads = `${github}/releases/download/v${releaseVersion}`;
 const releaseNotes = `${github}/releases/tag/v${releaseVersion}`;
+const appStore = "https://apps.apple.com/app/id6813764742";
+const googlePlay = "https://play.google.com/store/apps/details?id=app.dukto";
 const releaseAsset = (filename: string) => `${releaseDownloads}/${filename}`;
 const inlineCodePattern =
 	/(--[a-z0-9-]+|acknowledged:\s*true|receive_error|\bsent\b|\bdukto(?:\.exe|-cli)?\b|\bPATH\b|\bWebView\b)/g;
@@ -91,12 +93,29 @@ function LinkButton(props: { href: string; children: JSX.Element; secondary?: bo
 		</Button>
 	);
 }
-function AssetLink(props: { href: string; ariaLabel: string; children: JSX.Element }) {
+function AssetLink(props: {
+	href: string;
+	ariaLabel: string;
+	external?: boolean;
+	children: JSX.Element;
+}) {
 	return (
 		<div class="asset-row">
 			<span>{props.children}</span>
-			<a class="asset-link" href={props.href} aria-label={props.ariaLabel} title={props.ariaLabel}>
-				<CloudDownload class="arrow-icon" aria-hidden="true" />
+			<a
+				class="asset-link"
+				href={props.href}
+				target={props.external ? "_blank" : undefined}
+				rel={props.external ? "noopener noreferrer" : undefined}
+				aria-label={props.ariaLabel}
+				title={props.ariaLabel}
+			>
+				<Show
+					when={props.external}
+					fallback={<CloudDownload class="arrow-icon" aria-hidden="true" />}
+				>
+					<IconExternalLink class="arrow-icon" aria-hidden="true" />
+				</Show>
 			</a>
 		</div>
 	);
@@ -703,9 +722,19 @@ function Docs(props: { guide: Guide }) {
 		</>
 	);
 }
+type DownloadPlatform = {
+	name: string;
+	icon: typeof IconApple;
+	format: string;
+	text: string;
+	architectures: {
+		label: string;
+		packages: { label: string; filename?: string; store?: string }[];
+	}[];
+};
 function Downloads() {
 	const { t, localPath } = useLocale();
-	const platforms = [
+	const platforms: DownloadPlatform[] = [
 		{
 			name: "macOS",
 			icon: IconApple,
@@ -721,6 +750,10 @@ function Downloads() {
 				{
 					label: t("Intel · x64"),
 					packages: [{ label: t("Baixar DMG"), filename: `dukto_${releaseVersion}_macos_x64.dmg` }],
+				},
+				{
+					label: t("Apple Silicon e Intel"),
+					packages: [{ label: t("Abrir a Mac App Store"), store: appStore }],
 				},
 			],
 		},
@@ -763,6 +796,30 @@ function Downloads() {
 							filename: `dukto_${releaseVersion}_linux_arm64.AppImage`,
 						},
 					],
+				},
+			],
+		},
+		{
+			name: "Android",
+			icon: IconAndroid,
+			format: "Google Play",
+			text: t("Instale pela loja e receba as atualizações por ela."),
+			architectures: [
+				{
+					label: t("Android 8 ou mais novo"),
+					packages: [{ label: t("Abrir o Google Play"), store: googlePlay }],
+				},
+			],
+		},
+		{
+			name: "iPhone · iPad",
+			icon: IconApple,
+			format: "App Store",
+			text: t("Na App Store, o nome do app é Dukto Share."),
+			architectures: [
+				{
+					label: t("iOS e iPadOS 15 ou mais novo"),
+					packages: [{ label: t("Abrir a App Store"), store: appStore }],
 				},
 			],
 		},
@@ -848,7 +905,8 @@ function Downloads() {
 													<For each={architecture.packages}>
 														{(pkg) => (
 															<AssetLink
-																href={releaseAsset(pkg.filename)}
+																href={pkg.store ?? releaseAsset(pkg.filename ?? "")}
+																external={pkg.store !== undefined}
 																ariaLabel={`${architecture.label}: ${pkg.label}`}
 															>
 																{pkg.label}

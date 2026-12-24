@@ -811,17 +811,22 @@ footer > div {
 }
 .download-grid {
 	display: grid;
-	grid-template-columns: repeat(3, minmax(0, 1fr));
+	grid-template-columns: repeat(6, minmax(0, 1fr));
 	align-items: start;
 	gap: 24px;
 }
 .download-card {
+	grid-column: span 2;
 	display: flex;
 	flex-direction: column;
 	padding: 30px;
 	background: var(--white);
 	border: 1px solid var(--line);
 	border-radius: 15px;
+}
+/* The phones share the second row. */
+.download-card:nth-child(n + 4) {
+	grid-column: span 3;
 }
 .download-os {
 	font-size: 37px;
@@ -1262,7 +1267,9 @@ footer > div {
 		grid-template-columns: 1fr;
 		gap: 16px;
 	}
-	.download-card {
+	.download-card,
+	.download-card:nth-child(n + 4) {
+		grid-column: auto;
 		padding: 26px;
 	}
 	.download-os {
