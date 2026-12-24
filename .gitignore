@@ -20,6 +20,7 @@ src-proto/dist
 # Rust
 src-tauri/target
 src-tauri/gen
+src-tauri/vendor/*/.tauri
 crates/*/target
 services/*/target
 

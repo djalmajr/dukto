@@ -118,6 +118,8 @@ public class FilePickerController: NSObject {
 		}
 		
 		// Dukto: two photos can have the same name, so each copy gets a folder of its own.
+		// The app clears dukto-selected-files when it starts.
+		directory.appendPathComponent("dukto-selected-files", isDirectory: true)
 		directory.appendPathComponent(UUID().uuidString, isDirectory: true)
 		try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
 
@@ -181,9 +183,11 @@ extension FilePickerController: PHPickerViewControllerDelegate {
 		}
 		var temporaryUrls: [URL] = []
 		var errorMessage: String?
+		// Dukto: the photos are loaded in parallel, and without this queue one could get lost.
+		let gather = DispatchQueue(label: "app.dukto.dialog.gather")
 		let dispatchGroup = DispatchGroup()
 		for result in results {
-			if errorMessage != nil {
+			if gather.sync(execute: { errorMessage != nil }) {
 				break
 			}
 			if result.itemProvider.hasItemConformingToTypeIdentifier(UTType.movie.identifier) {
@@ -193,20 +197,20 @@ extension FilePickerController: PHPickerViewControllerDelegate {
 						dispatchGroup.leave()
 					}
 					if let error = error {
-						errorMessage = error.localizedDescription
+						gather.sync { errorMessage = error.localizedDescription }
 						return
 					}
 					guard let url = url else {
-						errorMessage = "Unknown error"
+						gather.sync { errorMessage = "Unknown error" }
 						return
 					}
 					do {
 						// We have to make a copy of the file to the app sandbox here, as PHPicker returns an NSItemProvider with either an ephemeral file URL or content that is deleted after the completion handler.
 						// This is a different behavior from UIDocumentPicker, where the file can either be copied to the app sandbox or opened in place, and then accessed with `startAccessingSecurityScopedResource`.
 						let temporaryUrl = try self.saveTemporaryFile(url)
-						temporaryUrls.append(temporaryUrl)
+						gather.sync { temporaryUrls.append(temporaryUrl) }
 					} catch {
-						errorMessage = "Failed to create a temporary copy of the file"
+						gather.sync { errorMessage = "Failed to create a temporary copy of the file" }
 					}
 				})
 			} else if result.itemProvider.hasItemConformingToTypeIdentifier(UTType.image.identifier) {
@@ -216,28 +220,31 @@ extension FilePickerController: PHPickerViewControllerDelegate {
 						dispatchGroup.leave()
 					}
 					if let error = error {
-						errorMessage = error.localizedDescription
+						gather.sync { errorMessage = error.localizedDescription }
 						return
 					}
 					guard let url = url else {
-						errorMessage = "Unknown error"
+						gather.sync { errorMessage = "Unknown error" }
 						return
 					}
 					do {
 						// We have to make a copy of the file to the app sandbox here, as PHPicker returns an NSItemProvider with either an ephemeral file URL or content that is deleted after the completion handler.
 						// This is a different behavior from UIDocumentPicker, where the file can either be copied to the app sandbox or opened in place, and then accessed with `startAccessingSecurityScopedResource`.
 						let temporaryUrl = try self.saveTemporaryFile(url)
-						temporaryUrls.append(temporaryUrl)
+						gather.sync { temporaryUrls.append(temporaryUrl) }
 					} catch {
-						errorMessage = "Failed to create a temporary copy of the file"
+						gather.sync { errorMessage = "Failed to create a temporary copy of the file" }
 					}
 				})
 			} else {
-				errorMessage = "Unsupported file type identifier"
+				gather.sync { errorMessage = "Unsupported file type identifier" }
 			}
 		}
 		dispatchGroup.notify(queue: .main) {
 			if let errorMessage = errorMessage {
+				for url in temporaryUrls {
+					try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
+				}
 				self.plugin.onFilePickerEvent(.error(errorMessage))
 				return
 			}
