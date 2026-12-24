@@ -174,6 +174,39 @@ describe("Android project configuration", () => {
 		);
 	});
 
+	test("with an older WebView, the page gets only the space between the system bars", async () => {
+		expect(configure().ok).toBe(true);
+		const activity = await readFile(path.join(main, "java/app/dukto/MainActivity.kt"), "utf8");
+		const older = activity.match(/if \(!pageKnowsSystemBars\) \{([\s\S]*?)\n {6}\}\n/)?.[1];
+		expect(older).toContain("Type.systemBars() or WindowInsetsCompat.Type.displayCutout()");
+		expect(older).toContain(
+			"view.setPadding(covered.left, covered.top, covered.right, maxOf(covered.bottom, keyboard))",
+		);
+		// Consumed, or the page would reserve the space of a camera cutout again.
+		expect(older).toContain("WindowInsetsCompat.CONSUMED");
+		expect(activity).toContain("setBackgroundResource(R.color.dukto_page_background)");
+	});
+
+	test("the bars have the background of the page in both themes", async () => {
+		const css = await readFile(path.join(repository, "src", "styles", "solid-ui.css"), "utf8");
+		const pages = [...css.matchAll(/--background: ([\d.]+) ([\d.]+)% ([\d.]+)%;/g)].map((match) => {
+			const [hue, saturation, light] = match.slice(1).map(Number);
+			const range = (saturation / 100) * Math.min(light / 100, 1 - light / 100);
+			const channel = (offset) => {
+				const k = (offset + hue / 30) % 12;
+				const value = light / 100 - range * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+				return Math.round(value * 255);
+			};
+			return [0, 8, 4].map(channel);
+		});
+		expect(pages).toHaveLength(2);
+		for (const [index, folder] of ["values", "values-night"].entries()) {
+			const file = path.join(repository, "src-tauri/android/res", folder, "dukto_colors.xml");
+			const hex = (await readFile(file, "utf8")).match(/dukto_page_background">#(\w{6})</)?.[1];
+			expect(hex?.match(/../g)?.map((pair) => Number.parseInt(pair, 16))).toEqual(pages[index]);
+		}
+	});
+
 	test("keeps target SDK 36", async () => {
 		expect(configure().ok).toBe(true);
 		const file = path.join(root, "src-tauri", "gen", "android", "app", "build.gradle.kts");

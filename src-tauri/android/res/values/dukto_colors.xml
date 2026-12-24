@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="dukto_brand_blue">#2557D6</color>
+    <!-- The background of the page, --background in src/styles/solid-ui.css. -->
+    <color name="dukto_page_background">#FFFFFF</color>
 </resources>
