@@ -251,7 +251,7 @@ export const guides: Guide[] = [
 			},
 			{
 				title: "Policy updates",
-				text: "This policy is effective September 22, 2026. Material changes will be published on this page with an updated effective date.",
+				text: "This policy is effective December 25, 2026. Material changes will be published on this page with an updated effective date.",
 			},
 		],
 	},
