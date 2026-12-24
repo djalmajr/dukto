@@ -2,6 +2,20 @@
 
 [Flow](../flows/send/send-refused-or-expired.md)
 
+## 2026-12-24, 02:49 (UTC-3)
+
+| Field | Value |
+| --- | --- |
+| App | Commit `4558951` with another service name and the internet services off, real app with test data |
+| Content | `src` tree `05ecbeaf1c93`, `src-tauri/src` tree `deb3c48de477`, without the changes of the test copy |
+| Platform | iPhone 17 simulator |
+| Persona | `nearby-sender` |
+| Steps and time | 16 steps, 1460 s |
+| End | Partial: stopped at the time limit |
+| Triage | 6 findings, none confirmed, for the whole round |
+
+The refusal showed the failure and its reason, and Try again worked. A report that a request never expires was false: the 60-second limit is in the app that receives, and the test device was the command line, which waits up to 5 minutes. The round did not cover C2. A fixed test did, later: with a test device that refuses after 60 seconds, as the app does, the iPhone showed the failure at 60 seconds. Two requests for more detail in a failed card, its size and which of the two reasons, are product decisions. The round also covered `send-from-phone-library` and `change-selection-before-sending`, so the steps and the findings are of all of them.
+
 ## 2026-12-23, 20:53 (UTC-3)
 
 | Field | Value |

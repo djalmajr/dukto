@@ -2,6 +2,20 @@
 
 [Flow](../flows/send/change-selection-before-sending.md)
 
+## 2026-12-24, 02:49 (UTC-3)
+
+| Field | Value |
+| --- | --- |
+| App | Commit `4558951` with another service name and the internet services off, real app with test data |
+| Content | `src` tree `05ecbeaf1c93`, `src-tauri/src` tree `deb3c48de477`, without the changes of the test copy |
+| Platform | iPhone 17 simulator |
+| Persona | `nearby-sender` |
+| Steps and time | 16 steps, 1460 s |
+| End | Partial: stopped at the time limit |
+| Triage | 6 findings, none confirmed, for the whole round |
+
+Removing one photo and adding another changed the list and the total. Another round on the same day reported a total that did not match the rows, but the sum of the tool was wrong. The round also covered `send-from-phone-library` and `send-refused-or-expired`, so the steps and the findings are of all of them.
+
 ## 2026-12-23, 20:53 (UTC-3)
 
 | Field | Value |
