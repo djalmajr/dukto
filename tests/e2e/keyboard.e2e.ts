@@ -347,7 +347,8 @@ test("send-with-the-keyboard: the focus stays in the card when the used button l
 	const addFiles = async () => {
 		await actions.press("Enter");
 		await screen.getByRole("menuitem", "Add files").press("Enter");
-		await expect(screen.getByText("2 items · 8 B").first()).toBeVisible();
+		await expect(screen.getByRole("button", "Remove photo.jpg")).toBeVisible();
+		await expect(actions).toBeFocused();
 	};
 
 	await addFiles();
@@ -432,4 +433,9 @@ test("reorder-with-the-keyboard: each move keeps the focus and says the new posi
 	await screen.getByRole("button", "Settings").press("Enter");
 	await screen.getByRole("tab", "Português").tap();
 	await expect.poll(announced).toBe("Alpha@alpha movido para a posição 3 de 3");
+
+	await tauri.evalJs(
+		`window.__TAURI__.event.emit("peer:removed", "order-Gamma._dukto").then(() => true)`,
+	);
+	await expect.poll(announced).toBe("");
 });

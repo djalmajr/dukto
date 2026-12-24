@@ -1,4 +1,14 @@
-import { For, type JSX, Show, createMemo, createSignal, onCleanup, onMount } from "solid-js";
+import {
+	For,
+	type JSX,
+	Show,
+	createEffect,
+	createMemo,
+	createSignal,
+	on,
+	onCleanup,
+	onMount,
+} from "solid-js";
 import { Portal } from "solid-js/web";
 import { t } from "~/helpers/i18n";
 
@@ -49,6 +59,13 @@ export default function HostOrder(props: HostOrderProps) {
 		width: number;
 	}>();
 	const [lastMove, setLastMove] = createSignal<{ host: string; position: number; count: number }>();
+	// The position is of no use after a device joins or leaves.
+	createEffect(
+		on(
+			() => props.ids.length,
+			() => setLastMove(undefined),
+		),
+	);
 
 	function cancel(keepOrder = false) {
 		cancelAnimationFrame(frame);
