@@ -34,3 +34,5 @@ See [how to read this map](README.md).
 | C3 | test | rust | `src-tauri/src/state/settings.rs` | `save_and_load_roundtrip` |  |
 | C4 | test | unit | `src/routes/-helpers/peer-order.test.ts` | `a host disappearing during drag cannot insert or remove a different host` |  |
 | C5 | gap | unit |  |  | Make set_peer_order fail and check the message and the order. |
+| C6 | test | unit | `src/utils/hold-to-drag.test.ts` | `a finger that slides scrolls the list and starts no drag` | The rule only |
+| C6 | gap | e2e |  |  | Checked by hand on an Android 16 emulator and an iPhone simulator with 12 devices, because the end-to-end runner has no finger. |

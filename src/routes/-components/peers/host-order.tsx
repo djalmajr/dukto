@@ -11,6 +11,7 @@ import {
 } from "solid-js";
 import { Portal } from "solid-js/web";
 import { t } from "~/helpers/i18n";
+import { createHold } from "~/utils/hold-to-drag";
 
 interface HostOrderProps {
 	ids: string[];
@@ -74,17 +75,22 @@ export default function HostOrder(props: HostOrderProps) {
 		if (header?.isConnected) header.focus({ preventScroll: true });
 	}
 
+	function showPreview() {
+		if (!pointer) return;
+		setPreview({
+			id: pointer.id,
+			node: pointer.preview,
+			x: pointer.x - pointer.offsetX,
+			y: pointer.y - pointer.offsetY,
+			width: pointer.width,
+		});
+	}
+
 	function updateTarget() {
 		if (!pointer) return;
 		const bounds = list.getBoundingClientRect();
 		if (Math.abs(pointer.y - pointer.startY) >= 4 || preview()) {
-			setPreview({
-				id: pointer.id,
-				node: pointer.preview,
-				x: pointer.x - pointer.offsetX,
-				y: pointer.y - pointer.offsetY,
-				width: pointer.width,
-			});
+			showPreview();
 			if (!props.ids.includes(pointer.id)) {
 				cancel();
 				return;
@@ -131,6 +137,51 @@ export default function HostOrder(props: HostOrderProps) {
 		if (pointer) frame = requestAnimationFrame(track);
 	}
 
+	function begin(
+		id: string,
+		header: HTMLDivElement,
+		at: { pointerId: number; clientX: number; clientY: number },
+	) {
+		const card = header.parentElement;
+		if (!card) return;
+		const rect = card.getBoundingClientRect();
+		const snapshot = card.cloneNode(true) as HTMLElement;
+		// This is a visual snapshot, never another interactive host or drop target.
+		for (const element of [snapshot, ...snapshot.querySelectorAll("*")]) {
+			element.removeAttribute("id");
+			element.removeAttribute("data-peer-id");
+			element.removeAttribute("data-order-id");
+		}
+		setActive(id);
+		header.focus({ preventScroll: true });
+		list.setPointerCapture(at.pointerId);
+		setDraft([...props.ids]);
+		pointer = {
+			id,
+			x: at.clientX,
+			y: at.clientY,
+			startY: at.clientY,
+			lastY: at.clientY,
+			element: list,
+			header,
+			pointerId: at.pointerId,
+			preview: snapshot,
+			width: rect.width,
+			offsetX: at.clientX - rect.left,
+			offsetY: at.clientY - rect.top,
+		};
+		frame = requestAnimationFrame(track);
+	}
+
+	let resting: { id: string; header: HTMLDivElement } | undefined;
+	const hold = createHold((finger) => {
+		if (pointer || saving() || props.disabled) return;
+		if (!resting?.header.isConnected || !props.ids.includes(resting.id)) return;
+		begin(resting.id, resting.header, finger);
+		// The card lifts at once, to say that it can move now.
+		showPreview();
+	});
+
 	async function move(source: string, target: string, after: boolean) {
 		const focused = document.activeElement;
 		const moved = await props.onMove(source, target, after);
@@ -172,36 +223,15 @@ export default function HostOrder(props: HostOrderProps) {
 				// A portaled host menu can overlap another card. Its items own the gesture.
 				if (document.querySelector(".peer-actions-menu[data-expanded]")) return;
 				if (event.target.closest("button, a, input, [role=button]")) return;
-				const card = event.currentTarget.parentElement;
-				if (!card) return;
-				const rect = card.getBoundingClientRect();
-				const snapshot = card.cloneNode(true) as HTMLElement;
-				// This is a visual snapshot, never another interactive host or drop target.
-				for (const element of [snapshot, ...snapshot.querySelectorAll("*")]) {
-					element.removeAttribute("id");
-					element.removeAttribute("data-peer-id");
-					element.removeAttribute("data-order-id");
+				if (event.pointerType !== "mouse") {
+					resting = { id, header: event.currentTarget };
+					// A pen that leaves the list and lifts must still end the wait.
+					list.setPointerCapture(event.pointerId);
+					hold.down(event);
+					return;
 				}
 				event.preventDefault();
-				setActive(id);
-				event.currentTarget.focus({ preventScroll: true });
-				list.setPointerCapture(event.pointerId);
-				setDraft([...props.ids]);
-				pointer = {
-					id,
-					x: event.clientX,
-					y: event.clientY,
-					startY: event.clientY,
-					lastY: event.clientY,
-					element: list,
-					header: event.currentTarget,
-					pointerId: event.pointerId,
-					preview: snapshot,
-					width: rect.width,
-					offsetX: event.clientX - rect.left,
-					offsetY: event.clientY - rect.top,
-				};
-				frame = requestAnimationFrame(track);
+				begin(id, event.currentTarget, event);
 			},
 			onKeyDown: (event) => {
 				if (event.target !== event.currentTarget) return;
@@ -225,21 +255,37 @@ export default function HostOrder(props: HostOrderProps) {
 				cancel();
 			}
 		};
+		// The page scrolls under a finger, and the system opens a menu for one that rests, unless the
+		// finger holds a card.
+		const keepStill = (event: Event) => {
+			if (pointer && event.cancelable) event.preventDefault();
+		};
 		document.addEventListener("keydown", cancelOnEscape);
-		onCleanup(() => document.removeEventListener("keydown", cancelOnEscape));
+		list.addEventListener("touchmove", keepStill, { passive: false });
+		list.addEventListener("contextmenu", keepStill);
+		onCleanup(() => {
+			document.removeEventListener("keydown", cancelOnEscape);
+			list.removeEventListener("touchmove", keepStill);
+			list.removeEventListener("contextmenu", keepStill);
+		});
 	});
-	onCleanup(() => cancel());
+	onCleanup(() => {
+		hold.cancel();
+		cancel();
+	});
 	return (
 		<div
 			ref={list}
 			class="space-y-2 touch:space-y-2.5"
 			onPointerMove={(event) => {
+				hold.move(event);
 				if (pointer?.pointerId === event.pointerId) {
 					pointer.x = event.clientX;
 					pointer.y = event.clientY;
 				}
 			}}
 			onPointerUp={async (event) => {
+				hold.up(event);
 				if (!pointer || pointer.pointerId !== event.pointerId) return;
 				pointer.x = event.clientX;
 				pointer.y = event.clientY;
@@ -264,9 +310,11 @@ export default function HostOrder(props: HostOrderProps) {
 				}
 			}}
 			onPointerCancel={(event) => {
+				hold.up(event);
 				if (pointer?.pointerId === event.pointerId) cancel();
 			}}
 			onLostPointerCapture={(event) => {
+				hold.up(event);
 				if (pointer?.pointerId === event.pointerId) cancel();
 			}}
 		>

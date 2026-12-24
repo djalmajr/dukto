@@ -70,7 +70,7 @@ Use peers to obtain the current receiver ID. If discovery is unavailable, test a
 
 ## Window and ordering
 
-- Drag the host header to reorder the list. Confirm the list swaps positions as the preview passes other hosts.
+- Drag the host header to reorder the list. On a phone, hold the header until the card lifts, then drag it. A finger that slides without holding must scroll the list. Confirm the list swaps positions as the preview passes other hosts.
 - Drop to save the order; press Escape to restore the prior order.
 - Confirm progress rows, menus, and drafts remain attached to the correct host.
 - Test at widths of 480, 600, and 640 pixels. Check long names, menus, and previews without horizontal scrolling.

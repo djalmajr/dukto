@@ -14,7 +14,7 @@ Keep the devices that are used most at the top.
 
 ## Steps
 
-1. **Drag the header of a card** → a preview follows the pointer and the list opens space for it.
+1. **Drag the header of a card** (on a phone, hold it first) → a preview follows the pointer and the list opens space for it.
 2. **Drop it above another card** → the new order stays.
 3. **Drag again and press Escape** → the previous order returns.
 4. **Close and open Dukto** → the saved order is still used.
@@ -30,3 +30,4 @@ The chosen order is kept, also for devices that are away.
 - **C3** The order survives a restart, and an absent device returns to its place.
 - **C4** A device that leaves during a drag does not change the other devices.
 - **C5** When the order cannot be saved, "Could not save the order of the devices. Please try again." is shown and the old order returns.
+- **C6** On a phone, a finger that slides over a card scrolls the list and never changes the order.

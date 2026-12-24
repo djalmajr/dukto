@@ -397,7 +397,7 @@ function PeerCard(props: PeerCardProps) {
 				classList={{
 					"rounded-b-xl": !isExpanded(),
 					"data-[active=true]:bg-accent": !props.dropHighlight,
-					"touch-none select-none cursor-grab active:cursor-grabbing":
+					"touch-pan-y select-none cursor-grab active:cursor-grabbing":
 						props.headerDrag?.tabIndex === 0,
 				}}
 			>
