@@ -52,7 +52,7 @@ export const guides: Guide[] = [
 		sections: [
 			{
 				title: "Availability",
-				text: "Check GitHub Releases for published installers and supported architectures. A download is available only when it appears in a release.",
+				text: "Dukto is on Google Play for Android and on the App Store for iPhone, iPad, and Mac. GitHub Releases has the installers for macOS, Windows, and Linux, and the CLI.",
 				link: {
 					label: "GitHub Releases",
 					href: "https://github.com/djalmajr/dukto/releases",
@@ -61,7 +61,12 @@ export const guides: Guide[] = [
 			},
 			{
 				title: "macOS",
-				text: "Open the DMG and move Dukto to Applications. Choose the build for Apple Silicon or Intel. Local evaluation builds may not be signed or notarized by Apple.",
+				text: "Install Dukto Share from the Mac App Store, or open the DMG from GitHub Releases and move Dukto to Applications. For the DMG, choose the build for Apple Silicon or Intel.",
+				link: {
+					label: "Mac App Store",
+					href: "https://apps.apple.com/app/id6813764742",
+					external: true,
+				},
 			},
 			{
 				title: "Windows",
@@ -74,11 +79,21 @@ export const guides: Guide[] = [
 			},
 			{
 				title: "Android",
-				text: "When an Android build is published, use the package and installation instructions listed in GitHub Releases. Android may ask you to approve installation from the download source.",
+				text: "Install Dukto from Google Play. It needs Android 8 or later, and updates come from the store.",
+				link: {
+					label: "Google Play",
+					href: "https://play.google.com/store/apps/details?id=app.dukto",
+					external: true,
+				},
 			},
 			{
-				title: "iOS",
-				text: "When an iOS build is published, use the distribution method listed in GitHub Releases. Follow the release instructions for TestFlight or a signed build.",
+				title: "iPhone and iPad",
+				text: "Install Dukto Share from the App Store. It needs iOS or iPadOS 15 or later, and updates come from the store.",
+				link: {
+					label: "App Store",
+					href: "https://apps.apple.com/app/id6813764742",
+					external: true,
+				},
 			},
 			{
 				title: "Use the dukto command",
