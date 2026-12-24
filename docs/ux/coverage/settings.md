@@ -29,6 +29,8 @@ See [how to read this map](README.md).
 | C4 | gap | e2e |  |  | Return an error from the picker and read the message. |
 | C5 | gap | rust |  |  | Change the setting between two transfers through TransferServer. |
 | C6 | test | e2e | `tests/e2e/settings.e2e.ts` | `change-the-destination-folder: a long path shows the name of the folder` |  |
+| C7 | test | unit | `src/helpers/destination-directory.test.ts` | `only iPhone and iPad have a fixed destination folder` | The rule |
+| C7 | test | contract | `src/routes/-components/settings/settings-modal.test.ts` | `shows the folder of the Files app and no Change where the destination is fixed` |  |
 | C7 | gap | e2e |  |  | Open Settings on an iPhone. Checked by hand in the iPhone simulator, because GitHub does not build the iOS app. |
 
 ## change-the-look-and-language

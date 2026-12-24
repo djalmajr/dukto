@@ -13,6 +13,7 @@ import { Tabs, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import { TextField, TextFieldInput } from "~/components/ui/text-field";
 import Toast from "~/components/ui/toast";
 import type { AppUpdateErrorCode, AppUpdateStatus } from "~/helpers/app-update-controller";
+import { supportsDestinationSelection } from "~/helpers/destination-directory";
 import { t } from "~/helpers/i18n";
 import { nativeErrorKey } from "~/helpers/native-error";
 import type { NotificationChange } from "~/helpers/notification-permission";
@@ -160,10 +161,9 @@ function SettingsModal(props: SettingsModalProps) {
 		}
 	};
 
-	/** iOS offers no folder choice to the app, and its path says nothing to a person. */
-	const fixedDestination = () => props.currentPlatform === "ios";
+	const canChangeDestination = () => supportsDestinationSelection(props.currentPlatform);
 	const shownDestination = () =>
-		fixedDestination() ? t("destinationFolderInFiles") : props.destinationDir;
+		canChangeDestination() ? props.destinationDir : t("destinationFolderInFiles");
 
 	const changeDestination = async () => {
 		setChangingDestination(true);
@@ -277,7 +277,7 @@ function SettingsModal(props: SettingsModalProps) {
 										value={shownDestination()}
 									/>
 								</TextField>
-								<Show when={!fixedDestination()}>
+								<Show when={canChangeDestination()}>
 									<Button
 										variant="outline"
 										disabled={changingDestination()}

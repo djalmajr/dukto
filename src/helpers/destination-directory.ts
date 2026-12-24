@@ -7,6 +7,11 @@ interface AndroidDestinationEvent {
 	error: string | null;
 }
 
+/** iOS gives apps no folder choice, so the files always go to the folder of Dukto in the Files app. */
+export function supportsDestinationSelection(currentPlatform: string): boolean {
+	return currentPlatform !== "ios";
+}
+
 export async function pickDestinationDirectory(currentPlatform: string): Promise<string | null> {
 	if (currentPlatform === "android") {
 		return new Promise<string | null>((resolve, reject) => {

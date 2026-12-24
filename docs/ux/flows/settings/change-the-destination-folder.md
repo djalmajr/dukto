@@ -18,7 +18,8 @@ Save received files in another place.
 2. **Cancel it** → the folder does not change.
 3. **Choose another folder** → the field shows it.
 4. **Receive a file** → it is in the new folder.
-5. On a phone, **choose a folder that cannot be written** → a message asks for a writable folder.
+5. On Android, **choose a folder that cannot be written** → a message asks for a writable folder.
+6. On iPhone and iPad, **open Settings** → the field names the folder in the Files app, and there is no Change.
 
 ## Expected result
 
