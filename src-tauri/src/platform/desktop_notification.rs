@@ -235,8 +235,13 @@ mod toast {
     use crate::platform::desktop_lifecycle::show_main_window_from_notification;
 
     /// Show a notification that looks like the ones of the plugin. Windows
-    /// calls the handler only while the app runs.
-    pub fn show<R: Runtime>(app: &AppHandle<R>, message: Message) -> Result<(), String> {
+    /// calls the handler only while the app runs. A request waits for an answer,
+    /// so its notification stays on the screen for longer.
+    pub fn show<R: Runtime>(
+        app: &AppHandle<R>,
+        message: Message,
+        is_request: bool,
+    ) -> Result<(), String> {
         let exe = tauri::utils::platform::current_exe().map_err(|error| error.to_string())?;
         let app_id = if exe.parent().is_some_and(is_build_folder) {
             Toast::POWERSHELL_APP_ID
@@ -249,7 +254,11 @@ mod toast {
             .text1("")
             .text2(&message.body)
             .sound(None)
-            .duration(Duration::Short)
+            .duration(if is_request {
+                Duration::Long
+            } else {
+                Duration::Short
+            })
             .on_activated(move |_| {
                 show_main_window_from_notification(&clicked, None);
                 Ok(())

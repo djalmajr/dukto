@@ -13,6 +13,7 @@ use crate::state::app_state::AppState;
 
 const MAIN_WINDOW: &str = "main";
 const TRAY_ID: &str = "main";
+const TRAY_NAME: &str = "Dukto";
 const OPEN_ITEM: &str = "open";
 const QUIT_ITEM: &str = "quit";
 const TRAY_UNAVAILABLE: &str = "tray unavailable";
@@ -72,6 +73,8 @@ impl<R: Runtime> DesktopTray<R> {
         let menu = Menu::with_items(app, &[&open, &quit])?;
 
         let builder = TrayIconBuilder::with_id(TRAY_ID)
+            // The only name that Windows shows and tells screen readers.
+            .tooltip(TRAY_NAME)
             .menu(&menu)
             .show_menu_on_left_click(!cfg!(target_os = "windows"))
             .on_menu_event(|app, event| match event.id().as_ref() {

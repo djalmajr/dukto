@@ -29,7 +29,7 @@ See [how to read this map](README.md).
 | C2 | gap | e2e |  |  | Hide and minimize the window, then use the menu. |
 | C3 | test | rust | `src-tauri/src/discovery/mdns.rs` | `explicit_shutdown_announces_peer_removal` | The announcement; skipped on CI |
 | C3 | gap | e2e |  |  | Quit from the menu and check the process. |
-| C4 | gap | e2e |  |  | Start the app twice on Windows and Linux. |
+| C4 | gap | e2e |  |  | Start the app twice on Windows and Linux. Done by hand on Windows 11. |
 
 ## close-the-window-and-quit
 
@@ -66,7 +66,7 @@ See [how to read this map](README.md).
 | C4 | test | rust | `src-tauri/src/notifications.rs` | `markup_is_escaped_once` |  |
 | C4 | test | rust | `src-tauri/src/notifications.rs` | `long_names_are_cut_to_64_characters_each` |  |
 | C5 | test | rust | `src-tauri/src/transfer/server.rs` | `click_shows_the_window_and_does_not_answer` | With a test notification server, on Linux |
-| C5 | gap | e2e |  |  | Select a real notification with the window hidden. Done by hand on macOS and Linux, not yet on Windows. |
+| C5 | gap | e2e |  |  | Select a real notification with the window hidden. Done by hand on macOS, Linux, and Windows 11. |
 | C6 | test | rust | `src-tauri/src/transfer/server.rs` | `slow_notifications_do_not_delay_the_transfer` |  |
 | C6 | test | rust | `src-tauri/src/transfer/server.rs` | `failing_notifications_do_not_affect_the_transfer` |  |
 
