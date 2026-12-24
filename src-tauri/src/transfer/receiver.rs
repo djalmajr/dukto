@@ -625,7 +625,7 @@ mod tests {
                 &mut send,
                 &mut recv,
                 &mut noise,
-                &[source.clone()],
+                std::slice::from_ref(&source),
                 "large-file-roundtrip",
                 &identity,
                 |progress| sender_progress = progress.bytes_sent,

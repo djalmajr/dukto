@@ -351,11 +351,11 @@ impl RemoteSessionRegistry {
         let mut sessions = self.sessions.lock().unwrap();
         let expired_ids = sessions
             .iter()
-            .filter_map(|(session_id, session)| {
-                (session.view.status.expires_with_invitation()
-                    && now_unix >= session.view.expires_at_unix)
-                    .then(|| session_id.clone())
+            .filter(|(_, session)| {
+                session.view.status.expires_with_invitation()
+                    && now_unix >= session.view.expires_at_unix
             })
+            .map(|(session_id, _)| session_id.clone())
             .collect::<Vec<_>>();
 
         expired_ids

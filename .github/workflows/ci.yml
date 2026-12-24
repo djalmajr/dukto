@@ -37,6 +37,10 @@ jobs:
       - run: bun run site:build
       - run: node scripts/check-site.mjs
       - run: cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
+      # Only unused code fails here. The Rust version changes by itself, and a new
+      # rule of another kind should not stop an unrelated pull request.
+      - name: Refuse unused code in the command-line tool
+        run: cargo rustc --manifest-path src-tauri/Cargo.toml --no-default-features --features cli --lib --profile check --locked -- -D unused
       - run: cargo test --manifest-path src-tauri/Cargo.toml --no-default-features --features cli --locked
       - run: cargo build --manifest-path src-tauri/Cargo.toml --no-default-features --features cli --bin dukto-cli --locked
       - run: node scripts/test-cli.mjs
@@ -65,6 +69,9 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
       - name: Compile the desktop app and all Rust targets
         run: cargo check --manifest-path src-tauri/Cargo.toml --features desktop --all-targets --locked
+      - name: Refuse unused code in the desktop app
+        if: runner.os == 'Linux'
+        run: cargo rustc --manifest-path src-tauri/Cargo.toml --features desktop --lib --profile check --locked -- -D unused
       - name: Test desktop core and transports without hosted-runner multicast discovery
         run: >-
           cargo test --manifest-path src-tauri/Cargo.toml --features desktop --locked --

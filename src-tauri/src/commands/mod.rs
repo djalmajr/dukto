@@ -52,6 +52,8 @@ pub fn set_destination_dir(state: State<'_, AppState>, path: String) -> Result<(
     Ok(())
 }
 
+// The replacement is another plugin, with its own permissions on each system.
+#[allow(deprecated)]
 #[tauri::command]
 pub fn open_destination_directory(
     app_handle: tauri::AppHandle,
