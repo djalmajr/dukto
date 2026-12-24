@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -184,7 +184,31 @@ describe("Android project configuration", () => {
 		);
 		// Consumed, or the page would reserve the space of a camera cutout again.
 		expect(older).toContain("WindowInsetsCompat.CONSUMED");
-		expect(activity).toContain("setBackgroundResource(R.color.dukto_page_background)");
+		expect(activity).toContain(
+			"if (!pageKnowsSystemBars) content.setBackgroundResource(R.color.dukto_page_background)",
+		);
+		expect(activity).toContain("val pageKnowsSystemBars = pageKnowsSystemBars()");
+		expect(activity).toMatch(/warnAboutOldWebView\(\)\s+keepContentVisible\(\)/);
+
+		const check = await readFile(path.join(main, "java/app/dukto/WebViewCheck.kt"), "utf8");
+		expect(check).toContain("FIRST_VERSION_WITH_SYSTEM_BARS = 140");
+		expect(check).toContain('Regex("""Chrome/(\\d+)""")');
+		expect(check).toContain(
+			"(chromiumVersion() ?: FIRST_VERSION_WITH_SYSTEM_BARS) >= FIRST_VERSION_WITH_SYSTEM_BARS",
+		);
+	});
+
+	test("no comment of an Android resource has two hyphens, which stops the build", async () => {
+		const resources = path.join(repository, "src-tauri/android/res");
+		const files = (await readdir(resources, { recursive: true })).filter((file) =>
+			file.endsWith(".xml"),
+		);
+		expect(files).toContain(path.join("values", "dukto_colors.xml"));
+		for (const file of files) {
+			const xml = await readFile(path.join(resources, file), "utf8");
+			for (const [, comment] of xml.matchAll(/<!--([\s\S]*?)-->/g))
+				expect(comment).not.toContain("--");
+		}
 	});
 
 	test("the bars have the background of the page in both themes", async () => {

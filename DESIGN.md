@@ -19,7 +19,7 @@ The dismiss, stop, and close buttons stay 28 pixels on touch layouts and extend 
 
 Buttons have two main styles. The primary button is the main action of a screen or dialog, and there is at most one. Outlined buttons cover everything else and use the card surface. In a pair, the outlined button comes first and both share the available width.
 
-The page covers the whole screen on touch layouts, including the area behind the status bar, so every edge must add the matching `safe-area-inset` value.
+The page covers the whole screen on touch layouts, including the area behind the status bar, so every edge must add the matching `safe-area-inset` value. With an Android WebView older than 140, the activity reserves that space instead and the insets are zero.
 
 ## Window and title bar
 
