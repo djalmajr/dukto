@@ -11,6 +11,7 @@
 - Fixed: sending to a device with a slow disk could show a failure after the files arrived.
 - Fixed: on Android, adding photos could send the files that were already on the card.
 - Fixed: on Android, the Back button could close Dukto with an error.
+- Fixed: on some older Android phones, the system bars could cover the buttons of Dukto.
 
 ## Downloads
 
