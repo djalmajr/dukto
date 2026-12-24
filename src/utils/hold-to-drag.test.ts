@@ -72,3 +72,39 @@ test("a second touch waits its whole time", async () => {
 	await after(200);
 	expect(held).toStrictEqual([2]);
 });
+
+test("a second finger takes the place of the first, which never starts the drag", async () => {
+	const { held, hold } = start();
+	hold.down(at(100, 100));
+	hold.down(at(300, 300, 2));
+	await after(HOLD * 3);
+	expect(held).toStrictEqual([2]);
+});
+
+test("a second finger does not inherit the time of the first", async () => {
+	const held: number[] = [];
+	const hold = createHold((finger) => held.push(finger.pointerId), 200);
+	hold.down(at(100, 100));
+	await after(120);
+	hold.down(at(300, 300, 2));
+	await after(120);
+	expect(held).toStrictEqual([]);
+});
+
+test("a finger that slides sideways starts no drag", async () => {
+	const { held, hold } = start();
+	hold.down(at(100, 100));
+	hold.move(at(112, 100));
+	await after(HOLD * 3);
+	expect(held).toStrictEqual([]);
+});
+
+test("the usual wait is long enough for a slide and short enough for a person", async () => {
+	const held: number[] = [];
+	const hold = createHold((finger) => held.push(finger.pointerId));
+	hold.down(at(100, 100));
+	await after(250);
+	expect(held).toStrictEqual([]);
+	await after(500);
+	expect(held).toStrictEqual([1]);
+});

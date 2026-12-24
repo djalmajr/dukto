@@ -225,6 +225,8 @@ export default function HostOrder(props: HostOrderProps) {
 				if (event.target.closest("button, a, input, [role=button]")) return;
 				if (event.pointerType !== "mouse") {
 					resting = { id, header: event.currentTarget };
+					// A pen that leaves the list and lifts must still end the wait.
+					list.setPointerCapture(event.pointerId);
 					hold.down(event);
 					return;
 				}
@@ -312,8 +314,7 @@ export default function HostOrder(props: HostOrderProps) {
 				if (pointer?.pointerId === event.pointerId) cancel();
 			}}
 			onLostPointerCapture={(event) => {
-				// The card loses the finger to the list when the drag starts.
-				if (event.target !== event.currentTarget) return;
+				hold.up(event);
 				if (pointer?.pointerId === event.pointerId) cancel();
 			}}
 		>
