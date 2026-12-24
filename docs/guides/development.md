@@ -36,7 +36,7 @@ The test app stays apart from the Dukto that you use. The `e2e` Cargo feature an
 | `DUKTO_E2E_DESTINATION_DIR` | The absolute path of the folder for received files |
 | `DUKTO_E2E_DISCOVERY` | `off`, the default, neither announces the app nor looks for devices. `lan` uses the network. |
 
-On macOS, the window stays almost entirely off the screen, in the bottom right corner, and never takes the focus. Keep the screen unlocked during the run, because macOS stops drawing the page of a locked screen.
+On macOS, the window stays almost entirely off the screen, in the bottom right corner, and never takes the focus. Keep the screen unlocked during the run, because macOS stops drawing the page of a locked screen. On Linux, the window opens on the current desktop and can take the focus.
 
 Start the title of each test with the ID of its flow in the [usage catalog](../ux/README.md). The log of the builds and of the app is in `.tmp/e2e-tauri`.
 

@@ -836,6 +836,31 @@ mod tests {
         assert_eq!(*harness.events.lock().unwrap(), ACCEPTED_EVENTS);
     }
 
+    /// The other order of the test above. It takes a minute too.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn answer_just_after_it_expires_does_not_count() {
+        let mut harness = android();
+        let sender = harness.send("one", 5);
+        harness.wait_for_request("one").await;
+        tokio::time::sleep(REQUEST_TIMEOUT - Duration::from_secs(2)).await;
+        // The deadline waits for the lock first, and the answer comes behind it.
+        let pending = harness.server.pending.lock().await;
+        tokio::time::sleep(Duration::from_secs(4)).await;
+        let server = harness.server.clone();
+        let answer = tokio::spawn(async move { server.respond("one", true).await });
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        assert!(!answer.is_finished());
+        drop(pending);
+
+        assert!(!answer.await.unwrap());
+        assert!(!sender.await.unwrap());
+        harness.wait_for_end().await;
+        let events = harness.events.lock().unwrap().clone();
+        assert_eq!(events, ["transfer:incoming", "transfer:rejected"]);
+        // Nothing is left that would block an update.
+        assert!(harness.server.registry.begin_update().await.is_ok());
+    }
+
     #[tokio::test(flavor = "multi_thread")]
     async fn request_notification_goes_away_when_the_sender_leaves() {
         let mut harness = android();
@@ -876,6 +901,8 @@ mod tests {
         let events = harness.events.lock().unwrap().clone();
         assert_eq!(events, ["transfer:incoming", "transfer:rejected"]);
         assert!(!harness.server.respond("one", true).await);
+        // Nothing is left that would block an update.
+        assert!(harness.server.registry.begin_update().await.is_ok());
     }
 
     #[tokio::test(flavor = "multi_thread")]

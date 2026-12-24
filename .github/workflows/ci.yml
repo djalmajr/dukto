@@ -44,6 +44,10 @@ jobs:
       - run: cargo test --manifest-path src-tauri/Cargo.toml --no-default-features --features cli --locked
       - run: cargo build --manifest-path src-tauri/Cargo.toml --no-default-features --features cli --bin dukto-cli --locked
       - run: node scripts/test-cli.mjs
+      - name: Test the invitation server and the authorization that it shares
+        run: |
+          cargo test --manifest-path crates/dukto-admission/Cargo.toml --locked
+          cargo test --manifest-path services/dukto-gateway/Cargo.toml --locked
 
   desktop-platforms:
     name: Desktop (${{ matrix.os }})
