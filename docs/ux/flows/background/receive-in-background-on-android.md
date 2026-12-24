@@ -32,3 +32,4 @@ The request arrives although Dukto is not on the screen.
 - **C4** A request arrives while another app is on the screen.
 - **C5** Accept and Reject on the notification answer only their own request, and only the first answer counts.
 - **C6** After an answer on the notification, the dialog in Dukto stops asking.
+- **C7** Going back from the first screen leaves Dukto open, and requests still arrive.

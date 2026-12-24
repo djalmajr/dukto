@@ -1,4 +1,4 @@
-import { Outlet, createRootRoute, useNavigate, useSearch } from "@tanstack/solid-router";
+import { Outlet, createRootRoute } from "@tanstack/solid-router";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { platform } from "@tauri-apps/plugin-os";
 import { Show, createEffect, createSignal, on, onCleanup, onMount } from "solid-js";
@@ -7,6 +7,7 @@ import { Button } from "~/components/ui/button";
 import Toast from "~/components/ui/toast";
 import WindowControls from "~/components/window-controls";
 import { pickDestinationDirectory } from "~/helpers/destination-directory";
+import { createDialogRoute } from "~/helpers/dialog-route";
 import { changeLanguage, language, t } from "~/helpers/i18n";
 import { openDestinationDirectory } from "~/helpers/open-destination-directory";
 import { pageLanguage } from "~/helpers/page-language";
@@ -60,12 +61,8 @@ function RootLayout() {
 	const isWindows = currentPlatform === "windows";
 	const isMac = currentPlatform === "macos";
 	const isMobile = currentPlatform === "android" || currentPlatform === "ios";
-	const navigate = useNavigate();
-	const search = useSearch({ strict: false });
-	const showSettings = () =>
-		(search() as { internet?: boolean; settings?: boolean }).settings === true;
-	const showInternetPeer = () =>
-		(search() as { internet?: boolean; settings?: boolean }).internet === true;
+	const dialog = createDialogRoute();
+	const showSettings = () => dialog.shown() === "settings";
 	const [destinationOpenFailed, setDestinationOpenFailed] = createSignal(false);
 	let destinationOpenTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -135,10 +132,7 @@ function RootLayout() {
 			class="text-muted-foreground hover:bg-muted-foreground/10"
 			onClick={(event) => {
 				focusPressed(event);
-				navigate({
-					to: "/",
-					search: { internet: showInternetPeer() ? undefined : true, settings: undefined },
-				});
+				void dialog.show(dialog.shown() === "internet" ? undefined : "internet");
 			}}
 			title={t("addInternetPeer")}
 			aria-label={t("addInternetPeer")}
@@ -198,10 +192,7 @@ function RootLayout() {
 					class="text-muted-foreground hover:bg-muted-foreground/10"
 					onClick={(event) => {
 						focusPressed(event);
-						navigate({
-							to: "/",
-							search: { internet: undefined, settings: showSettings() ? undefined : true },
-						});
+						void dialog.show(showSettings() ? undefined : "settings");
 					}}
 					title={t("settings")}
 					aria-label={t("settings")}
@@ -247,7 +238,7 @@ function RootLayout() {
 				onCheckForUpdates={() => appUpdates.checkForUpdates(false)}
 				onChangeNotifications={notificationPermission.change}
 				onChangeRunInBackground={notificationPermission.changeBackground}
-				onClose={() => navigate({ to: "/", search: { internet: undefined, settings: undefined } })}
+				onClose={() => void dialog.show(undefined)}
 			/>
 			<UpdateAvailableDialog />
 			<Toast open={destinationOpenFailed()}>{t("destinationFolderOpenFailed")}</Toast>

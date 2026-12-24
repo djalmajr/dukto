@@ -81,3 +81,5 @@ See [how to read this map](README.md).
 | C1 | test | unit | `src/helpers/privacy-policy.test.ts` | `privacy policy uses the native Android intent and the desktop shell opener` |  |
 | C2 | gap | e2e |  |  | Make the opener fail and read the message. |
 | C3 | gap | e2e |  |  | Use the three ways and check that the list is shown. |
+| C4 | test | unit | `src/helpers/dialog-step.test.ts` | `Back never opens a dialog that was closed` | The rule, also for the internet dialog |
+| C4 | gap | e2e |  |  | Checked by hand on an Android 16 emulator, because the end-to-end runner has no Back. |
