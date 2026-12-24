@@ -53,4 +53,18 @@ describe("settings modal organization", () => {
 		expect(source).toContain('t("upToDate")');
 		expect(source).not.toContain('case "upToDate"');
 	});
+
+	test("shows the folder of the Files app and no Change where the destination is fixed", () => {
+		// Mutation captured: always showing Change brings back a button that can only fail on iPhone.
+		expect(source).toContain(
+			"const canChangeDestination = () => supportsDestinationSelection(props.currentPlatform)",
+		);
+		expect(source).toMatch(
+			/canChangeDestination\(\) \? props\.destinationDir : t\("destinationFolderInFiles"\)/,
+		);
+		expect(source).toContain("value={shownDestination()}");
+		expect(source).toMatch(
+			/<Show when=\{canChangeDestination\(\)\}>\s*<Button[^>]*[\s\S]*?void changeDestination\(\)/,
+		);
+	});
 });

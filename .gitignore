@@ -3,6 +3,8 @@
 !.env.example
 
 # Temporary files
+.e2e/
+.tmp/
 .cache
 .dirinfo
 .tanstack
@@ -18,6 +20,7 @@ src-proto/dist
 # Rust
 src-tauri/target
 src-tauri/gen
+src-tauri/vendor/*/.tauri
 crates/*/target
 services/*/target
 
@@ -49,3 +52,4 @@ app-icon.png
 # CLAUDE.md files (except root)
 **/CLAUDE.md
 !/CLAUDE.md
+.tear-failures/

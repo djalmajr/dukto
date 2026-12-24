@@ -18,6 +18,7 @@ interface PeerListProps {
 	onAddFolders?: (peer: PeerInfo) => void;
 	onAddMedia?: (peer: PeerInfo) => void;
 	getExpandedContent?: (peer: PeerInfo) => JSX.Element | undefined;
+	getSelectionSummary?: (peerId: string) => string;
 	getTransfers?: (peerId: string) => TransferSlot[] | undefined;
 	actionsDisabled?: boolean;
 	dropTargetId?: string;
@@ -144,6 +145,7 @@ function PeerList(props: PeerListProps) {
 										headerDrag={header}
 										transfers={props.getTransfers?.(id)}
 										expandedContent={expandedContent()}
+										selectionSummary={props.getSelectionSummary?.(id)}
 										dropTargetEnabled={!!availablePeer()}
 										dropHighlight={!!availablePeer() && props.dropTargetId === id}
 										actionsDisabled={props.actionsDisabled || !availablePeer()}

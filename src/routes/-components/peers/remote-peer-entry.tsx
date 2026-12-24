@@ -1,4 +1,3 @@
-import { useNavigate, useSearch } from "@tanstack/solid-router";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrent, onOpenUrl } from "@tauri-apps/plugin-deep-link";
 import { platform } from "@tauri-apps/plugin-os";
@@ -14,6 +13,7 @@ import {
 } from "~/components/ui/dialog";
 import { TextField, TextFieldInput, TextFieldLabel } from "~/components/ui/text-field";
 import Toast from "~/components/ui/toast";
+import { createDialogRoute } from "~/helpers/dialog-route";
 import { t } from "~/helpers/i18n";
 import { isMobilePlatform } from "~/helpers/mobile-platform";
 import { nativeErrorKey } from "~/helpers/native-error";
@@ -35,7 +35,7 @@ import {
 	releaseSelectedFiles,
 	sendToInternetSession,
 } from "~/helpers/tauri";
-import SendPreview from "~/routes/-components/transfers/send-preview";
+import SendPreview, { selectionSummary } from "~/routes/-components/transfers/send-preview";
 import { retrySendTransfer, startSendTransfer } from "~/routes/-stores/transfers";
 import type { PeerIdentity } from "~/stores/peers";
 import CarbonCircleDash from "~icons/carbon/circle-dash";
@@ -67,8 +67,7 @@ interface RemotePeerEntryProps {
 }
 
 function RemotePeerEntry(props: RemotePeerEntryProps) {
-	const navigate = useNavigate();
-	const search = useSearch({ strict: false });
+	const dialog = createDialogRoute();
 	const currentPlatform = (() => {
 		try {
 			return platform();
@@ -116,7 +115,7 @@ function RemotePeerEntry(props: RemotePeerEntryProps) {
 					platform: "internet",
 				}
 			: null);
-	const showInternetDialog = () => (search() as { internet?: boolean }).internet === true;
+	const showInternetDialog = () => dialog.shown() === "internet";
 	const localizedError = () => {
 		const message = error();
 		return message ? t(nativeErrorKey(message)) : null;
@@ -131,8 +130,9 @@ function RemotePeerEntry(props: RemotePeerEntryProps) {
 		if (!isConnected() || !route) return undefined;
 		return route === "direct" ? t("remoteStatusReadyDirect") : t("remoteStatusReadyRelay");
 	};
-	const closeInternetDialog = () =>
-		navigate({ to: "/", search: { internet: undefined, settings: undefined } });
+	const closeInternetDialog = () => {
+		if (showInternetDialog()) void dialog.show(undefined);
+	};
 	function applySession(next: InternetInviteView) {
 		setSession(next);
 		if (next.status.state === "ready" || next.status.state === "transferring") {
@@ -154,7 +154,7 @@ function RemotePeerEntry(props: RemotePeerEntryProps) {
 			try {
 				setPendingAction("connect");
 				clearSelectedFiles();
-				await navigate({ to: "/", search: { internet: true, settings: undefined } });
+				await dialog.show("internet");
 				setInvitation(url);
 				applySession(await importInternetInvite(url));
 				setShare(null);
@@ -671,6 +671,7 @@ function RemotePeerEntry(props: RemotePeerEntryProps) {
 								? (id) => void retryTransfer(id)
 								: undefined
 						}
+						selectionSummary={selectionSummary(selectedFiles())}
 						expandedContent={
 							selectedFiles().length > 0 ? (
 								<div aria-busy={pending()}>

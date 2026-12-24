@@ -14,7 +14,7 @@ The experimental internet path adds invitation possession, authenticated iroh en
 
 The graphical app asks you to accept or reject each incoming transfer. The CLI requires the explicit `--accept` option before it automatically accepts transfers. There is no persistent pairing or trusted-device list.
 
-Review the sender and the item list before accepting. An incoming request cannot be accepted by clicking outside it or pressing Escape. Settings dialogs can be closed by clicking their overlay.
+Review the sender and the item list before accepting. An incoming request cannot be accepted by clicking outside it or pressing Escape. Settings can be closed by clicking its overlay or pressing Escape.
 
 ## Safe file handling
 

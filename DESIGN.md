@@ -11,6 +11,7 @@ Desktop and phones share the same components and colors but not the same sizes. 
 | Buttons and text fields | 32 pixels high, 12-pixel text, 6-pixel radius | 44 pixels high, 14-pixel text, 8-pixel radius |
 | Icon buttons | 28 pixels, 16-pixel icon | 44 pixels, 20-pixel icon |
 | Segmented controls | 32 pixels high | 44 pixels high |
+| Switches | 32 by 18 pixels, 4-pixel radius, 2-pixel radius on the thumb | Same size, with a 44-pixel row |
 | Menu items | 30 pixels high, 168-pixel menu | 44 pixels high, 236-pixel menu |
 | Dialogs | Centered, 12-pixel radius | Bottom sheet with a drag handle |
 
@@ -18,7 +19,7 @@ The dismiss, stop, and close buttons stay 28 pixels on touch layouts and extend 
 
 Buttons have two main styles. The primary button is the main action of a screen or dialog, and there is at most one. Outlined buttons cover everything else and use the card surface. In a pair, the outlined button comes first and both share the available width.
 
-The page covers the whole screen on touch layouts, including the area behind the status bar, so every edge must add the matching `safe-area-inset` value.
+The page covers the whole screen on touch layouts, including the area behind the status bar, so every edge must add the matching `safe-area-inset` value. With an Android WebView older than 140, the activity reserves that space instead and the insets are zero.
 
 ## Window and title bar
 
@@ -33,6 +34,7 @@ The page covers the whole screen on touch layouts, including the area behind the
 - Use Carbon icons throughout the application UI. The internet-peer action and internet platform marker use `carbon:direct-link`.
 - On desktop, place an open-folder action beside the internet-peer action. It opens the configured receive destination in the native file manager and is omitted on mobile.
 - Title-bar icon buttons stay transparent at rest and use the same subtle neutral hover surface as dialog close controls.
+- In the tray, macOS and Omarchy show only the logo, in the color of the system bar. Windows and other Linux desktops show the app icon. It has straight arrows, because the bar shows it at 13 pixels, where the arrows of the logo blur.
 - Preserve space for native macOS traffic lights. Windows uses custom minimize, disabled-maximize, and close controls on the right when native decorations are disabled.
 
 ## Content and host cards
@@ -43,7 +45,7 @@ The page covers the whole screen on touch layouts, including the area behind the
 - A host header uses 14-pixel padding, a 40-pixel platform tile, a 22-pixel glyph, and a 12-pixel gap.
 - Use bundled Inter with the included SIL Open Font License. Host names are 14/20 semibold; hostnames and file details are 12/16 and muted.
 - Long names must not widen the window or permanently hide actions.
-- Use shared semantic theme tokens for light and dark modes. Small colored text uses the `error-foreground` and `success-foreground` tokens, which keep at least 4.5:1 contrast on cards; do not use `destructive` for text.
+- Use shared semantic theme tokens for light and dark modes. Small colored text uses the `error-foreground` and `success-foreground` tokens, which keep at least 4.5:1 contrast on cards; do not use `destructive` for text. `muted-foreground` keeps the same contrast on muted surfaces.
 - When no device is available, center the illustration, a short title, and one line of help.
 
 The prototype's peers and files are examples. The product shows discovered peers and actual selected items.
@@ -70,6 +72,7 @@ Show a preview of the host card under the pointer and reorder the list as the pr
 - Cancel and Send share the width of the card with an 8-pixel gap.
 - File removal is always visible.
 - Show separate progress, rate, and cancellation controls for each transfer.
+- When the other device goes silent, replace the state and the rate with a text that it does not answer, and go back when it returns. Use the signal of the connection, not the bytes, because a device that writes a file to the disk also stops the bytes.
 - Keep send and receive states distinguishable by color and text: blue bars for sending, green for receiving. An active transfer keeps the neutral card border; a failed one uses a red border.
 - While waiting for confirmation, show the total size and a pulsing bar, without the item list.
 - Keep completed outgoing transfers visible until the user dismisses them. Show the names of sent files and folders beneath the transfer status, without exposing their full paths; long lists scroll within the card.
@@ -89,13 +92,17 @@ All app dialogs use the same neutral black, 40%-opacity overlay with a subtle bl
 
 All desktop dialog surfaces use the same 12-pixel corner radius and 20-pixel content padding at every window size. Keep these values in the shared dialog component, not in individual dialogs.
 
-Settings has an overlay and closes through its close control or a click on the overlay. Incoming transfer requests show the sender's platform, name, and hostname. They require an explicit accept or reject action, have no close control, and do not dismiss through the overlay.
+Settings has an overlay and closes through its close control, a click on the overlay, or Escape. On iPhone and iPad the destination folder is fixed, so Settings names the folder in the Files app and shows no Change action. Incoming transfer requests show the sender's platform, name, and hostname. They require an explicit accept or reject action, have no close control, and do not dismiss through the overlay.
 
-Place the outlined Check for updates action directly below the language control. Keep the Settings footer informational, with the current version aligned left and Privacy aligned right. A successful manual check that finds no update appears as a transient toast; never persist that message in the dialog or show it after an automatic startup check.
+Place the outlined Check for updates action directly below the background receiving row. Keep the Settings footer informational, with the current version aligned left and Privacy aligned right. A successful manual check that finds no update appears as a transient toast; never persist that message in the dialog or show it after an automatic startup check.
 
 Create and join internet invitations in a dismissible dialog opened from the title bar. It shows one step at a time: create or paste an invitation, then either share the invitation created here or confirm the pairing code of the one received. Create and Connect show an inline spinner while their operation is pending. Cancel invite uses the outlined button treatment, and successful link copying appears as a transient toast.
 
-After authentication, close the dialog and show the internet peer in the host list until the connection fails, either app exits, or the user explicitly disconnects it. Invitation expiry only limits admission and must never expire an authenticated session. Show Direct or Relay as a compact badge beside the peer name, not as a separate status row, and place Disconnect in the peer ellipsis menu.
+After authentication, close the dialog and show the internet peer in the host list until the connection fails, either app exits, or the user explicitly disconnects it. Invitation expiry only limits admission and must never expire an authenticated session. Show Direct or Via server as a compact badge beside the peer name, not as a separate status row, and place Disconnect in the peer ellipsis menu.
+
+When a dialog closes, the focus returns to the control that had it before. If that control is gone or disabled, the focus goes to the dialog below, then to what had the focus before that one, then to the page content. While a dialog is open, Tab and Shift+Tab stay inside it. If the control that has the focus is disabled or goes away while the dialog is open, the focus goes to the dialog itself. Every text field and segmented control takes its accessible name from its visible label.
+
+The description of an incoming request includes the sender, the item count, and the size. When the queue moves to the next request, the focus goes to the dialog itself, so a repeated key press cannot answer a request that was not read yet. Holding Enter or Space down activates a button only once. Every request ignores Accept and Reject for its first 500 milliseconds, without any visual change, so a click that was already on its way cannot answer it. With a pointer, the time counts from when it goes down. An answer that fails shows its error on its own request, or on the page when another request has taken its place.
 
 Use native file selection and drag and drop while keeping all actions accessible by keyboard.
 

@@ -12,6 +12,8 @@ use crate::crypto::noise::{
 };
 use crate::internet::channel::IrohAuthenticatedChannel;
 use crate::internet::session::EstablishedInternetSession;
+use crate::notifications::{notify_incoming, notify_received};
+use crate::platform::android_background::TransferWakeLock;
 use crate::state::app_state::AppState;
 use crate::state::device::DeviceIdentity;
 use crate::transfer::cancellation::TransferRegistry;
@@ -20,6 +22,10 @@ use crate::transfer::channel::{
 };
 use crate::transfer::quic::create_endpoint;
 use crate::transfer::receiver::{is_transfer_rejected, receive_transfer_with_cancellation};
+use crate::transfer::silence::SilenceWatch;
+
+/// How long a request waits for an answer.
+pub(crate) const REQUEST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
 
 /// Event emitted to the frontend when an incoming transfer request arrives.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -66,6 +72,14 @@ impl IncomingConnection {
         match self {
             Self::Lan(connection) => control.attach_connection(connection.clone()).await,
             Self::Internet(_) => !control.is_cancelled(),
+        }
+    }
+
+    /// How many packets came from the other device.
+    fn received_packets(&self) -> u64 {
+        match self {
+            Self::Lan(connection) => connection.stats().udp_rx.datagrams,
+            Self::Internet(channel) => channel.received_packets(),
         }
     }
 
@@ -153,6 +167,14 @@ where
     let was_rejected = Arc::new(AtomicBool::new(false));
     let was_remote_cancelled = Arc::new(AtomicBool::new(false));
     let active_transfer_for_approval = active_transfer.clone();
+    let summary = Arc::new(Mutex::new(None));
+    let summary_for_approval = summary.clone();
+    // Held from the approval to the end of the transfer, however it ends.
+    let wake_lock = Arc::new(std::sync::OnceLock::new());
+    let wake_lock_for_approval = wake_lock.clone();
+    let silence = Arc::new(std::sync::OnceLock::new());
+    let silence_for_approval = silence.clone();
+    let wake_lock_for_progress = wake_lock.clone();
     let was_rejected_for_approval = was_rejected.clone();
     let was_remote_cancelled_for_approval = was_remote_cancelled.clone();
     let registry_for_approval = registry.clone();
@@ -196,6 +218,7 @@ where
             }
             *active_transfer_for_approval.lock().await =
                 Some((transfer_id.clone(), control.clone()));
+            *summary_for_approval.lock().await = Some((header.item_count, header.sender.clone()));
             cancellation_sender_for_approval.send_replace(Some(control.clone()));
 
             let (tx, mut rx) = mpsc::channel(1);
@@ -225,6 +248,13 @@ where
                 Ok(()) => tracing::info!(transfer_id = %transfer_id, "Incoming request emitted to UI"),
                 Err(error) => tracing::error!(transfer_id = %transfer_id, %error, "Could not emit incoming request to UI"),
             }
+            // Gone as soon as this request is answered, cancelled, or expired.
+            let _request_notification = notify_incoming(
+                &approval_handle,
+                &transfer_id,
+                request.item_count,
+                request.sender,
+            );
             let mut peer_cancelled = peer_cancelled;
             let peer_cancel_wait = async {
                 loop {
@@ -237,7 +267,8 @@ where
                     }
                 }
             };
-            let decision = tokio::select! {
+            let mut expired = false;
+            let mut decision = tokio::select! {
                 biased;
                 _ = control.cancelled() => None,
                 _ = peer_cancel_wait => {
@@ -250,7 +281,8 @@ where
                     }
                     None
                 },
-                decision = tokio::time::timeout(std::time::Duration::from_secs(60), rx.recv()) => {
+                decision = tokio::time::timeout(REQUEST_TIMEOUT, rx.recv()) => {
+                    expired = decision.is_err();
                     decision.ok().flatten()
                 }
             };
@@ -261,10 +293,25 @@ where
                     .is_some_and(|current| current.tx.same_channel(&tx))
                 {
                     pending.remove(&transfer_id);
+                } else if expired {
+                    // Someone was already told that an answer in the last moment counts.
+                    decision = rx.try_recv().ok();
                 }
             }
             let accepted = decision.unwrap_or(false);
             tracing::info!(transfer_id = %transfer_id, accepted, "Incoming request resolved");
+            if accepted {
+                // The answer may come from a notification, so the UI is always told.
+                let _ = approval_handle.emit("transfer:accepted", &transfer_id);
+                let _ = wake_lock_for_approval
+                    .set(TransferWakeLock::hold(&approval_handle, &transfer_id));
+                let watched = approval_connection.clone();
+                let _ = silence_for_approval.set(SilenceWatch::start(
+                    &approval_handle,
+                    &transfer_id,
+                    move || watched.received_packets(),
+                ));
+            }
             if !accepted
                 && !control.is_cancelled()
                 && !was_remote_cancelled_for_approval.load(Ordering::Acquire)
@@ -276,10 +323,15 @@ where
         },
         move |progress| {
             let _ = progress_handle.emit("transfer:progress", progress);
+            if let Some(wake_lock) = wake_lock_for_progress.get() {
+                wake_lock.renew();
+            }
         },
         cancellation_wait,
     )
     .await;
+    drop(wake_lock);
+    drop(silence);
     let result = if was_remote_cancelled.load(Ordering::Acquire) {
         Err(Box::new(RemoteTransferCancelled) as Box<dyn std::error::Error + Send + Sync>)
     } else {
@@ -302,6 +354,9 @@ where
         match &result {
             Ok(receipt) => {
                 let _ = app_handle.emit("transfer:complete", receipt);
+                if let Some((item_count, sender)) = summary.lock().await.take() {
+                    notify_received(&app_handle, &receipt.transfer_id, item_count, sender);
+                }
             }
             Err(error) => {
                 tracing::error!(%error, "Incoming transfer failed");
@@ -430,11 +485,640 @@ impl TransferServer {
         .await
     }
 
-    /// Respond to a pending incoming transfer.
-    pub async fn respond(&self, transfer_id: &str, accepted: bool) {
+    /// Respond to a pending incoming transfer. Returns whether this answer is the
+    /// one that counts: a request that was already answered or has ended ignores it.
+    pub async fn respond(&self, transfer_id: &str, accepted: bool) -> bool {
         let mut pending = self.pending.lock().await;
-        if let Some(p) = pending.remove(transfer_id) {
-            let _ = p.tx.send(accepted).await;
+        match pending.remove(transfer_id) {
+            // The channel has room for the only answer it can get.
+            Some(request) => request.tx.send(accepted).await.is_ok(),
+            None => false,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::mpsc as std_mpsc;
+    use std::time::{Duration, Instant};
+
+    use tauri::test::{mock_builder, mock_context, noop_assets, MockRuntime};
+    use tauri::Listener;
+
+    use super::*;
+    use crate::crypto::noise::handshake_initiator;
+    use crate::notifications::test_support::Sink;
+    use crate::notifications::Message;
+    use crate::platform::android_background::test_support::Recorder;
+    use crate::platform::android_background::{answer_request, Call};
+    use crate::state::settings::Settings;
+    use crate::transfer::quic::IDLE_LIMIT;
+    use crate::transfer::sender::send_transfer;
+
+    const WAIT: Duration = Duration::from_secs(20);
+    const ACCEPTED_EVENTS: [&str; 3] = [
+        "transfer:incoming",
+        "transfer:accepted",
+        "transfer:complete",
+    ];
+
+    struct TempDir(PathBuf);
+
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            std::fs::remove_dir_all(&self.0).ok();
+        }
+    }
+
+    fn device(display_name: &str) -> DeviceIdentity {
+        DeviceIdentity {
+            device_id: "sender-id".into(),
+            display_name: display_name.into(),
+            hostname: "lab.local".into(),
+            platform: "linux".into(),
+        }
+    }
+
+    /// The production receiver over loopback, with files to send to it.
+    struct Harness {
+        app: tauri::App<MockRuntime>,
+        server: Arc<TransferServer>,
+        address: SocketAddr,
+        events: Arc<std::sync::Mutex<Vec<String>>>,
+        finished: mpsc::UnboundedReceiver<()>,
+        root: TempDir,
+    }
+
+    impl Harness {
+        fn start(notifications: bool, prepare: impl FnOnce(&tauri::App<MockRuntime>)) -> Self {
+            let root = TempDir(
+                std::env::temp_dir().join(format!("dukto-server-{}", uuid::Uuid::new_v4())),
+            );
+            Settings {
+                destination_dir: root.0.join("received").to_string_lossy().into_owned(),
+                notifications,
+                ..Settings::default()
+            }
+            .save(&root.0)
+            .unwrap();
+
+            let app = mock_builder()
+                .build(mock_context(noop_assets()))
+                .expect("failed to build the mock app");
+            app.manage(AppState::new(device("Receiver"), root.0.clone()));
+            prepare(&app);
+            let handle: AppHandle<MockRuntime> = app.handle().clone();
+            let events = Arc::new(std::sync::Mutex::new(Vec::new()));
+            for name in [
+                "transfer:incoming",
+                "transfer:accepted",
+                "transfer:rejected",
+                "transfer:complete",
+            ] {
+                let events = events.clone();
+                handle.listen_any(name, move |_| events.lock().unwrap().push(name.to_owned()));
+            }
+
+            let listener = create_endpoint("127.0.0.1:0".parse().unwrap()).unwrap();
+            let address = listener.local_addr().unwrap();
+            let server = Arc::new(TransferServer {
+                pending: Arc::new(Mutex::new(std::collections::HashMap::new())),
+                registry: Arc::new(TransferRegistry::default()),
+            });
+            let (done, finished) = mpsc::unbounded_channel();
+            let (pending, registry) = (server.pending.clone(), server.registry.clone());
+            tokio::spawn(async move {
+                while let Some(incoming) = listener.accept().await {
+                    let (handle, done) = (handle.clone(), done.clone());
+                    let (pending, registry) = (pending.clone(), registry.clone());
+                    tokio::spawn(async move {
+                        let connection = incoming.await.unwrap();
+                        let (mut send, mut recv) = connection.accept_bi().await.unwrap();
+                        let noise = handshake_responder(&mut send, &mut recv).await.unwrap();
+                        let incoming = AuthenticatedIncoming {
+                            connection: IncomingConnection::Lan(connection),
+                            on_transfer_started: None,
+                        };
+                        let _ = handle_authenticated_incoming(
+                            handle, pending, registry, incoming, send, recv, noise,
+                        )
+                        .await;
+                        let _ = done.send(());
+                    });
+                }
+            });
+            Self {
+                app,
+                server,
+                address,
+                events,
+                finished,
+                root,
+            }
+        }
+
+        /// Send two files of the given size. The task returns whether it worked.
+        fn send(&self, transfer_id: &'static str, size: u64) -> tokio::task::JoinHandle<bool> {
+            let folder = self.root.0.join(transfer_id);
+            std::fs::create_dir_all(&folder).unwrap();
+            let files = ["a.txt", "b.txt"].map(|name| folder.join(name));
+            for file in &files {
+                std::fs::File::create(file).unwrap().set_len(size).unwrap();
+            }
+            let address = self.address;
+            tokio::spawn(async move {
+                let client = create_endpoint("127.0.0.1:0".parse().unwrap()).unwrap();
+                let connection = client.connect(address, "localhost").unwrap().await.unwrap();
+                let (mut send, mut recv) = connection.open_bi().await.unwrap();
+                let mut noise = handshake_initiator(&mut send, &mut recv).await.unwrap();
+                send_transfer(
+                    &mut send,
+                    &mut recv,
+                    &mut noise,
+                    &files,
+                    transfer_id,
+                    &device("Ana"),
+                    |_| {},
+                )
+                .await
+                .is_ok()
+            })
+        }
+
+        async fn wait_for_request(&self, transfer_id: &str) {
+            tokio::time::timeout(WAIT, async {
+                while !self.server.pending.lock().await.contains_key(transfer_id) {
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+            })
+            .await
+            .expect("the request did not arrive");
+        }
+
+        async fn wait_for_end(&mut self) {
+            self.wait_for_end_within(WAIT).await;
+        }
+
+        async fn wait_for_end_within(&mut self, limit: Duration) {
+            tokio::time::timeout(limit, self.finished.recv())
+                .await
+                .expect("the transfer did not finish")
+                .unwrap();
+        }
+
+        /// What Android was asked to do for one transfer, once `last` was asked.
+        async fn android_calls(&self, transfer_id: &str, last: &str) -> Vec<&'static str> {
+            let calls = || -> Vec<&'static str> {
+                let recorder = self.app.state::<Recorder>();
+                let calls = recorder.0.lock().unwrap();
+                calls
+                    .iter()
+                    .filter_map(|call| match call {
+                        Call::ShowRequest { transfer_id, .. } => Some((transfer_id, "show")),
+                        Call::WithdrawRequest { transfer_id } => Some((transfer_id, "withdraw")),
+                        Call::ShowReceived { transfer_id, .. } => Some((transfer_id, "received")),
+                        Call::HoldWakeLock { transfer_id } => Some((transfer_id, "hold")),
+                        Call::ReleaseWakeLock { transfer_id } => Some((transfer_id, "release")),
+                        Call::StartService { .. } | Call::StopService => None,
+                    })
+                    .filter(|(id, _)| *id == transfer_id)
+                    .map(|(_, name)| name)
+                    .collect()
+            };
+            tokio::time::timeout(WAIT, async {
+                while !calls().contains(&last) {
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+            })
+            .await
+            .unwrap_or_else(|_| panic!("{last} is missing for {transfer_id}: {:?}", calls()));
+            // Leaves time for a call that should not come.
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            calls()
+        }
+    }
+
+    fn android() -> Harness {
+        Harness::start(true, |app| {
+            app.manage(Recorder::default());
+        })
+    }
+
+    /// Send two files and answer the request. Returns whether the sender
+    /// succeeded and the emitted events.
+    async fn transfer(notifications: bool, accepted: bool, sink: Sink) -> (bool, Vec<String>) {
+        let mut harness = Harness::start(notifications, |app| {
+            app.manage(sink);
+        });
+        let sender = harness.send("transfer-1", 5);
+        harness.wait_for_request("transfer-1").await;
+        harness.server.respond("transfer-1", accepted).await;
+        let sent = tokio::time::timeout(WAIT, sender).await.unwrap().unwrap();
+        harness.wait_for_end().await;
+        let events = harness.events.lock().unwrap().clone();
+        (sent, events)
+    }
+
+    fn answer(transfer_id: &str, accepted: bool) -> String {
+        serde_json::json!({ "transferId": transfer_id, "accepted": accepted }).to_string()
+    }
+
+    /// Two filtered lists, because requests and wake locks take separate ways
+    /// to the queue and only the order inside each one matters.
+    fn split(calls: &[&'static str]) -> (Vec<&'static str>, Vec<&'static str>) {
+        calls
+            .iter()
+            .partition(|call| !matches!(**call, "hold" | "release"))
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn notification_answers_reach_only_their_own_request() {
+        let mut harness = android();
+        let (first, second) = (harness.send("one", 5), harness.send("two", 5));
+        harness.wait_for_request("one").await;
+        harness.wait_for_request("two").await;
+
+        answer_request(&harness.server, &answer("two", false)).await;
+        assert!(!second.await.unwrap());
+        harness.wait_for_end().await;
+        assert!(harness.server.pending.lock().await.contains_key("one"));
+        answer_request(&harness.server, &answer("one", true)).await;
+        assert!(first.await.unwrap());
+        harness.wait_for_end().await;
+
+        let two = harness.android_calls("two", "withdraw").await;
+        assert_eq!(two, ["show", "withdraw"]);
+        let one = harness.android_calls("one", "received").await;
+        let (notifications, wake_lock) = split(&one);
+        assert_eq!(wake_lock, ["hold", "release"]);
+        assert_eq!(notifications[0], "show");
+        assert_eq!(notifications.len(), 3);
+        assert!(notifications.contains(&"withdraw"));
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn only_the_first_answer_counts() {
+        let mut harness = android();
+        let sender = harness.send("one", 5);
+        harness.wait_for_request("one").await;
+        answer_request(&harness.server, &answer("one", true)).await;
+        assert!(!harness.server.respond("one", false).await);
+        assert!(!harness.server.respond("one", true).await);
+        assert!(sender.await.unwrap());
+        harness.wait_for_end().await;
+
+        answer_request(&harness.server, &answer("one", false)).await;
+        answer_request(&harness.server, &answer("unknown", true)).await;
+        answer_request(&harness.server, "not json").await;
+        let events = harness.events.lock().unwrap().clone();
+        assert_eq!(events, ACCEPTED_EVENTS);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn answer_tells_whether_it_counted() {
+        for accepted in [true, false] {
+            let mut harness = android();
+            let sender = harness.send("one", 5);
+            harness.wait_for_request("one").await;
+            assert!(!harness.server.respond("other", accepted).await);
+            assert!(harness.server.respond("one", accepted).await);
+            assert!(!harness.server.respond("one", !accepted).await);
+            assert!(!harness.server.respond("one", accepted).await);
+            assert_eq!(sender.await.unwrap(), accepted);
+            harness.wait_for_end().await;
+        }
+        let mut harness = android();
+        let _sender = harness.send("one", 5);
+        harness.wait_for_request("one").await;
+        assert!(harness.server.registry.cancel("one").await);
+        harness.wait_for_end().await;
+        assert!(!harness.server.respond("one", true).await);
+    }
+
+    /// Exactly one of the two counts, and the transfer follows it.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn only_one_of_two_simultaneous_answers_counts() {
+        for _ in 0..20 {
+            let mut harness = android();
+            let sender = harness.send("one", 5);
+            harness.wait_for_request("one").await;
+            let [accept, reject] = [true, false].map(|accepted| {
+                let server = harness.server.clone();
+                tokio::spawn(async move { server.respond("one", accepted).await })
+            });
+            let (accept, reject) = (accept.await.unwrap(), reject.await.unwrap());
+            assert_ne!(accept, reject);
+            assert_eq!(sender.await.unwrap(), accept);
+            harness.wait_for_end().await;
+        }
+    }
+
+    /// Waits for the real deadline, so it takes a minute.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn answer_that_counts_just_before_it_expires_is_followed() {
+        let mut harness = android();
+        let started = Instant::now();
+        let sender = harness.send("one", 5);
+        harness.wait_for_request("one").await;
+        tokio::time::sleep(REQUEST_TIMEOUT - Duration::from_secs(2)).await;
+        // The answer waits for the lock first, and the deadline passes behind it.
+        let pending = harness.server.pending.lock().await;
+        let server = harness.server.clone();
+        let answer = tokio::spawn(async move { server.respond("one", true).await });
+        tokio::time::sleep(Duration::from_secs(4)).await;
+        assert!(started.elapsed() > REQUEST_TIMEOUT);
+        assert!(!answer.is_finished());
+        drop(pending);
+
+        assert!(answer.await.unwrap());
+        assert!(sender.await.unwrap());
+        harness.wait_for_end().await;
+        assert_eq!(*harness.events.lock().unwrap(), ACCEPTED_EVENTS);
+    }
+
+    /// The other order of the test above. It takes a minute too.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn answer_just_after_it_expires_does_not_count() {
+        let mut harness = android();
+        let sender = harness.send("one", 5);
+        harness.wait_for_request("one").await;
+        tokio::time::sleep(REQUEST_TIMEOUT - Duration::from_secs(2)).await;
+        // The deadline waits for the lock first, and the answer comes behind it.
+        let pending = harness.server.pending.lock().await;
+        tokio::time::sleep(Duration::from_secs(4)).await;
+        let server = harness.server.clone();
+        let answer = tokio::spawn(async move { server.respond("one", true).await });
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        assert!(!answer.is_finished());
+        drop(pending);
+
+        assert!(!answer.await.unwrap());
+        assert!(!sender.await.unwrap());
+        harness.wait_for_end().await;
+        let events = harness.events.lock().unwrap().clone();
+        assert_eq!(events, ["transfer:incoming", "transfer:rejected"]);
+        // Nothing is left that would block an update.
+        assert!(harness.server.registry.begin_update().await.is_ok());
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn request_notification_goes_away_when_the_sender_leaves() {
+        let mut harness = android();
+        let sender = harness.send("one", 5);
+        harness.wait_for_request("one").await;
+        sender.abort();
+        harness.wait_for_end_within(IDLE_LIMIT + WAIT).await;
+        let calls = harness.android_calls("one", "withdraw").await;
+        assert_eq!(calls, ["show", "withdraw"]);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn request_notification_goes_away_when_it_is_cancelled_here() {
+        let mut harness = android();
+        let _sender = harness.send("one", 5);
+        harness.wait_for_request("one").await;
+        assert!(harness.server.registry.cancel("one").await);
+        harness.wait_for_end().await;
+        let calls = harness.android_calls("one", "withdraw").await;
+        assert_eq!(calls, ["show", "withdraw"]);
+    }
+
+    /// Waits for the real deadline, so it takes a minute.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn request_notification_goes_away_when_it_expires() {
+        let mut harness = android();
+        let started = Instant::now();
+        let sender = harness.send("one", 5);
+        harness.wait_for_request("one").await;
+        tokio::time::sleep(Duration::from_secs(58)).await;
+        assert_eq!(harness.android_calls("one", "show").await, ["show"]);
+
+        assert!(!sender.await.unwrap());
+        assert!(started.elapsed() >= Duration::from_secs(60));
+        harness.wait_for_end().await;
+        let calls = harness.android_calls("one", "withdraw").await;
+        assert_eq!(calls, ["show", "withdraw"]);
+        let events = harness.events.lock().unwrap().clone();
+        assert_eq!(events, ["transfer:incoming", "transfer:rejected"]);
+        assert!(!harness.server.respond("one", true).await);
+        // Nothing is left that would block an update.
+        assert!(harness.server.registry.begin_update().await.is_ok());
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn wake_lock_is_released_when_the_transfer_fails() {
+        let mut harness = android();
+        let sender = harness.send("one", 400 * 1024 * 1024);
+        harness.wait_for_request("one").await;
+        assert!(harness.android_calls("one", "show").await == ["show"]);
+        answer_request(&harness.server, &answer("one", true)).await;
+        harness.android_calls("one", "hold").await;
+        sender.abort();
+        // The sender says goodbye in one packet, which a busy computer can drop. The transfer then
+        // ends at the idle limit of the connection.
+        harness.wait_for_end_within(IDLE_LIMIT + WAIT).await;
+        let calls = harness.android_calls("one", "release").await;
+        assert_eq!(split(&calls).1, ["hold", "release"]);
+        assert!(!calls.contains(&"received"));
+    }
+
+    /// The request, the way the server of a Linux desktop sees it.
+    #[cfg(all(feature = "desktop", unix))]
+    mod notification_server {
+        use tauri::Manager;
+
+        use super::*;
+        use crate::platform::desktop_lifecycle::test_support::ShownWindows;
+        use crate::platform::desktop_notification::test_support::{settle, wait_until, Server};
+
+        async fn desktop() -> (Harness, Server) {
+            let harness = Harness::start(true, |_| {});
+            let server = Server::start(harness.app.handle()).await;
+            (harness, server)
+        }
+
+        async fn wait_for_shown(server: &Server, count: usize) -> Vec<u32> {
+            wait_until("the notifications", || server.shown().len() >= count).await;
+            server.shown().into_iter().map(|(id, ..)| id).collect()
+        }
+
+        #[tokio::test(flavor = "multi_thread")]
+        async fn each_answer_removes_only_the_notification_of_its_request() {
+            let (mut harness, server) = desktop().await;
+            let first = harness.send("one", 5);
+            let one = wait_for_shown(&server, 1).await[0];
+            let second = harness.send("two", 5);
+            let two = wait_for_shown(&server, 2).await[1];
+            settle().await;
+            assert!(server.closed().is_empty());
+
+            harness.server.respond("two", false).await;
+            assert!(!second.await.unwrap());
+            harness.wait_for_end().await;
+            wait_until("the second to close", || !server.closed().is_empty()).await;
+            settle().await;
+            assert_eq!(server.closed(), [two]);
+
+            harness.server.respond("one", true).await;
+            assert!(first.await.unwrap());
+            harness.wait_for_end().await;
+            wait_until("the first to close", || server.closed().len() == 2).await;
+            assert_eq!(server.closed(), [two, one]);
+            // The result stays until the person closes it.
+            wait_for_shown(&server, 3).await;
+            settle().await;
+            assert_eq!(server.shown()[2].1, "Transfer received");
+            assert_eq!(server.closed().len(), 2);
+        }
+
+        #[tokio::test(flavor = "multi_thread")]
+        async fn click_shows_the_window_and_does_not_answer() {
+            let (mut harness, server) = desktop().await;
+            let sender = harness.send("one", 5);
+            let id = wait_for_shown(&server, 1).await[0];
+            server.click(id).await;
+            let shown = || {
+                let shown = harness.app.state::<ShownWindows>();
+                let count = shown.0.lock().unwrap().len();
+                count
+            };
+            wait_until("the window", || shown() == 1).await;
+            assert!(harness.server.pending.lock().await.contains_key("one"));
+
+            // A click and an answer on screen at the same time.
+            tokio::join!(server.click(id), harness.server.respond("one", true));
+            assert!(sender.await.unwrap());
+            harness.wait_for_end().await;
+            wait_until("the notification to close", || server.closed() == [id]).await;
+        }
+
+        #[tokio::test(flavor = "multi_thread")]
+        async fn cancelled_and_abandoned_requests_remove_their_notifications() {
+            let (mut harness, server) = desktop().await;
+            let _cancelled = harness.send("one", 5);
+            let one = wait_for_shown(&server, 1).await[0];
+            assert!(harness.server.registry.cancel("one").await);
+            harness.wait_for_end().await;
+            wait_until("the cancelled one", || server.closed() == [one]).await;
+
+            let abandoned = harness.send("two", 5);
+            let two = wait_for_shown(&server, 2).await[1];
+            abandoned.abort();
+            harness.wait_for_end_within(IDLE_LIMIT + WAIT).await;
+            wait_until("the abandoned one", || server.closed() == [one, two]).await;
+        }
+
+        #[tokio::test(flavor = "multi_thread")]
+        async fn markup_in_a_name_reaches_the_server_escaped() {
+            let harness = Harness::start(true, |_| {});
+            let server = Server::start(harness.app.handle()).await;
+            let sender = DeviceIdentity {
+                display_name: "<b>A & B</b>\n".into(),
+                ..device("")
+            };
+            notify_received(harness.app.handle(), "one", 1, Some(sender));
+            wait_for_shown(&server, 1).await;
+            assert_eq!(
+                server.shown()[0].2,
+                "1 item from &lt;b&gt;A &amp; B&lt;/b&gt;@lab"
+            );
+        }
+
+        #[tokio::test(flavor = "multi_thread")]
+        async fn broken_server_does_not_affect_the_transfer() {
+            let mut harness = Harness::start(true, |_| {});
+            let server =
+                Server::with(harness.app.handle(), &["actions"], Duration::ZERO, true).await;
+            let sender = harness.send("one", 5);
+            harness.wait_for_request("one").await;
+            harness.server.respond("one", true).await;
+            assert!(sender.await.unwrap());
+            harness.wait_for_end().await;
+            assert_eq!(*harness.events.lock().unwrap(), ACCEPTED_EVENTS);
+            assert!(server.calls().is_empty());
+        }
+    }
+
+    fn recorder() -> (Sink, std_mpsc::Receiver<Message>) {
+        let (tx, rx) = std_mpsc::channel();
+        let sink = Sink(Box::new(move |message| {
+            tx.send(message).map_err(|error| error.to_string())
+        }));
+        (sink, rx)
+    }
+
+    /// Notifications run on other threads, so their order is not fixed.
+    fn messages(rx: &std_mpsc::Receiver<Message>, count: usize) -> Vec<(String, String)> {
+        let mut messages: Vec<_> = (0..count)
+            .map(|_| rx.recv_timeout(WAIT).expect("a notification is missing"))
+            .map(|message| (message.title, message.body))
+            .collect();
+        messages.sort();
+        messages
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn accepted_transfer_notifies_the_request_and_the_result() {
+        let (sink, rx) = recorder();
+        let (sent, events) = transfer(true, true, sink).await;
+        assert!(sent);
+        assert_eq!(events, ACCEPTED_EVENTS);
+        let body = "2 items from Ana@lab".to_owned();
+        assert_eq!(
+            messages(&rx, 2),
+            [
+                ("Incoming transfer".to_owned(), body.clone()),
+                ("Transfer received".to_owned(), body),
+            ]
+        );
+        assert!(rx.recv_timeout(Duration::from_millis(200)).is_err());
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn rejected_transfer_notifies_only_the_request() {
+        let (sink, rx) = recorder();
+        let (sent, events) = transfer(true, false, sink).await;
+        assert!(!sent);
+        assert_eq!(events, ["transfer:incoming", "transfer:rejected"]);
+        assert_eq!(messages(&rx, 1)[0].0, "Incoming transfer");
+        assert!(rx.recv_timeout(Duration::from_millis(200)).is_err());
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn disabled_notifications_do_not_change_the_events() {
+        let (sink, rx) = recorder();
+        let (sent, events) = transfer(false, true, sink).await;
+        assert!(sent);
+        assert_eq!(events, ACCEPTED_EVENTS);
+        assert!(rx.recv_timeout(Duration::from_millis(200)).is_err());
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn failing_notifications_do_not_affect_the_transfer() {
+        let (tx, rx) = std_mpsc::channel();
+        let sink = Sink(Box::new(move |message| {
+            tx.send(message).unwrap();
+            Err("the system refused".to_owned())
+        }));
+        let (sent, events) = transfer(true, true, sink).await;
+        assert!(sent);
+        assert_eq!(events, ACCEPTED_EVENTS);
+        assert_eq!(messages(&rx, 2).len(), 2);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn slow_notifications_do_not_delay_the_transfer() {
+        const STUCK: Duration = Duration::from_secs(6);
+        let (tx, rx) = std_mpsc::channel();
+        let sink = Sink(Box::new(move |message| {
+            std::thread::sleep(STUCK);
+            tx.send(message).map_err(|error| error.to_string())
+        }));
+        let started = Instant::now();
+        let (sent, events) = transfer(true, true, sink).await;
+        assert!(started.elapsed() < STUCK, "the transfer waited");
+        assert!(sent);
+        assert_eq!(events, ACCEPTED_EVENTS);
+        assert_eq!(messages(&rx, 2).len(), 2);
     }
 }

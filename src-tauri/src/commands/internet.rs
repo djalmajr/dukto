@@ -28,6 +28,7 @@ use crate::transfer::channel::{AuthenticatedChannel, ChannelCloseReason};
 use crate::transfer::receiver::is_transfer_rejected;
 use crate::transfer::sender::{send_transfer_with_cancellation, CancellableSendCallbacks};
 use crate::transfer::server::TransferServer;
+use crate::transfer::silence::SilenceWatch;
 
 const INVITE_TTL_SECS: u64 = 5 * 60;
 const MAX_RENDEZVOUS_ENVELOPE_BYTES: usize = 16 * 1024;
@@ -775,6 +776,8 @@ pub async fn send_to_internet_session<R: tauri::Runtime>(
         let progress_handle = handle.clone();
         let accepted_handle = handle.clone();
         let accepted_id = tid.clone();
+        let watched = channel.clone();
+        let silence = SilenceWatch::start(&handle, &tid, move || watched.received_packets());
         let result = send_transfer_with_cancellation(
             &mut send,
             &mut receive,
@@ -798,6 +801,7 @@ pub async fn send_to_internet_session<R: tauri::Runtime>(
             },
         )
         .await;
+        drop(silence);
 
         transfer_registry.remove(&tid, &control).await;
         let reusable = transfer_keeps_session_ready(&result, control.is_cancelled());

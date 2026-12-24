@@ -68,6 +68,8 @@ export interface ActiveTransfer {
 	bytes_sent: number;
 	bytes_total: number;
 	speed_bps?: number;
+	/** Nothing comes from the other device, not even the packets that keep the connection alive. */
+	silent?: boolean;
 	error?: string;
 	completed_at?: number;
 	current_item_name?: string;
@@ -85,6 +87,10 @@ const [incomingRequest, setIncomingRequest] = createStore<{
 const respondingTo = new Set<string>();
 const retrying = new Set<string>();
 const retiredTransferIds = new Set<string>();
+/** Accepted before their request arrived, so they must not open the dialog. */
+const acceptedEarly = new Set<string>();
+/** Answered here too late. If they were accepted elsewhere, their transfer still has to appear. */
+const answeredLate = new Map<string, IncomingRequest>();
 const MAX_RETIRED_TRANSFER_IDS = 1024;
 
 function retireTransferId(transferId: string) {
@@ -124,6 +130,7 @@ function toTransferSlot(transfer: ActiveTransfer): TransferSlot {
 		bytesSent: transfer.bytes_sent,
 		bytesTotal: transfer.bytes_total,
 		speed: formatTransferSpeed(transfer.speed_bps),
+		silent: transfer.silent,
 		errorMsg: transfer.error,
 		currentItemName: transfer.current_item_name,
 		itemNames: transfer.item_names,
@@ -153,6 +160,12 @@ function removeIncomingRequest(transferId: string) {
 			queue.filter((request) => request.transfer_id !== transferId),
 		);
 	}
+}
+
+/** The request ended or its transfer is on screen, so nothing about it is waiting any more. */
+function settleIncomingRequest(transferId: string) {
+	answeredLate.delete(transferId);
+	removeIncomingRequest(transferId);
 }
 
 function hasIncomingRequest(transferId: string) {
@@ -253,6 +266,7 @@ function startOrMergeSendTransfer(
 			bytes_sent: prev?.bytes_sent ?? 0,
 			bytes_total: prev && prev.bytes_total > 0 ? prev.bytes_total : (bytesTotal ?? 0),
 			speed_bps: prev?.speed_bps,
+			silent: prev?.silent,
 			error: prev?.error,
 			completed_at: prev?.completed_at,
 			item_names: files?.map((file) => file.name) ?? prev?.item_names,
@@ -274,6 +288,7 @@ function startOrMergeReceiveTransfer(request: IncomingRequest) {
 		bytes_sent: prev?.bytes_sent ?? 0,
 		bytes_total: prev && prev.bytes_total > 0 ? prev.bytes_total : request.total_size,
 		speed_bps: prev?.speed_bps,
+		silent: prev?.silent,
 		error: prev?.error,
 		completed_at: prev?.completed_at,
 		current_item_name: prev?.current_item_name,
@@ -404,12 +419,36 @@ listen<TransferProgress>("transfer:progress", (event) => {
 	});
 });
 
+listen<{ transfer_id: string; silent: boolean }>("transfer:silent", (event) => {
+	if (transfers[event.payload.transfer_id])
+		setTransfers(event.payload.transfer_id, "silent", event.payload.silent);
+});
+
 listen<IncomingRequest>("transfer:incoming", (event) => {
 	const request = event.payload;
 	if (retiredTransferIds.has(request.transfer_id)) return;
 	if (hasIncomingRequest(request.transfer_id) || respondingTo.has(request.transfer_id)) return;
+	if (acceptedEarly.delete(request.transfer_id)) {
+		startOrMergeReceiveTransfer(request);
+		return;
+	}
 	if (incomingRequest.current === null) setIncomingRequest("current", request);
 	else setIncomingRequest("queue", (queue) => [...queue, request]);
+});
+
+// The answer may come from a notification while the dialog still asks.
+listen<string>("transfer:accepted", (event) => {
+	const transferId = event.payload;
+	const request = findIncomingRequest(transferId) ?? answeredLate.get(transferId);
+	if (!request) {
+		if (!transfers[transferId] && !retiredTransferIds.has(transferId)) {
+			acceptedEarly.add(transferId);
+		}
+		return;
+	}
+	startOrMergeReceiveTransfer(request);
+	// An answer given in the dialog removes its own request when it returns.
+	if (!respondingTo.has(transferId)) settleIncomingRequest(transferId);
 });
 
 listen<{ transfer_id: string; bytes_sent: number }>("transfer:send-complete", (event) => {
@@ -467,7 +506,7 @@ listen<{ transfer_id: string; error: string }>("transfer:receive-error", (event)
 			completed_at: Date.now(),
 		};
 	});
-	if (request) removeIncomingRequest(event.payload.transfer_id);
+	settleIncomingRequest(event.payload.transfer_id);
 });
 
 listen<{ transfer_id: string; items_received: number; bytes_received: number }>(
@@ -502,13 +541,13 @@ listen<{ transfer_id: string; items_received: number; bytes_received: number }>(
 				completed_at: Date.now(),
 			};
 		});
-		if (request) removeIncomingRequest(transferId);
+		settleIncomingRequest(transferId);
 	},
 );
 
 listen<string>("transfer:rejected", (event) => {
 	const transferId = event.payload;
-	removeIncomingRequest(transferId);
+	settleIncomingRequest(transferId);
 	setTransfers(transferId, (prev) =>
 		prev && !isTerminal(prev.status)
 			? {
@@ -522,7 +561,7 @@ listen<string>("transfer:rejected", (event) => {
 });
 
 listen<string>("transfer:cancelled", (event) => {
-	removeIncomingRequest(event.payload);
+	settleIncomingRequest(event.payload);
 	clearTransfer(event.payload);
 });
 
@@ -542,11 +581,17 @@ async function respondToIncoming(accepted: boolean) {
 	const transferId = request.transfer_id;
 	respondingTo.add(transferId);
 	try {
-		await respondTransfer(transferId, accepted);
-		if (accepted && hasIncomingRequest(transferId)) startOrMergeReceiveTransfer(request);
+		const counted = await respondTransfer(transferId, accepted);
+		// Once the request has ended, or its transfer has started, its event did the rest.
+		if (hasIncomingRequest(transferId) && !transfers[transferId]) {
+			if (!counted) answeredLate.set(transferId, request);
+			else if (accepted) startOrMergeReceiveTransfer(request);
+		}
 		removeIncomingRequest(transferId);
 	} finally {
 		respondingTo.delete(transferId);
+		// The request may have been accepted elsewhere while this answer failed.
+		if (transfers[transferId]) removeIncomingRequest(transferId);
 	}
 }
 

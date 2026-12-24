@@ -124,8 +124,21 @@ export const guides: Guide[] = [
 				text: "Existing files are kept. New files use an available conflict name rather than overwriting them. Invalid names are normalized for cross-platform compatibility, and symbolic links are skipped.",
 			},
 			{
+				title: "Receive with Dukto out of sight",
+				items: [
+					"macOS and Windows: Dukto stays in the menu bar or the system tray after you close the window, and keeps receiving. Turn this off in Settings to quit with the window.",
+					"Linux: turn on the same option in Settings. It needs a desktop with a system tray.",
+					"Android: turn on Receive in the background in Settings. Android shows a permanent notification while it is on.",
+					"iPhone and iPad: keep Dukto on the screen. The system pauses apps that are not visible.",
+				],
+			},
+			{
+				title: "Notifications",
+				text: "Dukto can notify you of each incoming request and each received transfer while you use another app. On Android, you can accept or reject the request on the notification. On an iPhone or iPad, requests do not arrive while you use another app, so there is no notification for them. Android and iOS ask for permission after your first completed transfer, or when you turn on an option that needs it. You can turn notifications off in Settings.",
+			},
+			{
 				title: "If a transfer is canceled or fails",
-				text: "Incomplete files are received into a temporary file and are removed if the transfer ends before completion. Fully received files remain in place. Dukto does not resume interrupted transfers; send the items again and verify the receiver's completion status.",
+				text: "Incomplete files are received into a temporary file and are removed if the transfer ends before completion. If the system ends Dukto during a transfer, a file whose name starts with .dukto-partial- can stay in the destination folder, and you can delete it. macOS, Linux, and Android hide it by default. Fully received files remain in place. Dukto does not resume interrupted transfers; send the items again and verify the receiver's completion status.",
 			},
 		],
 	},
@@ -179,7 +192,7 @@ export const guides: Guide[] = [
 			{
 				title: "A device does not appear",
 				items: [
-					"Keep the receiver open and confirm both devices use compatible protocol versions.",
+					"Keep the receiver running and confirm both devices use compatible protocol versions. On an iPhone or iPad, Dukto must be on the screen.",
 					"Confirm the devices are not on isolated or guest networks.",
 					"Check that the firewall allows mDNS and the receiver's UDP port.",
 					"Use --address in the CLI to separate discovery problems from transfer problems.",
@@ -218,7 +231,7 @@ export const guides: Guide[] = [
 			},
 			{
 				title: "Device access and permissions",
-				text: "Dukto uses network access and Wi-Fi multicast to discover and connect to nearby devices. Internet invitations use a short-lived connection service. The app uses notifications to alert you about incoming transfers. Files are accessed only when you select them for sending or choose where received files are saved.",
+				text: "Dukto uses network access and Wi-Fi multicast to discover and connect to nearby devices. Internet invitations use a short-lived connection service. The app uses notifications to alert you about incoming and received transfers. On Android, the optional background receiving runs a service that shows a permanent notification while it is on. Files are accessed only when you select them for sending or choose where received files are saved.",
 			},
 			{
 				title: "Approval and trust",

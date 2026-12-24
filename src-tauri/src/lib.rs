@@ -2,7 +2,12 @@
 pub mod commands;
 pub mod crypto;
 pub mod discovery;
+#[cfg(feature = "e2e")]
+mod e2e_support;
 pub mod internet;
+pub mod native_text;
+#[cfg(feature = "app-common")]
+pub mod notifications;
 pub mod platform;
 pub mod protocol;
 pub mod state;
@@ -20,6 +25,7 @@ mod app_runner {
     use crate::state::device::DeviceIdentity;
     use crate::transfer::server::TransferServer;
 
+    #[cfg(not(feature = "e2e"))]
     const QUIC_PORT: u16 = 4242;
     const REMOTE_SESSION_SWEEP_INTERVAL: Duration = Duration::from_secs(30);
 
@@ -40,8 +46,21 @@ mod app_runner {
 
         let _ = rustls::crypto::ring::default_provider().install_default();
 
+        #[cfg(feature = "e2e")]
+        let e2e = crate::e2e_support::E2eOptions::from_env()
+            .unwrap_or_else(|error| panic!("the e2e app cannot start: {error}"));
+
+        let builder = tauri::Builder::default();
+
+        // Must come before every other plugin, so that a second launch hands
+        // over to the running app before anything else starts.
+        #[cfg(all(feature = "desktop", any(target_os = "windows", target_os = "linux")))]
+        let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            crate::platform::desktop_lifecycle::show_main_window(app);
+        }));
+
         #[allow(unused_mut)]
-        let mut builder = tauri::Builder::default()
+        let mut builder = builder
             .plugin(tauri_plugin_deep_link::init())
             .plugin(tauri_plugin_dialog::init())
             .plugin(tauri_plugin_notification::init())
@@ -49,9 +68,22 @@ mod app_runner {
             .plugin(tauri_plugin_shell::init())
             .plugin(tauri_plugin_process::init());
 
+        #[cfg(feature = "e2e")]
+        {
+            builder = builder.plugin(e2e.bridge());
+            // macOS activates every app it opens. A test run must not take the
+            // keyboard from whoever is using the computer.
+            #[cfg(target_os = "macos")]
+            {
+                builder = builder.activate_ignoring_other_apps(false);
+            }
+        }
+
         #[cfg(target_os = "android")]
         {
-            builder = builder.plugin(crate::platform::android_destination::init());
+            builder = builder
+                .plugin(crate::platform::android_destination::init())
+                .plugin(crate::platform::android_background::init());
         }
 
         #[cfg(all(
@@ -75,6 +107,12 @@ mod app_runner {
             commands::open_privacy_policy,
             commands::set_display_name,
             commands::set_peer_order,
+            commands::set_run_in_background,
+            commands::background_status,
+            commands::set_language,
+            commands::set_notifications,
+            commands::notification_permission,
+            commands::request_notification_permission,
             commands::resolve_file_metadata,
             commands::send_to_peer,
             commands::cancel_transfer,
@@ -103,6 +141,11 @@ mod app_runner {
             commands::open_privacy_policy,
             commands::set_display_name,
             commands::set_peer_order,
+            commands::set_run_in_background,
+            commands::set_language,
+            commands::set_notifications,
+            commands::notification_permission,
+            commands::request_notification_permission,
             commands::resolve_file_metadata,
             commands::send_to_peer,
             commands::cancel_transfer,
@@ -116,8 +159,15 @@ mod app_runner {
             commands::internet::confirm_internet_pairing_code,
         ]);
 
-        builder
-            .setup(|app| {
+        #[allow(unused_mut)]
+        let mut app = builder
+            .setup(move |app| {
+                #[cfg(all(feature = "e2e", target_os = "macos"))]
+                if let Some(window) = app.get_webview_window("main") {
+                    crate::e2e_support::put_aside(&window)?;
+                }
+                #[cfg(feature = "e2e")]
+                crate::e2e_support::show_window_on_request(app);
                 #[cfg(target_os = "windows")]
                 if let Some(window) = app.get_webview_window("main") {
                     window.set_decorations(false)?;
@@ -128,14 +178,21 @@ mod app_runner {
                 crate::commands::clear_ios_selected_files();
                 tracing::info!("Dukto v{} starting", env!("CARGO_PKG_VERSION"));
 
+                #[cfg(not(feature = "e2e"))]
                 let data_dir = app
                     .path()
                     .app_data_dir()
                     .expect("failed to get app data dir");
+                #[cfg(feature = "e2e")]
+                let data_dir = e2e.data_dir;
                 let device = DeviceIdentity::load_or_create(&data_dir)
                     .expect("failed to load or create device identity");
 
                 let app_state = AppState::new(device, data_dir);
+                #[cfg(feature = "e2e")]
+                app_state.update_settings(|settings| {
+                    settings.destination_dir = e2e.destination_dir.to_string_lossy().into_owned();
+                })?;
                 let remote_sessions = app_state.remote_sessions.clone();
                 let device = app_state.get_device();
                 tracing::info!(
@@ -146,6 +203,12 @@ mod app_runner {
                     "Device identity loaded"
                 );
                 app.manage(app_state);
+
+                #[cfg(all(
+                    feature = "desktop",
+                    not(any(target_os = "ios", target_os = "android"))
+                ))]
+                crate::platform::desktop_lifecycle::init(app.handle());
 
                 let remote_session_handle = app.handle().clone();
                 tauri::async_runtime::spawn(async move {
@@ -164,10 +227,26 @@ mod app_runner {
 
                 // Start QUIC listener for incoming transfers with fallback port
                 let transfer_registry = app.state::<AppState>().transfer_registry.clone();
+                #[cfg(not(feature = "e2e"))]
+                let quic_port = QUIC_PORT;
+                #[cfg(feature = "e2e")]
+                let quic_port = e2e.quic_port;
                 let (transfer_server, bound_port) =
-                    TransferServer::start(app.handle().clone(), QUIC_PORT, transfer_registry)
+                    TransferServer::start(app.handle().clone(), quic_port, transfer_registry)
                         .expect("failed to start QUIC transfer server");
                 app.manage(transfer_server);
+
+                #[cfg(feature = "e2e")]
+                {
+                    // On another port, a test would send to whoever has this one.
+                    if bound_port != quic_port {
+                        return Err(format!("UDP port {quic_port} is already in use").into());
+                    }
+                    if !e2e.lan_discovery {
+                        app.manage(DiscoveryHandle::off());
+                        return Ok(());
+                    }
+                }
 
                 // Start mDNS discovery with actual bound port
                 let (mdns_discovery, mut event_rx) = MdnsDiscovery::new(&device, bound_port)
@@ -212,14 +291,24 @@ mod app_runner {
                 Ok(())
             })
             .build(tauri::generate_context!())
-            .expect("error while building Dukto")
-            .run(|app, event| {
-                if matches!(event, tauri::RunEvent::Exit) {
-                    app.state::<DiscoveryHandle>().shutdown();
-                    #[cfg(target_os = "ios")]
-                    let _ = crate::platform::ios_power::set_idle_timer_disabled(app, false);
-                }
-            });
+            .expect("error while building Dukto");
+        #[cfg(all(feature = "e2e", target_os = "macos"))]
+        app.set_activation_policy(tauri::ActivationPolicy::Prohibited);
+        app.run(|app, event| {
+            crate::notifications::handle_run_event(&event);
+            #[cfg(target_os = "android")]
+            crate::platform::android_background::handle_run_event(app, &event);
+            #[cfg(all(
+                feature = "desktop",
+                not(any(target_os = "ios", target_os = "android"))
+            ))]
+            crate::platform::desktop_lifecycle::handle_run_event(app, &event);
+            if matches!(event, tauri::RunEvent::Exit) {
+                app.state::<DiscoveryHandle>().shutdown();
+                #[cfg(target_os = "ios")]
+                let _ = crate::platform::ios_power::set_idle_timer_disabled(app, false);
+            }
+        });
     }
 }
 

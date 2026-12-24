@@ -1,0 +1,38 @@
+# Coverage: Devices
+
+See [how to read this map](README.md).
+
+## find-nearby-device
+
+[Find a nearby device](../flows/devices/find-nearby-device.md)
+
+| Criterion | State | Layer | File | Test | Note |
+| --- | --- | --- | --- | --- | --- |
+| C1 | gap | e2e |  |  | Open the app with no peers and read both texts. |
+| C2 | test | unit | `src/stores/peers.test.ts` | `hydrates existing peers and preserves updates arriving during the snapshot` |  |
+| C2 | test | rust | `src-tauri/src/discovery/mdns.rs` | `register_and_browse_finds_peer` | Skipped on CI |
+| C2 | test | rust | `src-tauri/src/discovery/mdns.rs` | `discovers_peer_arriving_after_thirty_seconds` | Skipped on CI |
+| C3 | test | rust | `src-tauri/src/discovery/mdns.rs` | `explicit_shutdown_announces_peer_removal` | Skipped on CI |
+| C3 | test | rust | `src-tauri/src/discovery/mdns.rs` | `replacement_alias_cancels_pending_removal` |  |
+| C3 | test | rust | `src-tauri/src/discovery/mdns_ios.rs` | `device_is_removed_when_it_leaves_and_found_when_it_returns` | Runs on macOS |
+| C4 | test | rust | `src-tauri/src/discovery/mdns.rs` | `does_not_discover_self_via_broadcast` | Skipped on CI |
+| C5 | test | unit | `src/utils/device-hostname.test.ts` | `hides the mDNS local suffix from user-visible device names` |  |
+| C5 | test | contract | `src/routes/-components/peers/peer-card-hostname-contract.test.ts` | `formats the visible hostname instead of exposing the mDNS suffix` |  |
+| C6 | gap | tear-model-rust |  |  | Drive DiscoveryState with several aliases, interfaces, and the removal grace period. |
+
+## reorder-devices
+
+[Reorder devices by dragging](../flows/devices/reorder-devices.md)
+
+| Criterion | State | Layer | File | Test | Note |
+| --- | --- | --- | --- | --- | --- |
+| C1 | test | unit | `src/routes/-helpers/peer-order.test.ts` | `moves up and down, without duplicating IDs` |  |
+| C1 | gap | e2e |  |  | Drag with the pointer and read the order. The fixture tests/ui/host-order.html covers it only by hand. |
+| C2 | gap | e2e |  |  | Press Escape during a drag and compare the order. |
+| C3 | test | unit | `src/routes/-helpers/peer-order.test.ts` | `discovery order does not replace the saved order; new hosts append` |  |
+| C3 | test | unit | `src/routes/-helpers/peer-order.test.ts` | `move preserves absent hosts and restores their position when they return` |  |
+| C3 | test | rust | `src-tauri/src/state/settings.rs` | `save_and_load_roundtrip` |  |
+| C4 | test | unit | `src/routes/-helpers/peer-order.test.ts` | `a host disappearing during drag cannot insert or remove a different host` |  |
+| C5 | gap | unit |  |  | Make set_peer_order fail and check the message and the order. |
+| C6 | test | unit | `src/utils/hold-to-drag.test.ts` | `a finger that slides scrolls the list and starts no drag` | The rule only |
+| C6 | gap | e2e |  |  | Checked by hand on an Android 16 emulator and an iPhone simulator with 12 devices, because the end-to-end runner has no finger. |

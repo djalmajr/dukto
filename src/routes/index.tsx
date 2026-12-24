@@ -12,8 +12,10 @@ import {
 import { releaseSelectedFiles, resolveFileMetadata, sendToPeer } from "~/helpers/tauri";
 import PeerList from "~/routes/-components/peers/peer-list";
 import DropZone from "~/routes/-components/transfers/drop-zone";
-import IncomingRequestDialog from "~/routes/-components/transfers/incoming-request";
-import SendPreview from "~/routes/-components/transfers/send-preview";
+import IncomingRequestDialog, {
+	type IncomingRequestData,
+} from "~/routes/-components/transfers/incoming-request";
+import SendPreview, { selectionSummary } from "~/routes/-components/transfers/send-preview";
 import { createHostSelection } from "~/routes/-helpers/host-selection";
 import {
 	abortTransfer,
@@ -24,6 +26,7 @@ import {
 	rejectIncoming,
 	retrySendTransfer,
 	startSendTransfer,
+	transfers,
 } from "~/routes/-stores/transfers";
 import type { PeerInfo } from "~/stores/peers";
 import { peers } from "~/stores/peers";
@@ -40,6 +43,9 @@ function HomePage() {
 	})();
 	const selection = createHostSelection(resolveFileMetadata);
 	const [error, setError] = createSignal<string | null>(null);
+	const [failedAnswer, setFailedAnswer] = createSignal<{ name: string; reason: string } | null>(
+		null,
+	);
 	const [picking, setPicking] = createSignal(false);
 
 	createEffect(() => {
@@ -116,7 +122,13 @@ function HomePage() {
 		releaseFiles(selection.remove(hostId, path));
 	}
 
-	const incomingData = createMemo(() => {
+	function reportFailedAnswer(request: IncomingRequestData, reason: string) {
+		// The request was accepted elsewhere, such as on a notification, so nothing was lost.
+		if (transfers[request.id]) return;
+		setFailedAnswer({ name: request.sender.name, reason });
+	}
+
+	const incomingData = createMemo<IncomingRequestData | null>(() => {
 		const request = incomingRequest.current;
 		if (!request) return null;
 
@@ -126,6 +138,7 @@ function HomePage() {
 				: peers[request.sender_device_id];
 		const senderName = sender?.display_name.trim() || request.sender_device_id.slice(0, 8);
 		return {
+			id: request.transfer_id,
 			sender: {
 				name: senderName,
 				hostname: sender ? formatDeviceHostname(sender.hostname.trim()) : "",
@@ -148,6 +161,15 @@ function HomePage() {
 							/>
 						)}
 					</Show>
+					<Show when={failedAnswer()}>
+						{(failure) => (
+							<ErrorDisplay
+								// Apart, because a name such as "{{reason}}" would be filled in as well.
+								message={`${t("answerFailed", { name: failure().name })} ${t(nativeErrorKey(failure().reason))}`}
+								onDismiss={() => setFailedAnswer(null)}
+							/>
+						)}
+					</Show>
 					<PeerList
 						actionsDisabled={picking()}
 						dropTargetId={dropTargetId()}
@@ -163,6 +185,7 @@ function HomePage() {
 								: undefined
 						}
 						getTransfers={(peerId) => getPeerTransfers(peerId)}
+						getSelectionSummary={(peerId) => selectionSummary(selection.files(peerId))}
 						getExpandedContent={(peer) => {
 							if (selection.files(peer.device_id).length === 0) return undefined;
 							return (
@@ -182,6 +205,7 @@ function HomePage() {
 						request={incomingData()}
 						onAccept={acceptIncoming}
 						onReject={rejectIncoming}
+						onAnswerFailed={reportFailedAnswer}
 					/>
 				</div>
 			)}

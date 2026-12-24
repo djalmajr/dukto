@@ -22,12 +22,19 @@ describe("PeerCard unavailable action contract", () => {
 	test("activates file actions by pointer or keyboard without forwarding the gesture to the host", () => {
 		expect(peerCardSource).toContain("onSelect={activate}");
 		expect(peerCardSource).toContain("onPointerDown={(event) => event.stopPropagation()}");
-		expect(peerCardSource).toContain("onPointerUp={(event) => event.stopPropagation()}");
+		// Mutation captured: without the guard, one tap on a menu item also presses Send behind it.
+		expect(peerCardSource).toMatch(
+			/onPointerUp=\{\(event\) => \{\s*event\.stopPropagation\(\);[^}]*stopTapThrough\(document,/,
+		);
+		expect(peerCardSource).toContain("event.currentTarget.closest(\"[role='menu']\")");
+		expect(peerCardSource).toContain(
+			"stopTapThrough(document, (target) => menu?.contains(target as Node) ?? false)",
+		);
 		expect(peerCardSource).toMatch(
 			/onClick=\{\(event\) => \{\s*event\.stopPropagation\(\);\s*activate\(\);/,
 		);
-		expect(peerCardSource).toContain("onActivate={() => props.onAddFiles?.()}");
-		expect(peerCardSource).toContain("onActivate={() => props.onAddFolders?.()}");
+		expect(peerCardSource).toContain("onActivate={() => act(props.onAddFiles)}");
+		expect(peerCardSource).toContain("onActivate={() => act(props.onAddFolders)}");
 		expect(hostOrderSource).toContain(
 			'document.querySelector(".peer-actions-menu[data-expanded]")',
 		);

@@ -10,6 +10,7 @@ The graphical app (desktop and mobile) and the command-line interface use the sa
 - Encrypted QUIC transfer sessions using Noise.
 - Explicit receiver approval for incoming transfers.
 - Files, folders, mixed selections, and concurrent transfers.
+- Receiving with the window closed on desktop, and in the background on Android, with system notifications.
 - Progress, transfer rates, receipts, and transfer-specific cancellation.
 - A CLI for terminal workflows and automation.
 

@@ -19,6 +19,7 @@ use crate::state::settings::Settings;
 use crate::transfer::quic::create_endpoint;
 use crate::transfer::sender::{send_transfer_with_cancellation, CancellableSendCallbacks};
 use crate::transfer::server::TransferServer;
+use crate::transfer::silence::SilenceWatch;
 
 #[tauri::command]
 pub fn get_device_info(state: State<'_, AppState>) -> DeviceIdentity {
@@ -51,6 +52,8 @@ pub fn set_destination_dir(state: State<'_, AppState>, path: String) -> Result<(
     Ok(())
 }
 
+// The replacement is another plugin, with its own permissions on each system.
+#[allow(deprecated)]
 #[tauri::command]
 pub fn open_destination_directory(
     app_handle: tauri::AppHandle,
@@ -298,6 +301,110 @@ pub fn set_peer_order(state: State<'_, AppState>, order: Vec<String>) -> Result<
         .map_err(|e| e.to_string())
 }
 
+/// Save whether Dukto keeps receiving while it is not on screen, and apply it
+/// at once. The option stays off when the background service cannot start.
+#[cfg(target_os = "android")]
+#[tauri::command]
+pub async fn set_run_in_background(
+    app_handle: tauri::AppHandle,
+    enabled: bool,
+) -> Result<(), String> {
+    crate::platform::android_background::set_run_in_background(&app_handle, enabled).await
+}
+
+/// Save whether closing the window keeps Dukto running, and apply it at once.
+#[cfg(not(target_os = "android"))]
+#[tauri::command]
+pub fn set_run_in_background(app_handle: tauri::AppHandle, enabled: bool) -> Result<(), String> {
+    #[cfg(all(feature = "desktop", not(target_os = "ios")))]
+    {
+        crate::platform::desktop_lifecycle::set_run_in_background(&app_handle, enabled)
+    }
+    #[cfg(not(all(feature = "desktop", not(target_os = "ios"))))]
+    {
+        tauri::Manager::state::<AppState>(&app_handle).set_run_in_background(enabled)
+    }
+}
+
+/// Whether closing the window keeps Dukto running: `on`, `off`, or
+/// `trayUnavailable` when the saved option has no effect.
+#[tauri::command]
+pub async fn background_status(app_handle: tauri::AppHandle) -> Result<&'static str, String> {
+    #[cfg(all(
+        feature = "desktop",
+        not(any(target_os = "ios", target_os = "android"))
+    ))]
+    {
+        // Linux asks the desktop, which may take a moment.
+        tauri::async_runtime::spawn_blocking(move || {
+            crate::platform::desktop_lifecycle::background_status(&app_handle)
+        })
+        .await
+        .map_err(|error| error.to_string())
+    }
+    #[cfg(not(all(
+        feature = "desktop",
+        not(any(target_os = "ios", target_os = "android"))
+    )))]
+    {
+        let settings = tauri::Manager::state::<AppState>(&app_handle).get_settings();
+        Ok(if settings.run_in_background {
+            "on"
+        } else {
+            "off"
+        })
+    }
+}
+
+/// Save the language of the native texts and update the fixed notification.
+#[cfg(target_os = "android")]
+#[tauri::command]
+pub async fn set_language(app_handle: tauri::AppHandle, language: String) -> Result<(), String> {
+    crate::platform::android_background::set_language(&app_handle, language).await
+}
+
+/// Save the language of the native texts and update the ones on screen.
+#[cfg(not(target_os = "android"))]
+#[tauri::command]
+pub fn set_language(app_handle: tauri::AppHandle, language: String) -> Result<(), String> {
+    #[cfg(all(feature = "desktop", not(target_os = "ios")))]
+    {
+        crate::platform::desktop_lifecycle::set_language(&app_handle, language)
+    }
+    #[cfg(not(all(feature = "desktop", not(target_os = "ios"))))]
+    {
+        tauri::Manager::state::<AppState>(&app_handle).set_language(language)
+    }
+}
+
+#[tauri::command]
+pub fn set_notifications(state: State<'_, AppState>, enabled: bool) -> Result<(), String> {
+    state
+        .update_settings(|settings| settings.notifications = enabled)
+        .map_err(|error| error.to_string())
+}
+
+/// `granted`, `denied`, or `prompt`.
+#[tauri::command]
+pub async fn notification_permission(app_handle: tauri::AppHandle) -> Result<String, String> {
+    // Mobile systems answer on the main thread, so the wait happens elsewhere.
+    tauri::async_runtime::spawn_blocking(move || crate::notifications::permission(&app_handle))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+/// Ask the system for permission and return the resulting state.
+#[tauri::command]
+pub async fn request_notification_permission(
+    app_handle: tauri::AppHandle,
+) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::notifications::request_permission(&app_handle)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
 type LanSetup = (
     quinn::Connection,
     quinn::SendStream,
@@ -502,11 +609,14 @@ pub async fn send_to_peer(
                         return Err("Transfer cancelled".to_string());
                     }
                     tracing::info!(transfer_id = %tid, addr = %selected_addr, "Noise handshake done, sending files");
-                    Ok::<_, String>((send, recv, noise))
+                    let silence = SilenceWatch::start(&handle, &tid, move || {
+                        conn.stats().udp_rx.datagrams
+                    });
+                    Ok::<_, String>((send, recv, noise, silence))
                 } => result,
             };
             let result = match setup {
-                Ok((mut send, mut recv, mut noise)) => {
+                Ok((mut send, mut recv, mut noise, _silence)) => {
                     let handle_progress = handle.clone();
                     let handle_accepted = handle.clone();
                     let tid_accepted = tid.clone();
@@ -629,7 +739,8 @@ pub async fn cancel_transfer(
     Ok(())
 }
 
-/// Respond to an incoming transfer request (accept or reject).
+/// Respond to an incoming transfer request (accept or reject). Returns `false`
+/// when the request was already answered or has ended.
 #[tauri::command]
 #[cfg_attr(not(target_os = "android"), allow(unused_variables))]
 pub async fn respond_transfer(
@@ -637,7 +748,7 @@ pub async fn respond_transfer(
     server: State<'_, Arc<TransferServer>>,
     transfer_id: String,
     accepted: bool,
-) -> Result<(), String> {
+) -> Result<bool, String> {
     // Without storage access the request stays pending, so the user can still accept or reject it.
     #[cfg(target_os = "android")]
     if accepted {
@@ -648,8 +759,7 @@ pub async fn respond_transfer(
             .ensure_storage_access()
             .await?;
     }
-    server.respond(&transfer_id, accepted).await;
-    Ok(())
+    Ok(server.respond(&transfer_id, accepted).await)
 }
 
 /// Metadata about a file or directory, returned to the frontend.
@@ -756,6 +866,15 @@ async fn stage_ios_selected_file(source: &std::path::Path) -> Result<PathBuf, St
             .await
             .map_err(|error| format!("Could not preserve the selected iOS file: {error}"))?;
         let _ = tokio::fs::remove_file(source).await;
+    }
+    // The photo picker puts each copy in a folder of its own, which is empty now.
+    if let Some(folder) = source.parent().filter(|folder| {
+        folder
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| uuid::Uuid::parse_str(name).is_ok())
+    }) {
+        let _ = tokio::fs::remove_dir(folder).await;
     }
     Ok(destination)
 }

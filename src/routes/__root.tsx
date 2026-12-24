@@ -1,27 +1,33 @@
-import { Outlet, createRootRoute, useNavigate, useSearch } from "@tanstack/solid-router";
-import { type UnlistenFn, listen } from "@tauri-apps/api/event";
+import { Outlet, createRootRoute } from "@tanstack/solid-router";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { sendNotification } from "@tauri-apps/plugin-notification";
 import { platform } from "@tauri-apps/plugin-os";
-import { Show, createEffect, createSignal, onCleanup, onMount } from "solid-js";
+import { Show, createEffect, createSignal, on, onCleanup, onMount } from "solid-js";
 import DuktoLogo from "~/components/dukto-logo";
 import { Button } from "~/components/ui/button";
 import Toast from "~/components/ui/toast";
 import WindowControls from "~/components/window-controls";
 import { pickDestinationDirectory } from "~/helpers/destination-directory";
+import { createDialogRoute } from "~/helpers/dialog-route";
 import { changeLanguage, language, t } from "~/helpers/i18n";
 import { openDestinationDirectory } from "~/helpers/open-destination-directory";
+import { pageLanguage } from "~/helpers/page-language";
 import SettingsModal from "~/routes/-components/settings/settings-modal";
 import UpdateAvailableDialog from "~/routes/-components/settings/update-available-dialog";
-import { type IncomingRequest, incomingRequest } from "~/routes/-stores/transfers";
+import { incomingRequest } from "~/routes/-stores/transfers";
 import { appUpdates } from "~/stores/app-updates";
 import { device, setDeviceDisplayName } from "~/stores/device";
 import {
+	notificationPermission,
+	trackNotificationPermission,
+} from "~/stores/notification-permission";
+import {
+	refreshBackgroundStatus,
 	resolvedTheme,
 	setDestinationDir,
 	setTheme,
 	settings,
 	theme,
+	trayUnavailable,
 	updateDisplayName,
 } from "~/stores/settings";
 import { formatDeviceHostname } from "~/utils/device-hostname";
@@ -31,6 +37,11 @@ import CarbonSettings from "~icons/carbon/settings";
 
 function isInteractiveTarget(target: HTMLElement) {
 	return target.closest("button,[role='button'],a,input,select,textarea,[data-no-window-drag]");
+}
+
+/** WebKit does not focus a button on click, and the dialog returns the focus to what had it. */
+function focusPressed(event: MouseEvent) {
+	(event.currentTarget as HTMLElement).focus({ preventScroll: true });
 }
 
 function RootLayout() {
@@ -50,42 +61,28 @@ function RootLayout() {
 	const isWindows = currentPlatform === "windows";
 	const isMac = currentPlatform === "macos";
 	const isMobile = currentPlatform === "android" || currentPlatform === "ios";
-	const navigate = useNavigate();
-	const search = useSearch({ strict: false });
-	const showSettings = () =>
-		(search() as { internet?: boolean; settings?: boolean }).settings === true;
-	const showInternetPeer = () =>
-		(search() as { internet?: boolean; settings?: boolean }).internet === true;
+	const dialog = createDialogRoute();
+	const showSettings = () => dialog.shown() === "settings";
 	const [destinationOpenFailed, setDestinationOpenFailed] = createSignal(false);
 	let destinationOpenTimer: ReturnType<typeof setTimeout> | undefined;
 
-	let stopNotifications: UnlistenFn | undefined;
-	let disposed = false;
-	onMount(async () => {
+	onMount(() => {
 		void appUpdates.startupCheck();
-		const stop = await listen<IncomingRequest>("transfer:incoming", ({ payload }) => {
-			if (disposed) return;
-			const sender = payload.sender;
-			const name = sender
-				? [sender.display_name, formatDeviceHostname(sender.hostname)].filter(Boolean).join("@")
-				: t("anotherDevice");
-			try {
-				sendNotification({
-					title: t("incoming"),
-					body: t("incomingNotification", { count: payload.item_count, sender: name }),
-				});
-			} catch (error) {
-				console.error("Could not show incoming notification", error);
-			}
-		});
-		if (disposed) stop();
-		else stopNotifications = stop;
+		onCleanup(trackNotificationPermission());
 	});
-	onCleanup(() => {
-		disposed = true;
-		stopNotifications?.();
-		clearTimeout(destinationOpenTimer);
+	onCleanup(() => clearTimeout(destinationOpenTimer));
+
+	createEffect(() => {
+		document.documentElement.lang = pageLanguage(language());
 	});
+
+	createEffect(
+		on(showSettings, (open) => {
+			if (!open) return;
+			void notificationPermission.refresh();
+			void refreshBackgroundStatus();
+		}),
+	);
 
 	createEffect(() => {
 		const dark = resolvedTheme() === "dark";
@@ -133,12 +130,10 @@ function RootLayout() {
 			variant="ghost"
 			size="icon"
 			class="text-muted-foreground hover:bg-muted-foreground/10"
-			onClick={() =>
-				navigate({
-					to: "/",
-					search: { internet: showInternetPeer() ? undefined : true, settings: undefined },
-				})
-			}
+			onClick={(event) => {
+				focusPressed(event);
+				void dialog.show(dialog.shown() === "internet" ? undefined : "internet");
+			}}
 			title={t("addInternetPeer")}
 			aria-label={t("addInternetPeer")}
 		>
@@ -195,12 +190,10 @@ function RootLayout() {
 					variant="ghost"
 					size="icon"
 					class="text-muted-foreground hover:bg-muted-foreground/10"
-					onClick={() =>
-						navigate({
-							to: "/",
-							search: { internet: undefined, settings: showSettings() ? undefined : true },
-						})
-					}
+					onClick={(event) => {
+						focusPressed(event);
+						void dialog.show(showSettings() ? undefined : "settings");
+					}}
 					title={t("settings")}
 					aria-label={t("settings")}
 				>
@@ -212,9 +205,13 @@ function RootLayout() {
 					<WindowControls />
 				</Show>
 			</header>
-			<div class="flex min-h-0 w-full flex-1 flex-col overflow-y-auto overflow-x-hidden px-4 pt-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] touch:pt-4">
+			{/* Takes the focus when a dialog closes and the control that had it is gone. */}
+			<main
+				tabIndex={-1}
+				class="flex min-h-0 w-full flex-1 flex-col overflow-y-auto overflow-x-hidden px-4 pt-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] outline-none touch:pt-4"
+			>
 				<Outlet />
-			</div>
+			</main>
 			<SettingsModal
 				open={showSettings()}
 				currentPlatform={currentPlatform}
@@ -229,12 +226,19 @@ function RootLayout() {
 				updateErrorMessage={appUpdates.state.errorMessage}
 				updateStatus={appUpdates.state.status}
 				showAppUpdates={!isMobile}
+				notifications={notificationPermission.active()}
+				notificationsAllowed={notificationPermission.allowed()}
+				notificationsReadFailed={notificationPermission.readFailed()}
+				runInBackground={notificationPermission.backgroundActive()}
+				trayUnavailable={trayUnavailable()}
 				onChangeDestination={handleChangeDestination}
 				onChangeDisplayName={handleChangeDisplayName}
 				onChangeTheme={setTheme}
 				onChangeLanguage={changeLanguage}
 				onCheckForUpdates={() => appUpdates.checkForUpdates(false)}
-				onClose={() => navigate({ to: "/", search: { internet: undefined, settings: undefined } })}
+				onChangeNotifications={notificationPermission.change}
+				onChangeRunInBackground={notificationPermission.changeBackground}
+				onClose={() => void dialog.show(undefined)}
 			/>
 			<UpdateAvailableDialog />
 			<Toast open={destinationOpenFailed()}>{t("destinationFolderOpenFailed")}</Toast>

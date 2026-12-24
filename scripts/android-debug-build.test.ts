@@ -13,7 +13,7 @@ describe("Android debug build preparation", () => {
 		expect(configureAndroid).toContain('["DestinationPlugin.kt", "WebViewCheck.kt"]');
 		expect(configureAndroid).toContain("warnAboutOldWebView()");
 		// Mutation captured: without the keyboard inset, bottom sheets stay hidden behind the keyboard.
-		expect(configureAndroid).toContain("keepContentAboveKeyboard()");
+		expect(configureAndroid).toContain("keepContentVisible()");
 		expect(configureAndroid).toContain("WindowInsetsCompat.Type.ime()");
 	});
 

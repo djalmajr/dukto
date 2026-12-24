@@ -1,4 +1,4 @@
-import { For, type JSX, Show } from "solid-js";
+import { For, type JSX, Show, createEffect, createMemo, createSignal, onCleanup } from "solid-js";
 import PlatformIcon from "~/components/platform-icon";
 import { Button } from "~/components/ui/button";
 import {
@@ -12,6 +12,7 @@ import { t } from "~/helpers/i18n";
 import { nativeErrorKey } from "~/helpers/native-error";
 import { formatDeviceHostname } from "~/utils/device-hostname";
 import { formatBytes, formatProgress } from "~/utils/format";
+import { stopTapThrough } from "~/utils/tap-through";
 import CarbonClose from "~icons/carbon/close";
 import CarbonDocument from "~icons/carbon/document";
 import CarbonDocumentAdd from "~icons/carbon/document-add";
@@ -21,6 +22,10 @@ import CarbonImage from "~icons/carbon/image";
 import CarbonLogout from "~icons/carbon/logout";
 import CarbonOverflowMenuVertical from "~icons/carbon/overflow-menu-vertical";
 import CarbonRenew from "~icons/carbon/renew";
+import { keepFocus } from "./keep-focus";
+
+/** How long the last speed stays on the screen after the bytes stop coming. */
+const STALLED_AFTER_MS = 5_000;
 
 export interface TransferSlot {
 	id: string;
@@ -30,6 +35,8 @@ export interface TransferSlot {
 	bytesSent: number;
 	bytesTotal: number;
 	speed?: string;
+	/** The other device sends nothing, so the connection may be lost. */
+	silent?: boolean;
 	errorMsg?: string;
 	currentItemName?: string;
 	itemNames?: string[];
@@ -59,6 +66,8 @@ export interface PeerCardProps {
 	};
 	transfers?: TransferSlot[];
 	expandedContent?: JSX.Element;
+	/** What a screen reader says when the chosen files of this device change. */
+	selectionSummary?: string;
 	headerDrag?: JSX.HTMLAttributes<HTMLDivElement>;
 	dropHighlight?: boolean;
 	dropTargetEnabled?: boolean;
@@ -86,7 +95,10 @@ function PeerIdentity(props: {
 			</span>
 			<div class="min-w-0 flex-1">
 				<div class="flex min-w-0 items-center gap-2">
-					<p class="truncate text-sm font-semibold leading-5 tracking-[-0.15px]">
+					<p
+						class="truncate text-sm font-semibold leading-5 tracking-[-0.15px]"
+						title={props.peer.display_name}
+					>
 						{props.peer.display_name}
 					</p>
 					<Show when={props.badge}>
@@ -124,8 +136,17 @@ function TransferRow(props: {
 	const isWaiting = () => props.slot.status === "waiting_approval";
 	const isActive = () => props.slot.status === "active";
 	const isAborting = () => isWaiting() || isActive();
+	const isSilent = () => isActive() && props.slot.silent === true;
 	const isError = () => props.slot.status === "error";
 	const isDone = () => props.slot.status === "complete";
+	const bytesSent = createMemo(() => props.slot.bytesSent);
+	const [stalled, setStalled] = createSignal(false);
+	createEffect(() => {
+		bytesSent();
+		setStalled(false);
+		const timer = setTimeout(() => setStalled(true), STALLED_AFTER_MS);
+		onCleanup(() => clearTimeout(timer));
+	});
 	const itemPercent = (item: TransferItemSlot) => {
 		if (item.completed) return 100;
 		if (item.bytes_total <= 0) return 0;
@@ -136,6 +157,7 @@ function TransferRow(props: {
 		const dir = props.slot.direction;
 		const arrow = dir === "send" ? "\u2191" : "\u2193";
 		if (isWaiting()) return `${arrow} ${t("waitingForApproval")}`;
+		if (isSilent()) return `${arrow} ${t("noAnswer")}`;
 		if (isActive()) return `${arrow} ${dir === "send" ? t("sending") : t("receiving")}`;
 		if (isDone()) return `${arrow} ${dir === "send" ? t("sent") : t("received")}`;
 		return `${arrow} ${t("failed")}`;
@@ -161,10 +183,15 @@ function TransferRow(props: {
 						"text-error-foreground": isError(),
 					}}
 				>
-					{label()}
-					<Show when={isActive() && props.slot.speed}> &middot; {props.slot.speed}</Show>
+					{/* The speed stays out, or a screen reader would read it at every change. */}
+					<output>{label()}</output>
+					<Show when={isActive() && !isSilent() && !stalled() && props.slot.speed}>
+						{" "}
+						&middot; {props.slot.speed}
+					</Show>
 				</span>
-				<Show when={!isError()}>
+				{/* On a phone, the text about the other device needs the whole line. */}
+				<Show when={!isError() && !isSilent()}>
 					<span class="shrink-0 tabular-nums text-muted-foreground">
 						<Show when={isActive()} fallback={formatBytes(props.slot.bytesTotal)}>
 							{formatProgress(props.slot.bytesSent, props.slot.bytesTotal)}
@@ -313,7 +340,11 @@ function PeerActionMenuItem(props: {
 			disabled={props.disabled}
 			onSelect={activate}
 			onPointerDown={(event) => event.stopPropagation()}
-			onPointerUp={(event) => event.stopPropagation()}
+			onPointerUp={(event) => {
+				event.stopPropagation();
+				const menu = event.currentTarget.closest("[role='menu']");
+				stopTapThrough(document, (target) => menu?.contains(target as Node) ?? false);
+			}}
 			onClick={(event) => {
 				event.stopPropagation();
 				activate();
@@ -325,16 +356,31 @@ function PeerActionMenuItem(props: {
 }
 
 function PeerCard(props: PeerCardProps) {
+	let card!: HTMLDivElement;
+	keepFocus(() => card);
 	const slots = () => props.transfers ?? [];
 	const hasActions = () =>
 		Boolean(props.onAddFiles || props.onAddFolders || props.onAddMedia || props.onDisconnect);
 	const actionsUnavailable = () => props.actionsDisabled || !hasActions();
+	// The menu cannot give the focus back to its button while a file window is open.
+	let returnsToActions = false;
+	createEffect(() => {
+		if (actionsUnavailable() || !returnsToActions) return;
+		returnsToActions = false;
+		if (document.activeElement === document.body)
+			card.querySelector<HTMLElement>(".peer-actions-trigger")?.focus({ preventScroll: true });
+	});
+	const act = (action?: () => void) => {
+		returnsToActions = true;
+		action?.();
+	};
 	const hasError = () => slots().some((s) => s.status === "error");
 	const hasAny = () => slots().length > 0;
 	const isExpanded = () => hasAny() || Boolean(props.expandedContent);
 
 	return (
 		<div
+			ref={card}
 			data-peer-id={props.dropTargetEnabled === false ? undefined : props.peer.device_id}
 			class="relative shrink-0 overflow-hidden rounded-xl border shadow-card transition-colors"
 			classList={{
@@ -351,7 +397,7 @@ function PeerCard(props: PeerCardProps) {
 				classList={{
 					"rounded-b-xl": !isExpanded(),
 					"data-[active=true]:bg-accent": !props.dropHighlight,
-					"touch-none select-none cursor-grab active:cursor-grabbing":
+					"touch-pan-y select-none cursor-grab active:cursor-grabbing":
 						props.headerDrag?.tabIndex === 0,
 				}}
 			>
@@ -403,7 +449,7 @@ function PeerCard(props: PeerCardProps) {
 								<Show when={props.onAddFiles}>
 									<PeerActionMenuItem
 										disabled={actionsUnavailable()}
-										onActivate={() => props.onAddFiles?.()}
+										onActivate={() => act(props.onAddFiles)}
 									>
 										<CarbonDocumentAdd class="size-4" />
 										{t("addFiles")}
@@ -412,7 +458,7 @@ function PeerCard(props: PeerCardProps) {
 								<Show when={props.onAddFolders}>
 									<PeerActionMenuItem
 										disabled={actionsUnavailable()}
-										onActivate={() => props.onAddFolders?.()}
+										onActivate={() => act(props.onAddFolders)}
 									>
 										<CarbonFolderAdd class="size-4" />
 										{t("addFolders")}
@@ -421,7 +467,7 @@ function PeerCard(props: PeerCardProps) {
 								<Show when={props.onAddMedia}>
 									<PeerActionMenuItem
 										disabled={actionsUnavailable()}
-										onActivate={() => props.onAddMedia?.()}
+										onActivate={() => act(props.onAddMedia)}
 									>
 										<CarbonImage class="size-4" />
 										{t("addPhotosAndVideos")}
@@ -440,6 +486,9 @@ function PeerCard(props: PeerCardProps) {
 						</DropdownMenuPortal>
 					</DropdownMenu>
 				</Show>
+			</div>
+			<div class="sr-only" aria-live="polite">
+				{props.selectionSummary}
 			</div>
 			<Show when={hasAny()}>
 				<div class="space-y-4 px-3.5 pb-3.5">

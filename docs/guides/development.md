@@ -19,6 +19,31 @@ The development command runs the Tauri desktop shell with the Vite frontend. Fro
 
 For focused interface iteration, keep deterministic state and validation in testable helpers, then validate the complete flow in the desktop or mobile shell. Use the real application for native dialogs, network transfers, operating-system integration, and final accessibility checks.
 
+## End-to-end tests
+
+~~~sh
+bun run test:e2e
+~~~
+
+The command builds the interface, `dukto-cli`, and a test version of the desktop app, opens the app, and drives it through its window. It runs on macOS and Linux and needs Node.js 24.8 or newer, or 22.22.3 or newer on 22.
+
+The test app stays apart from the Dukto that you use. The `e2e` Cargo feature and `src-tauri/tauri.e2e.conf.json` give it another identifier and window title, a private page storage, and a debugging bridge that listens only on this computer, on port 9523. The feature does not compile in release builds. `e2e.config.ts` sets these variables, and the test app does not start without the first three:
+
+| Variable | Value |
+| --- | --- |
+| `DUKTO_E2E_QUIC_PORT` | The UDP port that receives transfers. The app stops if the port is in use. |
+| `DUKTO_E2E_DATA_DIR` | The absolute path of the folder for the settings and the device identity |
+| `DUKTO_E2E_DESTINATION_DIR` | The absolute path of the folder for received files |
+| `DUKTO_E2E_DISCOVERY` | `off`, the default, neither announces the app nor looks for devices. `lan` uses the network. |
+
+On macOS, the window stays almost entirely off the screen, in the bottom right corner, and never takes the focus. Keep the screen unlocked during the run, because macOS stops drawing the page of a locked screen. On Linux, the window opens on the current desktop and can take the focus.
+
+Start the title of each test with the ID of its flow in the [usage catalog](../ux/README.md). The log of the builds and of the app is in `.tmp/e2e-tauri`.
+
+The suite takes more than a minute, because one test waits for a request to expire. While you work on another test, run it alone with `bun run test:e2e --grep "<part of the title>"`.
+
+A test cannot reach the tray menu. To open the window like **Open Dukto**, it sends the event `e2e:open-from-tray`, which only the test app listens to. The test app never becomes the active app, so the browser never draws the focus ring: check it by hand.
+
 ## Build and validate
 
 ~~~sh
@@ -30,3 +55,19 @@ bun run site:build
 ~~~
 
 `bun run build` creates desktop bundles for the current platform. The site commands type-check and build the public website. Platform installers and signed updater artifacts are produced by the release workflow.
+
+## Branches and pull requests
+
+Each version has a branch named `release/<version>`, created from `main`. Open a pull request against the release branch in progress, not against `main`. An urgent or independent change can still go straight to `main`.
+
+| Pull request | What CI runs |
+| --- | --- |
+| To `release/<version>` | `validate` and the desktop tests on Linux |
+| From the release to `main`, as a draft | The same |
+| To `main`, ready for review | Everything, on Linux, Windows, and macOS |
+
+Keep the pull request of the release as a draft while changes are still going in. Merge a pull request to `main` only when it contains the current `main` and every check passed on its last commit. Nothing is tested again after the merge.
+
+GitHub deletes a merged branch and points the pull requests that still target it to `main`. Move or close them before you merge the release. If one changes its target to `main`, check that the Windows and macOS tests ran; if they did not, close it and open it again.
+
+After the merge, create the tag `v<version>` on the merge commit.
