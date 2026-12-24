@@ -12,6 +12,7 @@ import { t } from "~/helpers/i18n";
 import { nativeErrorKey } from "~/helpers/native-error";
 import { formatDeviceHostname } from "~/utils/device-hostname";
 import { formatBytes, formatProgress } from "~/utils/format";
+import { stopTapThrough } from "~/utils/tap-through";
 import CarbonClose from "~icons/carbon/close";
 import CarbonDocument from "~icons/carbon/document";
 import CarbonDocumentAdd from "~icons/carbon/document-add";
@@ -339,7 +340,11 @@ function PeerActionMenuItem(props: {
 			disabled={props.disabled}
 			onSelect={activate}
 			onPointerDown={(event) => event.stopPropagation()}
-			onPointerUp={(event) => event.stopPropagation()}
+			onPointerUp={(event) => {
+				event.stopPropagation();
+				const menu = event.currentTarget.closest("[role='menu']");
+				stopTapThrough(document, (target) => menu?.contains(target as Node) ?? false);
+			}}
 			onClick={(event) => {
 				event.stopPropagation();
 				activate();

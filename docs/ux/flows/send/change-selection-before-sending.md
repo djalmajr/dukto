@@ -31,3 +31,4 @@ Only the intended files stay selected, each with its device.
 - **C3** A slow picker result goes to the device that asked for it.
 - **C4** The selection of a device that left is discarded and does not return with it.
 - **C5** For any order of adding, removing, canceling, and leaving, every file is either selected once or released once.
+- **C6** On a touch screen, a tap on the actions menu does not press what is behind it, such as Send.

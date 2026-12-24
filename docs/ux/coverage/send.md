@@ -64,6 +64,9 @@ See [how to read this map](README.md).
 | C3 | test | unit | `src/routes/-helpers/host-selection.test.ts` | `out-of-order picker results keep the initiating recipient` |  |
 | C4 | test | unit | `src/routes/-helpers/host-selection.test.ts` | `canceled or disconnected host cannot regain stale picker results after returning` |  |
 | C5 | test | tear | `src/routes/-helpers/host-selection.test.ts` | `in any order of picks, removals, sends and departures, a file is selected once or released once` |  |
+| C6 | test | unit | `src/utils/tap-through.test.ts` | `the click of the tap that closed the menu does not reach what was behind it` | The guard |
+| C6 | test | contract | `src/routes/-components/peers/peer-card-hostname-contract.test.ts` | `activates file actions by pointer or keyboard without forwarding the gesture to the host` | The menu uses it |
+| C6 | gap | e2e |  |  | Tap the menu over Send on a phone. Checked by hand in the emulator, because GitHub has no Android device. |
 
 ## cancel-a-send
 
