@@ -119,11 +119,11 @@ export const guides: Guide[] = [
 			},
 			{
 				title: "Notifications",
-				text: "Dukto can notify you of each incoming request and each received transfer while you use another app. On Android, you can accept or reject the request on the notification. Android and iOS ask for permission after your first completed transfer. You can turn notifications off in Settings.",
+				text: "Dukto can notify you of each incoming request and each received transfer while you use another app. On Android, you can accept or reject the request on the notification. On an iPhone or iPad, requests do not arrive while you use another app, so there is no notification for them. Android and iOS ask for permission after your first completed transfer, or when you turn on an option that needs it. You can turn notifications off in Settings.",
 			},
 			{
 				title: "If a transfer is canceled or fails",
-				text: "Incomplete files are received into a temporary file and are removed if the transfer ends before completion. If the system ends Dukto during a transfer, a hidden file whose name starts with .dukto-partial- can stay in the destination folder, and you can delete it. Fully received files remain in place. Dukto does not resume interrupted transfers; send the items again and verify the receiver's completion status.",
+				text: "Incomplete files are received into a temporary file and are removed if the transfer ends before completion. If the system ends Dukto during a transfer, a file whose name starts with .dukto-partial- can stay in the destination folder, and you can delete it. macOS, Linux, and Android hide it by default. Fully received files remain in place. Dukto does not resume interrupted transfers; send the items again and verify the receiver's completion status.",
 			},
 		],
 	},
