@@ -867,6 +867,15 @@ async fn stage_ios_selected_file(source: &std::path::Path) -> Result<PathBuf, St
             .map_err(|error| format!("Could not preserve the selected iOS file: {error}"))?;
         let _ = tokio::fs::remove_file(source).await;
     }
+    // The photo picker puts each copy in a folder of its own, which is empty now.
+    if let Some(folder) = source.parent().filter(|folder| {
+        folder
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| uuid::Uuid::parse_str(name).is_ok())
+    }) {
+        let _ = tokio::fs::remove_dir(folder).await;
+    }
     Ok(destination)
 }
 
