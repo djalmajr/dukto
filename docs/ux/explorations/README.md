@@ -18,4 +18,4 @@ In an exploration, a model uses the real app with the goal of a flow and the rol
 
 Add a section to the file of the flow after the triage, with the newest first. Write "not recorded" for what cannot be proved. An aborted round does not count.
 
-Explorations have run on macOS and in the iPhone simulator. None has run on Windows, Linux, Android, or a physical phone.
+Explorations have run on macOS, in the iPhone simulator, and in an Android emulator. None has run on Windows, Linux, or a physical phone.

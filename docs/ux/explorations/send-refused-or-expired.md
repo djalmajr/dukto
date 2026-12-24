@@ -2,6 +2,20 @@
 
 [Flow](../flows/send/send-refused-or-expired.md)
 
+## 2026-12-24, 03:37 (UTC-3)
+
+| Field | Value |
+| --- | --- |
+| App | Commit `3bc3faf` with the internet services off, real app with test data |
+| Content | `src` tree `eea717ebca2c`, `src-tauri/src` tree `deb3c48de477`, without the changes of the test copy |
+| Platform | Android 16 emulator |
+| Persona | `nearby-sender` |
+| Steps and time | 34 steps, 1420 s |
+| End | Partial: stopped at the time limit |
+| Triage | 9 findings, 2 confirmed, for the whole round |
+
+The refusal, its reason, and Try again worked, with several files and with folders. A report about a request that never expires was false: the tool canceled it after 20 seconds. The size in a failed card is a product decision. The round also covered `send-files-from-menu`, `send-from-phone-library`, and `read-the-privacy-policy`, so the steps and the findings are of all of them.
+
 ## 2026-12-24, 02:49 (UTC-3)
 
 | Field | Value |
