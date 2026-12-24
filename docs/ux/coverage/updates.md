@@ -38,7 +38,8 @@ See [how to read this map](README.md).
 | C3 | gap | unit |  |  | Reject the download, retry, and check the state. |
 | C4 | test | unit | `src/helpers/app-update-controller.test.ts` | `surfaces install errors and allows another explicit installation attempt` |  |
 | C5 | test | unit | `src/helpers/app-update-controller.test.ts` | `keeps the transfer gate closed and blocks dismissal when relaunch fails after install` |  |
-| C6 | gap | rust |  |  | Offer a package signed with another key to download_app_update. |
+| C6 | test | rust | `src-tauri/src/commands/updater.rs` | `an_update_signed_with_another_key_is_refused` | The key of the published app |
+| C6 | test | rust | `src-tauri/src/commands/updater.rs` | `an_update_that_changed_after_the_signature_is_refused` |  |
 
 ## postpone-an-update
 

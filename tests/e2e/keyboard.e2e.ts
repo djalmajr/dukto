@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
+import process from "node:process";
 import { expect } from "e2e";
 import type { TauriFixtures } from "e2e-tauri";
 import {
@@ -13,6 +14,9 @@ import {
 	startFakeReceive,
 	test,
 } from "./fixtures.ts";
+
+/** The first button of the header. Its order follows the system. */
+const firstButton = process.platform === "darwin" ? "Open destination folder" : "Settings";
 
 /** A device on the list that nobody can reach. */
 async function addPeer(tauri: TauriFixtures["tauri"], name: string) {
@@ -44,7 +48,7 @@ test("answer-with-the-keyboard: the dialog takes the focus and keeps it until th
 }) => {
 	await app.open();
 	await pressTab(tauri);
-	await expect(screen.getByRole("button", "Open destination folder")).toBeFocused();
+	await expect(screen.getByRole("button", firstButton)).toBeFocused();
 	const name = `${randomUUID()}.bin`;
 	const content = randomBytes(300 * 1024);
 	const sending = send(name, content);
@@ -109,7 +113,7 @@ test("answer-with-the-keyboard: the focus returns to the control from before the
 }) => {
 	await app.open();
 	await pressTab(tauri);
-	const before = screen.getByRole("button", "Open destination folder");
+	const before = screen.getByRole("button", firstButton);
 	await expect(before).toBeFocused();
 	const sending = send(`${randomUUID()}.bin`, randomBytes(300 * 1024));
 	const request = screen.getByRole("dialog", "Incoming transfer");
@@ -214,8 +218,10 @@ test("use-settings-with-the-keyboard: Tab reaches every control and Enter on Clo
 	await app.open();
 	const settingsButton = screen.getByRole("button", "Settings");
 	await pressTab(tauri);
-	await pressTab(tauri);
-	await pressTab(tauri);
+	if (process.platform === "darwin") {
+		await pressTab(tauri);
+		await pressTab(tauri);
+	}
 	await expect(settingsButton).toBeFocused();
 	await settingsButton.press("Enter");
 	const settings = screen.getByRole("dialog", "Settings");
