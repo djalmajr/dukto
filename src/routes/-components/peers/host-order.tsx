@@ -60,12 +60,8 @@ export default function HostOrder(props: HostOrderProps) {
 	}>();
 	const [lastMove, setLastMove] = createSignal<{ host: string; position: number; count: number }>();
 	// The position is of no use after a device joins or leaves.
-	createEffect(
-		on(
-			() => props.ids.length,
-			() => setLastMove(undefined),
-		),
-	);
+	const deviceCount = createMemo(() => props.ids.length);
+	createEffect(on(deviceCount, () => setLastMove(undefined)));
 
 	function cancel(keepOrder = false) {
 		cancelAnimationFrame(frame);
@@ -275,7 +271,7 @@ export default function HostOrder(props: HostOrderProps) {
 			}}
 		>
 			<div class="sr-only" aria-live="polite">
-				<Show when={lastMove()}>{(move) => t("hostMoved", move())}</Show>
+				{lastMove() ? t("hostMoved", lastMove()) : ""}
 			</div>
 			<For each={order()}>
 				{(id) => (

@@ -355,6 +355,18 @@ function PeerCard(props: PeerCardProps) {
 	const hasActions = () =>
 		Boolean(props.onAddFiles || props.onAddFolders || props.onAddMedia || props.onDisconnect);
 	const actionsUnavailable = () => props.actionsDisabled || !hasActions();
+	// The menu cannot give the focus back to its button while a file window is open.
+	let returnsToActions = false;
+	createEffect(() => {
+		if (actionsUnavailable() || !returnsToActions) return;
+		returnsToActions = false;
+		if (document.activeElement === document.body)
+			card.querySelector<HTMLElement>(".peer-actions-trigger")?.focus({ preventScroll: true });
+	});
+	const act = (action?: () => void) => {
+		returnsToActions = true;
+		action?.();
+	};
 	const hasError = () => slots().some((s) => s.status === "error");
 	const hasAny = () => slots().length > 0;
 	const isExpanded = () => hasAny() || Boolean(props.expandedContent);
@@ -430,7 +442,7 @@ function PeerCard(props: PeerCardProps) {
 								<Show when={props.onAddFiles}>
 									<PeerActionMenuItem
 										disabled={actionsUnavailable()}
-										onActivate={() => props.onAddFiles?.()}
+										onActivate={() => act(props.onAddFiles)}
 									>
 										<CarbonDocumentAdd class="size-4" />
 										{t("addFiles")}
@@ -439,7 +451,7 @@ function PeerCard(props: PeerCardProps) {
 								<Show when={props.onAddFolders}>
 									<PeerActionMenuItem
 										disabled={actionsUnavailable()}
-										onActivate={() => props.onAddFolders?.()}
+										onActivate={() => act(props.onAddFolders)}
 									>
 										<CarbonFolderAdd class="size-4" />
 										{t("addFolders")}
@@ -448,7 +460,7 @@ function PeerCard(props: PeerCardProps) {
 								<Show when={props.onAddMedia}>
 									<PeerActionMenuItem
 										disabled={actionsUnavailable()}
-										onActivate={() => props.onAddMedia?.()}
+										onActivate={() => act(props.onAddMedia)}
 									>
 										<CarbonImage class="size-4" />
 										{t("addPhotosAndVideos")}

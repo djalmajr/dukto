@@ -97,8 +97,9 @@ export const test = base.extend<TauriFixtures>().extend<Fixtures>({
 						const send = window.fetch;
 						window.fetch = (input, init) =>
 							decodeURIComponent(String(input.url ?? input)).includes("plugin:dialog|open")
-								? Promise.resolve(new Response(${JSON.stringify(JSON.stringify(files))}, {
-										headers: { "Content-Type": "application/json", "Tauri-Response": "ok" } }))
+								? new Promise((choose) => setTimeout(choose, 300)).then(() =>
+										new Response(${JSON.stringify(JSON.stringify(files))}, {
+											headers: { "Content-Type": "application/json", "Tauri-Response": "ok" } }))
 								: send(input, init);
 						return true;
 					})()`);
