@@ -167,3 +167,8 @@ opt-level = 3
 # archive index stale after globalizing @_cdecl symbols. Keep the upstream
 # source vendored with a small libtool reindex fix until it lands upstream.
 swift-rs = { path = "vendor/swift-rs" }
+# tauri-plugin-dialog 2.7.3 saves every photo chosen on iOS under its own name in
+# one folder, so two photos with the same name replace each other. It also adds
+# the photos to one list from several threads. Keep it vendored with one folder
+# for each copy and one change at a time until upstream fixes both.
+tauri-plugin-dialog = { path = "vendor/tauri-plugin-dialog" }

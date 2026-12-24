@@ -51,6 +51,7 @@ See [how to read this map](README.md).
 | C4 | test | tear | `tests/races/transfers.tear.ts` | `outgoing transfers keep their files and rows consistent` |  |
 | C4 | test | unit | `src/routes/-stores/transfers-retry.test.ts` | `a failed send is repeated with the same files and replaces the failed entry` |  |
 | C4 | test | unit | `src/routes/-helpers/host-selection.test.ts` | `removed selections are returned so native resources can be released` |  |
+| C5 | gap | e2e |  |  | Pick photos with the same name on an iPhone. Checked by hand in the iPhone simulator, because GitHub does not build the iOS app. |
 
 ## change-selection-before-sending
 
