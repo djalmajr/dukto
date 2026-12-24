@@ -15,7 +15,7 @@ import DropZone from "~/routes/-components/transfers/drop-zone";
 import IncomingRequestDialog, {
 	type IncomingRequestData,
 } from "~/routes/-components/transfers/incoming-request";
-import SendPreview from "~/routes/-components/transfers/send-preview";
+import SendPreview, { selectionSummary } from "~/routes/-components/transfers/send-preview";
 import { createHostSelection } from "~/routes/-helpers/host-selection";
 import {
 	abortTransfer,
@@ -185,6 +185,7 @@ function HomePage() {
 								: undefined
 						}
 						getTransfers={(peerId) => getPeerTransfers(peerId)}
+						getSelectionSummary={(peerId) => selectionSummary(selection.files(peerId))}
 						getExpandedContent={(peer) => {
 							if (selection.files(peer.device_id).length === 0) return undefined;
 							return (

@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { expect } from "e2e";
+import type { TauriFixtures } from "e2e-tauri";
 import {
 	answer,
 	expectRejected,
@@ -12,6 +13,22 @@ import {
 	startFakeReceive,
 	test,
 } from "./fixtures.ts";
+
+/** A device on the list that nobody can reach. */
+async function addPeer(tauri: TauriFixtures["tauri"], name: string) {
+	const peer = {
+		device_id: `order-${name}`,
+		display_name: name,
+		hostname: name.toLowerCase(),
+		platform: "linux",
+		addresses: ["192.168.0.250"],
+		port: 4242,
+		protocol_version: "0.2",
+	};
+	await tauri.evalJs(
+		`window.__TAURI__.event.emit("peer:found", ${JSON.stringify(peer)}).then(() => true)`,
+	);
+}
 
 test.afterEach(async ({ app, tauri }) => {
 	await tauri.invoke("set_notifications", { enabled: false });
@@ -369,7 +386,7 @@ test("send-with-the-keyboard: the focus stays in the card when the used button l
 	await expect(actions).toBeFocused();
 });
 
-test("send-with-the-keyboard: the chosen files are announced", async ({
+test("send-with-the-keyboard: each device announces only its own chosen files", async ({
 	app,
 	receiver,
 	screen,
@@ -377,16 +394,25 @@ test("send-with-the-keyboard: the chosen files are announced", async ({
 }) => {
 	await app.open();
 	await receiver.offer(["notes.txt", "photo.jpg"]);
+	await addPeer(tauri, "Beta");
 	const announced = () =>
 		tauri.evalJs(
-			`[...document.querySelectorAll("[aria-live]")].map((e) => e.textContent.trim()).join("")`,
+			`[...document.querySelectorAll("[data-order-id]")].map((card) => card.dataset.orderId + "=" + card.querySelector("[aria-live]").textContent.trim()).join()`,
 		);
-	expect(await announced()).toBe("");
-	await screen.getByRole("button", "Actions for Test receiver (test)").press("Enter");
-	await screen.getByRole("menuitem", "Add files").press("Enter");
-	await expect.poll(announced).toBe("2 items · 8 B");
-	await screen.getByRole("button", "Remove notes.txt").press("Enter");
-	await expect.poll(announced).toBe("1 item · 4 B");
+	const addFiles = async (device: string) => {
+		await screen.getByRole("button", `Actions for ${device}`).press("Enter");
+		await screen.getByRole("menuitem", "Add files").press("Enter");
+	};
+	await expect.poll(announced).toBe("test-receiver=,order-Beta=");
+	await addFiles("Beta (beta)");
+	await expect.poll(announced).toBe("test-receiver=,order-Beta=2 items · 8 B");
+	await addFiles("Test receiver (test)");
+	await expect.poll(announced).toBe("test-receiver=2 items · 8 B,order-Beta=2 items · 8 B");
+	// The first card changes, and the text of the other one stays.
+	await screen.getByRole("button", "Remove notes.txt").first().press("Enter");
+	await expect.poll(announced).toBe("test-receiver=1 item · 4 B,order-Beta=2 items · 8 B");
+	await screen.getByRole("button", "Cancel").first().press("Enter");
+	await expect.poll(announced).toBe("test-receiver=,order-Beta=2 items · 8 B");
 });
 
 test("reorder-with-the-keyboard: each move keeps the focus and says the new position", async ({
@@ -395,20 +421,7 @@ test("reorder-with-the-keyboard: each move keeps the focus and says the new posi
 	tauri,
 }) => {
 	await app.open();
-	for (const name of ["Alpha", "Beta", "Gamma"]) {
-		const peer = {
-			device_id: `order-${name}`,
-			display_name: name,
-			hostname: name.toLowerCase(),
-			platform: "linux",
-			addresses: ["192.168.0.250"],
-			port: 4242,
-			protocol_version: "0.2",
-		};
-		await tauri.evalJs(
-			`window.__TAURI__.event.emit("peer:found", ${JSON.stringify(peer)}).then(() => true)`,
-		);
-	}
+	for (const name of ["Alpha", "Beta", "Gamma"]) await addPeer(tauri, name);
 	const order = () =>
 		tauri.evalJs(
 			`[...document.querySelectorAll("[data-order-id]")].map((e) => e.dataset.orderId).join()`,

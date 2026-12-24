@@ -35,7 +35,7 @@ import {
 	releaseSelectedFiles,
 	sendToInternetSession,
 } from "~/helpers/tauri";
-import SendPreview from "~/routes/-components/transfers/send-preview";
+import SendPreview, { selectionSummary } from "~/routes/-components/transfers/send-preview";
 import { retrySendTransfer, startSendTransfer } from "~/routes/-stores/transfers";
 import type { PeerIdentity } from "~/stores/peers";
 import CarbonCircleDash from "~icons/carbon/circle-dash";
@@ -671,6 +671,7 @@ function RemotePeerEntry(props: RemotePeerEntryProps) {
 								? (id) => void retryTransfer(id)
 								: undefined
 						}
+						selectionSummary={selectionSummary(selectedFiles())}
 						expandedContent={
 							selectedFiles().length > 0 ? (
 								<div aria-busy={pending()}>

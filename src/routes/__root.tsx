@@ -6,7 +6,6 @@ import DuktoLogo from "~/components/dukto-logo";
 import { Button } from "~/components/ui/button";
 import Toast from "~/components/ui/toast";
 import WindowControls from "~/components/window-controls";
-import { announcement } from "~/helpers/announce";
 import { pickDestinationDirectory } from "~/helpers/destination-directory";
 import { changeLanguage, language, t } from "~/helpers/i18n";
 import { openDestinationDirectory } from "~/helpers/open-destination-directory";
@@ -162,9 +161,6 @@ function RootLayout() {
 
 	return (
 		<div class="flex h-screen w-full flex-col overflow-hidden bg-background text-foreground">
-			<div class="sr-only" aria-live="polite">
-				{announcement()}
-			</div>
 			<header
 				class="app-drag-region relative flex h-[calc(45px+env(safe-area-inset-top))] shrink-0 items-center gap-1 border-b border-border bg-muted pt-[env(safe-area-inset-top)] touch:h-[calc(60px+env(safe-area-inset-top))] touch:gap-0 touch:bg-background touch:pr-2 touch:pl-4"
 				classList={{

@@ -65,6 +65,8 @@ export interface PeerCardProps {
 	};
 	transfers?: TransferSlot[];
 	expandedContent?: JSX.Element;
+	/** What a screen reader says when the chosen files of this device change. */
+	selectionSummary?: string;
 	headerDrag?: JSX.HTMLAttributes<HTMLDivElement>;
 	dropHighlight?: boolean;
 	dropTargetEnabled?: boolean;
@@ -479,6 +481,9 @@ function PeerCard(props: PeerCardProps) {
 						</DropdownMenuPortal>
 					</DropdownMenu>
 				</Show>
+			</div>
+			<div class="sr-only" aria-live="polite">
+				{props.selectionSummary}
 			</div>
 			<Show when={hasAny()}>
 				<div class="space-y-4 px-3.5 pb-3.5">

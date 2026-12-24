@@ -1,6 +1,5 @@
-import { For, Show, createEffect, onCleanup } from "solid-js";
+import { For, Show } from "solid-js";
 import { Button } from "~/components/ui/button";
-import { announce } from "~/helpers/announce";
 import { t } from "~/helpers/i18n";
 import { formatBytes, sortFileItems } from "~/utils/format";
 import CarbonClose from "~icons/carbon/close";
@@ -21,20 +20,21 @@ interface SendPreviewProps {
 	onRemoveFile?: (path: string) => void;
 }
 
+/** The number of chosen items and their total size, or nothing when there are none. */
+export function selectionSummary(files: FileItem[]): string {
+	if (files.length === 0) return "";
+	const size = files.reduce((sum, file) => sum + file.size, 0);
+	return `${t("items", { count: files.length })} · ${formatBytes(size)}`;
+}
+
 function SendPreview(props: SendPreviewProps) {
 	const sorted = () => sortFileItems(props.files);
-	const totalSize = () => sorted().reduce((sum, f) => sum + f.size, 0);
-	const itemLabel = () => t("items", { count: sorted().length });
-	const summary = () => `${itemLabel()} · ${formatBytes(totalSize())}`;
-
-	createEffect(() => announce(summary()));
-	onCleanup(() => announce(""));
 
 	return (
 		<div class="space-y-3">
 			<div class="overflow-hidden rounded-lg border border-border">
 				<p class="border-b border-border bg-muted px-3 py-2 text-xs font-medium text-muted-foreground">
-					{summary()}
+					{selectionSummary(props.files)}
 				</p>
 				<ul class="max-h-52 divide-y divide-border overflow-y-auto overflow-x-hidden">
 					<For each={sorted()}>
