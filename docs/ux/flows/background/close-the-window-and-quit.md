@@ -27,5 +27,5 @@ The app never stays hidden without a way to return.
 - **C1** With the option off, closing the window ends the app.
 - **C2** Without a tray, the switch goes back to off and the reason is shown.
 - **C3** When the icon cannot be shown, closing the window ends the app.
-- **C4** In any order of option changes, tray failures, and closing, the window is hidden only while the icon is visible.
+- **C4** In any order of option changes, tray failures, and closing, the window is hidden only while the icon is visible. When the desktop answers late, its last answer counts, and opening Dukto again shows the window.
 - **C5** Closing the window during a transfer warns the person or keeps the transfer.

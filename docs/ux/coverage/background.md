@@ -43,6 +43,7 @@ See [how to read this map](README.md).
 | C2 | test | unit | `src/routes/-components/settings/setting-toggle.test.ts` | `a failed change enables the switch again and explains the failure` |  |
 | C3 | test | rust | `src-tauri/src/platform/desktop_lifecycle.rs` | `close_quits_when_the_tray_cannot_be_created` |  |
 | C3 | test | rust | `src-tauri/src/platform/desktop_lifecycle.rs` | `close_quits_when_the_tray_cannot_be_shown_again` |  |
+| C4 | test | rust | `src-tauri/src/platform/desktop_lifecycle.rs` | `a_slow_desktop_does_not_change_the_last_answer` | A desktop that answers too late |
 | C4 | gap | tear-model-rust |  |  | Drive DesktopLifecycle with a tray that fails at chosen moments. |
 | C5 | gap | e2e |  |  | Today the app ends at once and the transfer fails. Confirm the wanted behavior first. |
 
