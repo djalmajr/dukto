@@ -46,3 +46,12 @@ test("destination selection uses the native Android tree picker and keeps the de
 		mock.restore();
 	}
 });
+
+test("only iPhone and iPad have a fixed destination folder", async () => {
+	const { supportsDestinationSelection } = await import("./destination-directory");
+
+	expect(supportsDestinationSelection("ios")).toBe(false);
+	for (const platform of ["android", "macos", "windows", "linux"]) {
+		expect(supportsDestinationSelection(platform)).toBe(true);
+	}
+});

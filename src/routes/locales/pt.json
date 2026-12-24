@@ -51,6 +51,7 @@
 	"retryDownload": "Tentar baixar novamente",
 	"retryInstall": "Tentar instalar novamente",
 	"saveFilesTo": "Salvar arquivos em",
+	"destinationFolderInFiles": "App Arquivos, na pasta Dukto Share",
 	"destinationFolderChangeFailed": "Não foi possível usar essa pasta. Escolha uma pasta gravável no armazenamento do dispositivo.",
 	"save": "Salvar",
 	"saving": "Salvando…",

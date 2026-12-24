@@ -51,6 +51,7 @@
 	"retryDownload": "Retry download",
 	"retryInstall": "Retry installation",
 	"saveFilesTo": "Save files to",
+	"destinationFolderInFiles": "Files app, in the Dukto Share folder",
 	"destinationFolderChangeFailed": "Could not use that folder. Choose a writable folder in the device storage.",
 	"save": "Save",
 	"saving": "Saving…",

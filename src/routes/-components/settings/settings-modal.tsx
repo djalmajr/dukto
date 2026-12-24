@@ -13,6 +13,7 @@ import { Tabs, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import { TextField, TextFieldInput } from "~/components/ui/text-field";
 import Toast from "~/components/ui/toast";
 import type { AppUpdateErrorCode, AppUpdateStatus } from "~/helpers/app-update-controller";
+import { supportsDestinationSelection } from "~/helpers/destination-directory";
 import { t } from "~/helpers/i18n";
 import { nativeErrorKey } from "~/helpers/native-error";
 import type { NotificationChange } from "~/helpers/notification-permission";
@@ -160,6 +161,10 @@ function SettingsModal(props: SettingsModalProps) {
 		}
 	};
 
+	const canChangeDestination = () => supportsDestinationSelection(props.currentPlatform);
+	const shownDestination = () =>
+		canChangeDestination() ? props.destinationDir : t("destinationFolderInFiles");
+
 	const changeDestination = async () => {
 		setChangingDestination(true);
 		setDestinationError(null);
@@ -268,17 +273,19 @@ function SettingsModal(props: SettingsModalProps) {
 											destinationSize.disconnect();
 											destinationSize.observe(element);
 										}}
-										title={props.destinationDir}
-										value={props.destinationDir}
+										title={shownDestination()}
+										value={shownDestination()}
 									/>
 								</TextField>
-								<Button
-									variant="outline"
-									disabled={changingDestination()}
-									onClick={() => void changeDestination()}
-								>
-									{changingDestination() ? t("saving") : t("change")}
-								</Button>
+								<Show when={canChangeDestination()}>
+									<Button
+										variant="outline"
+										disabled={changingDestination()}
+										onClick={() => void changeDestination()}
+									>
+										{changingDestination() ? t("saving") : t("change")}
+									</Button>
+								</Show>
 							</div>
 							<Show when={destinationError()}>
 								{(key) => <output class="block text-xs text-error-foreground">{t(key())}</output>}

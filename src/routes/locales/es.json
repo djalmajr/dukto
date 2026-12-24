@@ -51,6 +51,7 @@
 	"retryDownload": "Reintentar descarga",
 	"retryInstall": "Reintentar instalación",
 	"saveFilesTo": "Guardar archivos en",
+	"destinationFolderInFiles": "App Archivos, en la carpeta Dukto Share",
 	"destinationFolderChangeFailed": "No se pudo usar esa carpeta. Elige una carpeta con permiso de escritura en el almacenamiento del dispositivo.",
 	"save": "Guardar",
 	"saving": "Guardando…",
