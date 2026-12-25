@@ -1,5 +1,15 @@
 use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
 use tokio::io::AsyncWriteExt;
+
+const PARTIAL_FILE_PREFIX: &str = ".dukto-partial-";
+
+/// Another Dukto process can be writing to the same folder. A silent connection ends after 90
+/// seconds, so a file that did not change for this long has no owner.
+const ABANDONED_AFTER: Duration = Duration::from_secs(60 * 60);
+
+/// A slow disk can take long to list a folder, and the sender is waiting.
+const CLEANUP_WAIT: Duration = Duration::from_secs(1);
 
 /// File bytes are written beside their destination under an unmistakable temporary name.
 /// Dropping this guard removes an incomplete transfer; successful callers atomically publish it.
@@ -13,6 +23,27 @@ impl PartialFile {
         self.file
             .as_mut()
             .expect("partial file is open until commit")
+    }
+
+    /// Remove the partial files that an ended process left in the same folder.
+    /// A failure is only logged, because it must not stop the transfer.
+    pub async fn remove_abandoned_neighbors(&self) {
+        let Some(folder) = self.path.parent().map(Path::to_path_buf) else {
+            return;
+        };
+        let Some(file) = self.file.as_ref() else {
+            return;
+        };
+        // The clock of a network disk can differ from the local one. This file is new, so its
+        // date is the current time of the disk that dates the other files.
+        let now = match file.metadata().await.and_then(|data| data.modified()) {
+            Ok(now) => now,
+            Err(error) => {
+                tracing::warn!(%error, "Could not read the time of the destination disk");
+                return;
+            }
+        };
+        run_with_limited_wait(move || remove_abandoned_partial_files(&folder, now)).await;
     }
 
     /// Publish the completed bytes without replacing any existing destination.
@@ -72,7 +103,7 @@ pub async fn create_partial_file(path: &Path) -> Result<PartialFile, std::io::Er
     let parent = parent.to_path_buf();
 
     for _ in 0..64 {
-        let partial_path = parent.join(format!(".dukto-partial-{}", uuid::Uuid::new_v4()));
+        let partial_path = parent.join(format!("{PARTIAL_FILE_PREFIX}{}", uuid::Uuid::new_v4()));
         match tokio::fs::OpenOptions::new()
             .write(true)
             .create_new(true)
@@ -91,6 +122,72 @@ pub async fn create_partial_file(path: &Path) -> Result<PartialFile, std::io::Er
     }
 
     Err(partial_file_exhausted_error())
+}
+
+/// Run blocking work outside the async threads. Work that takes longer than `CLEANUP_WAIT`
+/// continues in the background.
+async fn run_with_limited_wait(work: impl FnOnce() + Send + 'static) {
+    let _ = tokio::time::timeout(CLEANUP_WAIT, tokio::task::spawn_blocking(work)).await;
+}
+
+/// The logs leave out the folder, because its path can contain personal names.
+fn remove_abandoned_partial_files(folder: &Path, now: SystemTime) {
+    let entries = match std::fs::read_dir(folder) {
+        Ok(entries) => entries,
+        Err(error) => {
+            tracing::warn!(%error, "Could not look for abandoned partial files");
+            return;
+        }
+    };
+    let mut removed = 0;
+    for entry in entries {
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(error) => {
+                tracing::warn!(%error, "Could not look for abandoned partial files");
+                break;
+            }
+        };
+        // Checking the name first avoids reading the data of every file in a large folder.
+        if !entry.file_name().to_str().is_some_and(is_partial_file_name) {
+            continue;
+        }
+        match remove_if_abandoned(&entry.path(), now) {
+            Ok(true) => removed += 1,
+            Ok(false) => {}
+            // Another transfer to this folder can finish or remove the file first.
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => tracing::warn!(%error, "Could not remove an abandoned partial file"),
+        }
+    }
+    if removed > 0 {
+        tracing::info!(removed, "Removed abandoned partial files");
+    }
+}
+
+/// True only for a name that `create_partial_file` can write.
+fn is_partial_file_name(name: &str) -> bool {
+    name.strip_prefix(PARTIAL_FILE_PREFIX).is_some_and(|id| {
+        // The parser also accepts other forms, such as braces or no hyphens.
+        uuid::Uuid::parse_str(id).is_ok_and(|uuid| uuid.to_string() == id)
+    })
+}
+
+fn remove_if_abandoned(path: &Path, now: SystemTime) -> Result<bool, std::io::Error> {
+    // On Windows, the date in the folder listing can be old while a file is open. This call reads
+    // the file itself, and does not follow a link.
+    let metadata = std::fs::symlink_metadata(path)?;
+    if !metadata.is_file() {
+        return Ok(false);
+    }
+    // A date in the future gives an error here, and the file stays.
+    let abandoned = now
+        .duration_since(metadata.modified()?)
+        .is_ok_and(|age| age > ABANDONED_AFTER);
+    if abandoned {
+        std::fs::remove_file(path)?;
+    }
+    Ok(abandoned)
 }
 
 fn unique_destination_exhausted_error() -> std::io::Error {
@@ -472,6 +569,84 @@ mod tests {
         let published = partial.commit_to(&requested_path).await.unwrap();
         assert_eq!(published, requested_path);
         assert_eq!(fs::read(&published).unwrap(), b"complete long-path payload");
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    fn write_partial_file(folder: &Path, modified: SystemTime) -> PathBuf {
+        let path = folder.join(format!(".dukto-partial-{}", uuid::Uuid::new_v4()));
+        let file = fs::File::create(&path).unwrap();
+        file.set_modified(modified).unwrap();
+        path
+    }
+
+    #[tokio::test]
+    async fn the_age_of_a_partial_file_uses_the_clock_of_the_destination_disk() {
+        // Mutation captured: with the local clock, a disk that is three hours behind loses the
+        // file of another transfer that is still running.
+        let dir = temp_dir("partial-disk-clock");
+        let disk_now = SystemTime::now() - Duration::from_secs(3 * 60 * 60);
+        let active = write_partial_file(&dir, disk_now - Duration::from_secs(60));
+        let abandoned = write_partial_file(&dir, disk_now - Duration::from_secs(2 * 60 * 60));
+
+        let partial = create_partial_file(&dir.join("payload.bin")).await.unwrap();
+        fs::OpenOptions::new()
+            .write(true)
+            .open(&partial.path)
+            .unwrap()
+            .set_modified(disk_now)
+            .unwrap();
+        partial.remove_abandoned_neighbors().await;
+
+        assert!(active.exists());
+        assert!(!abandoned.exists());
+        assert!(partial.path.exists());
+        drop(partial);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_slow_cleanup_does_not_hold_the_transfer() {
+        // Mutation captured: waiting for the end of the work holds the transfer.
+        let (release, wait) = std::sync::mpsc::channel::<()>();
+        let (finished, result) = std::sync::mpsc::channel();
+        run_with_limited_wait(move || {
+            let _ = wait.recv_timeout(Duration::from_secs(20));
+            finished.send(()).unwrap();
+        })
+        .await;
+
+        assert!(result.try_recv().is_err(), "the transfer waited");
+        release.send(()).unwrap();
+        result.recv_timeout(Duration::from_secs(20)).unwrap();
+    }
+
+    #[test]
+    fn a_failed_cleanup_is_logged_without_the_folder() {
+        #[derive(Clone, Default)]
+        struct Log(Arc<std::sync::Mutex<Vec<u8>>>);
+        impl std::io::Write for Log {
+            fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+                self.0.lock().unwrap().extend_from_slice(bytes);
+                Ok(bytes.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+
+        let dir = temp_dir("partial-private-name");
+        let log = Log::default();
+        let writer = log.clone();
+        let subscriber = tracing_subscriber::fmt()
+            .with_writer(move || writer.clone())
+            .finish();
+        tracing::subscriber::with_default(subscriber, || {
+            remove_abandoned_partial_files(&dir.join("missing"), SystemTime::now());
+        });
+
+        let text = String::from_utf8(log.0.lock().unwrap().clone()).unwrap();
+        assert!(text.contains("WARN"), "{text}");
+        assert!(!text.contains("partial-private-name"), "{text}");
         fs::remove_dir_all(dir).unwrap();
     }
 

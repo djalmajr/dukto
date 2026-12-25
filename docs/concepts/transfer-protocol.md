@@ -36,7 +36,7 @@ Application messages use a four-byte little-endian length prefix, followed by a 
 
 The sender expands input folders into files with relative paths that preserve the directory structure. Empty directories are sent as metadata. Files are streamed in chunks; the receiver validates relative paths and stages each file in its destination directory.
 
-After a staged file is completely received, the receiver flushes and syncs it, then publishes it with an atomic no-replace operation. If a name conflicts, it chooses an available numbered name. A failure or cancellation removes the incomplete staging file. Files already published from the same batch and unrelated pre-existing files remain untouched, so a multi-file transfer is not one filesystem-wide atomic operation.
+After a staged file is completely received, the receiver flushes and syncs it, then publishes it with an atomic no-replace operation. If a name conflicts, it chooses an available numbered name. A failure or cancellation removes the incomplete staging file. A process that ends suddenly cannot do that, so each accepted transfer also looks once in every folder where it saves a file, before it writes the first one. It removes regular files named `.dukto-partial-` plus a UUID that have not changed for more than one hour by the clock of that disk. It does not look in other folders. If this cleanup fails, Dukto logs the error and the transfer continues. If it takes more than one second, it continues in the background. Files already published from the same batch and unrelated pre-existing files remain untouched, so a multi-file transfer is not one filesystem-wide atomic operation.
 
 ## Encryption and Identity
 
