@@ -31,4 +31,4 @@ The device of the inviter is in the list and can send and receive.
 - **C3** An invalid, used, or expired link shows a message and does not connect.
 - **C4** The card shows Direct or Via server.
 - **C5** The message of a failed connection can be dismissed or leaves by itself.
-- **C6** A used, expired, or canceled invitation leaves the field after the message. After a network failure, the link stays for a new try.
+- **C6** A used, expired, or canceled invitation leaves the field after the message. When the network fails before the invitation is used, the link stays for a new try. After that point the link also stays, but a new try says that the invitation no longer works.

@@ -944,6 +944,7 @@ mod tests {
     use crate::state::app_state::AppState;
     use crate::state::device::DeviceIdentity;
     use crate::state::internet_session::{RemoteSessionRegistry, RemoteSessionStatus};
+    use crate::transfer::server::TransferServer;
     use crate::transfer::{
         channel::ChannelCloseReason,
         receiver::{receive_transfer, receive_transfer_with_cancellation, TransferRejected},
@@ -954,8 +955,8 @@ mod tests {
         accept_one_internet_session, cancel_invite_in_registry, confirm_pairing_code_in_registry,
         connect_internet_session_in_registry, consume_error, create_invite_in_registry,
         create_share_view, import_invite_in_registry, monitor_internet_session,
-        send_to_internet_session, transfer_keeps_session_ready, InternetInviteView,
-        SPENT_INVITATION,
+        send_to_internet_session, start_ready_internet_session, transfer_keeps_session_ready,
+        InternetInviteView, SPENT_INVITATION,
     };
 
     const NOW: u64 = 1_800_000_000;
@@ -1755,6 +1756,69 @@ mod tests {
         )
         .await
         .unwrap();
+        assert_eq!(devices.next_state().await, "transferring");
+
+        cancel_invite_in_registry(&devices.owner_registry, &devices.owner_ready.session_id)
+            .unwrap();
+
+        assert_eq!(devices.next_state().await, "disconnected");
+        devices.finish().await;
+    }
+
+    #[tokio::test]
+    async fn disconnect_during_a_receive_is_not_a_lost_connection() {
+        let mut devices = Connected::new().await;
+        std::fs::create_dir_all(&devices.root).unwrap();
+        let received = devices.root.join("received");
+        let server = Arc::new(TransferServer::for_test());
+        devices.app.manage(Arc::clone(&server));
+        {
+            let state = devices.app.state::<AppState>();
+            let mut settings = state.settings.lock().unwrap();
+            settings.destination_dir = received.to_string_lossy().into_owned();
+            settings.notifications = false;
+        }
+        let (sender, mut progress) = mpsc::unbounded_channel();
+        devices.app.listen_any("transfer:progress", move |_| {
+            let _ = sender.send(());
+        });
+        start_ready_internet_session(
+            devices.app.handle().clone(),
+            Arc::clone(&devices.app.state::<AppState>().remote_sessions),
+            devices.joiner_ready.clone(),
+        );
+
+        let file = devices.root.join("large.bin");
+        std::fs::write(&file, vec![7; 32 * 1024 * 1024]).unwrap();
+        let files = [file];
+        let owner = test_device("owner");
+        let established = devices
+            .owner_registry
+            .established(&devices.owner_ready.session_id)
+            .unwrap();
+        let (_channel, mut send, mut receive, mut noise) =
+            established.next_outgoing_transfer_parts().await.unwrap();
+        let sending = send_transfer(
+            &mut send,
+            &mut receive,
+            &mut noise,
+            &files,
+            "receive",
+            &owner,
+            |_| {},
+        );
+        tokio::pin!(sending);
+        let accepted_and_started = async {
+            while !server.respond("receive", true).await {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            progress.recv().await.unwrap();
+        };
+        // From here on nobody moves the sender, so the file stays incomplete.
+        tokio::select! {
+            result = &mut sending => panic!("the transfer ended: {result:?}"),
+            () = accepted_and_started => {}
+        }
         assert_eq!(devices.next_state().await, "transferring");
 
         cancel_invite_in_registry(&devices.owner_registry, &devices.owner_ready.session_id)
