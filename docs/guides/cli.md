@@ -102,7 +102,8 @@ Continuous receivers report individual failures as `receive_error` and continue.
 `--timeout` on send is an overall deadline (default 300 seconds); on receive it
 limits each active connection, not idle listening. Both limits include the time
 that the receiver takes to write the files to its disk, so use a higher value for
-large files or a slow disk. `--data-dir` isolates identities
+large files or a slow disk. Without `--accept`, a request that gets no answer in
+60 seconds is rejected, as in the desktop app. `--data-dir` isolates identities
 for tests, and `--name` sets the advertised display name for this invocation.
 
 Protocol **0.2** requires a receiver receipt matching the transfer ID, item count,

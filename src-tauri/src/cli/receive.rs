@@ -1,3 +1,4 @@
+use std::future::Future;
 use std::io::{BufRead, IsTerminal, Write};
 use std::path::PathBuf;
 use std::sync::mpsc;
@@ -6,7 +7,7 @@ use std::time::{Duration, Instant};
 use dukto_lib::crypto::noise::handshake_responder;
 use dukto_lib::discovery::mdns::{DiscoveryHandle, MdnsDiscovery};
 use dukto_lib::discovery::types::PROTOCOL_VERSION;
-use dukto_lib::protocol::types::TransferHeader;
+use dukto_lib::protocol::types::{TransferHeader, REQUEST_TIMEOUT};
 use dukto_lib::state::device::DeviceIdentity;
 use dukto_lib::transfer::quic::create_endpoint;
 use dukto_lib::transfer::receiver::receive_transfer_with_cancellation;
@@ -74,6 +75,22 @@ fn read_approvals(
     }
 }
 
+/// An unanswered request is rejected, as in the app.
+async fn wait_for_answer(
+    decision: oneshot::Receiver<bool>,
+    sender_gone: impl Future<Output = ()>,
+    limit: Duration,
+) -> bool {
+    tokio::select! {
+        _ = sender_gone => false,
+        accepted = decision => accepted.unwrap_or(false),
+        _ = tokio::time::sleep(limit) => {
+            eprintln!("\nNo answer in {} seconds. The transfer was rejected.", limit.as_secs());
+            false
+        }
+    }
+}
+
 #[derive(Clone)]
 struct Receiver {
     approval: Option<mpsc::Sender<ApprovalRequest>>,
@@ -110,11 +127,13 @@ impl Receiver {
                         if queue.send(ApprovalRequest { header, response }).is_err() {
                             return false;
                         }
-                        tokio::select! {
-                            _ = super::wait_for_cancel(peer_cancelled) => false,
-                            accepted = decision => accepted.unwrap_or(false),
-                            _ = approval_connection.closed() => false,
-                        }
+                        let sender_gone = async {
+                            tokio::select! {
+                                _ = super::wait_for_cancel(peer_cancelled) => {}
+                                _ = approval_connection.closed() => {}
+                            }
+                        };
+                        wait_for_answer(decision, sender_gone, REQUEST_TIMEOUT).await
                     }
                 },
                 |progress| {
@@ -269,5 +288,31 @@ mod tests {
         let prompts = String::from_utf8(output).unwrap();
         assert!(!prompts.contains("expired"));
         assert!(prompts.find("first").unwrap() < prompts.find("second").unwrap());
+    }
+
+    #[tokio::test]
+    async fn a_request_without_an_answer_is_rejected_at_the_limit() {
+        // Mutation captured: without the limit, the request waits for the whole --timeout.
+        let limit = Duration::from_millis(50);
+        let (response, decision) = oneshot::channel();
+        let answer = wait_for_answer(decision, std::future::pending(), limit);
+        let accepted = tokio::time::timeout(Duration::from_secs(10), answer)
+            .await
+            .expect("the limit did not end the request");
+        assert!(!accepted);
+        assert!(response.is_closed());
+    }
+
+    #[tokio::test]
+    async fn an_answer_or_the_end_of_the_sender_comes_before_the_limit() {
+        let limit = Duration::from_secs(60);
+        for accepted in [true, false] {
+            let (response, decision) = oneshot::channel();
+            response.send(accepted).unwrap();
+            let answer = wait_for_answer(decision, std::future::pending(), limit).await;
+            assert_eq!(answer, accepted);
+        }
+        let (_response, decision) = oneshot::channel();
+        assert!(!wait_for_answer(decision, async {}, limit).await);
     }
 }
