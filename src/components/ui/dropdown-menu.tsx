@@ -2,6 +2,7 @@ import * as DropdownMenuPrimitive from "@kobalte/core/dropdown-menu";
 import type { PolymorphicProps } from "@kobalte/core/polymorphic";
 import type { JSX } from "solid-js";
 import { splitProps } from "solid-js";
+import { PressGuard } from "~/components/ui/press-guard";
 import { cn } from "~/utils/cn";
 
 const DropdownMenu = DropdownMenuPrimitive.Root;
@@ -10,10 +11,11 @@ const DropdownMenuPortal = DropdownMenuPrimitive.Portal;
 
 type DropdownMenuContentProps = DropdownMenuPrimitive.DropdownMenuContentProps<"div"> & {
   class?: string | undefined;
+  children?: JSX.Element;
 };
 
 const DropdownMenuContent = (props: PolymorphicProps<"div", DropdownMenuContentProps>) => {
-  const [local, rest] = splitProps(props, ["class"]);
+  const [local, rest] = splitProps(props, ["class", "children"]);
   return (
     <DropdownMenuPrimitive.Content
       class={cn(
@@ -21,7 +23,10 @@ const DropdownMenuContent = (props: PolymorphicProps<"div", DropdownMenuContentP
         local.class,
       )}
       {...rest}
-    />
+    >
+      <PressGuard />
+      {local.children}
+    </DropdownMenuPrimitive.Content>
   );
 };
 

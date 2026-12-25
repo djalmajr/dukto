@@ -83,3 +83,6 @@ See [how to read this map](README.md).
 | C3 | gap | e2e |  |  | Use the three ways and check that the list is shown. |
 | C4 | test | unit | `src/helpers/dialog-step.test.ts` | `Back never opens a dialog that was closed` | The rule, also for the internet dialog |
 | C4 | gap | e2e |  |  | Checked by hand on an Android 16 emulator, because the end-to-end runner has no Back. |
+| C5 | test | e2e | `tests/e2e/double-tap.e2e.ts` | `read-the-privacy-policy: the second half of a double tap on Close does not press what was behind Settings` | In the layout of a phone |
+| C5 | test | e2e | `tests/e2e/double-tap.e2e.ts` | `read-the-privacy-policy: a tap just after the handle closes Settings does not press what was behind it` |  |
+| C5 | test | unit | `src/components/ui/press-guard.test.ts` | `an early press reaches nothing, however late the release is` |  |

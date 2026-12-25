@@ -23,6 +23,7 @@ See [how to read this map](README.md).
 | C7 | test | unit | `src/routes/-stores/transfers.test.ts` | `keeps concurrent transfers independent and incoming approvals ordered and recoverable` |  |
 | C8 | test | unit | `src/helpers/native-error.test.ts` | `native failures map to actionable translation keys` | Only the message |
 | C8 | gap | unit |  |  | Make send_to_peer fail and check that the selection remains and the message can be dismissed. |
+| C9 | test | e2e | `tests/e2e/double-tap.e2e.ts` | `send-files-from-menu: the second half of a double tap on the menu does not press the device behind it` |  |
 
 ## send-by-drag-and-drop
 

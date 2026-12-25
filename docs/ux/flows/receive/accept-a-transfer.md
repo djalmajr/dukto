@@ -35,3 +35,4 @@ The files are in the destination folder with the same content.
 - **C7** A sender that is not in the list still gets a card during the transfer.
 - **C8** A sender cannot write outside the destination folder.
 - **C9** A long name of the sender is shown whole.
+- **C10** The second half of a double tap on Accept does nothing to what was behind the dialog, and a tap after that works the first time.

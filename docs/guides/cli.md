@@ -108,7 +108,10 @@ for tests, and `--name` sets the advertised display name for this invocation.
 Protocol **0.2** requires a receiver receipt matching the transfer ID, item count,
 and bytes after writes are flushed. Update both CLI and desktop builds together:
 old 0.1 apps cannot reliably interoperate with this completion handshake. An
-incomplete staged file is removed after cancellation or failure. Files completed
+incomplete staged file is removed after cancellation or failure. If the process
+is killed, a `.dukto-partial-` file stays in the output folder. The next transfer
+that the app or the CLI saves in that folder removes it, if it has not changed for
+more than one hour. Files completed
 before a multi-file transfer stops remain available; transfers cannot be resumed.
 The CLI uses the same Noise session behavior as the desktop app and does not add
 persistent trusted-device pairing.

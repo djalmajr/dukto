@@ -36,3 +36,4 @@ The other device has the files with the same content, and this device shows "Sen
 - **C6** Folders arrive with their structure and empty folders.
 - **C7** A completed transfer stays visible until it is dismissed.
 - **C8** When Send cannot start, a message says why and the selection stays.
+- **C9** The second half of a double tap on the menu does nothing to the device behind it.

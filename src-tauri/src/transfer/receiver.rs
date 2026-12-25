@@ -1,6 +1,6 @@
 use futures_util::FutureExt;
 use snow::TransportState;
-use std::{future::Future, path::Path, sync::OnceLock, time::Duration};
+use std::{collections::HashSet, future::Future, path::Path, sync::OnceLock, time::Duration};
 use tokio::io::AsyncWriteExt;
 use tokio::sync::watch;
 
@@ -177,6 +177,7 @@ where
     let mut items_received: u32 = 0;
     let mut bytes_received: u64 = 0;
     let mut on_saved = Some(on_saved);
+    let mut cleaned_folders = HashSet::new();
     on_progress(&progress.initial());
 
     loop {
@@ -203,6 +204,9 @@ where
                     }
                     ItemKind::File => {
                         let mut partial_file = create_partial_file(&dest_path).await?;
+                        if cleaned_folders.insert(dest_path.parent().map(Path::to_path_buf)) {
+                            partial_file.remove_abandoned_neighbors().await;
+                        }
 
                         receive_item_chunks(
                             recv,

@@ -9,6 +9,7 @@ import {
   rememberFocus,
   restoreFocus,
 } from "~/components/ui/dialog-focus";
+import { PressGuard } from "~/components/ui/press-guard";
 import { t } from "~/helpers/i18n";
 import { cn } from "~/utils/cn";
 import CarbonClose from "~icons/carbon/close";
@@ -141,6 +142,7 @@ const DialogContent = <T extends ValidComponent = "div">(
           }}
           {...rest}
         >
+          <PressGuard />
           <SheetHandle draggable={local.showCloseButton ?? true} />
           {local.children}
           <Show when={local.showCloseButton ?? true}>

@@ -138,7 +138,7 @@ export const guides: Guide[] = [
       },
       {
         title: "If a transfer is canceled or fails",
-        text: "Incomplete files are received into a temporary file and are removed if the transfer ends before completion. If the system ends Dukto during a transfer, a file whose name starts with .dukto-partial- can stay in the destination folder, and you can delete it. macOS, Linux, and Android hide it by default. Fully received files remain in place. Dukto does not resume interrupted transfers; send the items again and verify the receiver's completion status.",
+        text: "Incomplete files are received into a temporary file and are removed if the transfer ends before completion. If the system ends Dukto during a transfer, a file whose name starts with .dukto-partial- can stay in the destination folder. Dukto deletes it the next time it receives a file in that folder, if the file has not changed for more than one hour. You can also delete it yourself. macOS, Linux, and Android hide it by default. Fully received files remain in place. Dukto does not resume interrupted transfers; send the items again and verify the receiver's completion status.",
       },
     ],
   },
