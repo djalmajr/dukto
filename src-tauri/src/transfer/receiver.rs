@@ -1,5 +1,6 @@
+use futures_util::FutureExt;
 use snow::TransportState;
-use std::{collections::HashSet, future::Future, path::Path};
+use std::{collections::HashSet, future::Future, path::Path, sync::OnceLock, time::Duration};
 use tokio::io::AsyncWriteExt;
 use tokio::sync::watch;
 
@@ -14,6 +15,9 @@ use crate::transfer::fs::resolve_conflict;
 use crate::transfer::partial_file::create_partial_file;
 use crate::transfer::progress::ProgressTracker;
 use crate::transfer::safe_destination::resolve_safe_destination_path;
+
+/// How long a cancelled sender has to answer, before the receiver tells it in the other way.
+const STOP_ANSWER_LIMIT: Duration = Duration::from_secs(1);
 
 #[derive(Debug, thiserror::Error)]
 #[error("Transfer rejected")]
@@ -84,17 +88,20 @@ where
         destination_dir,
         move |header, _| approve(header),
         on_progress,
+        |_| {},
     )
     .await
 }
 
-async fn receive_transfer_inner<S, R, F, Fut, P>(
+/// `on_saved` runs once, as soon as every file is in its place.
+async fn receive_transfer_inner<S, R, F, Fut, P, D>(
     send: &mut S,
     recv: &mut R,
     noise: &mut TransportState,
     destination_dir: &Path,
     approve: F,
     mut on_progress: P,
+    on_saved: D,
 ) -> Result<ReceiveResult, Box<dyn std::error::Error + Send + Sync>>
 where
     S: TransferSendStream,
@@ -102,6 +109,7 @@ where
     F: FnOnce(TransferHeader, watch::Receiver<bool>) -> Fut,
     Fut: std::future::Future<Output = bool>,
     P: FnMut(&TransferProgress),
+    D: FnOnce(ReceiveResult),
 {
     // 1. Receive TransferHeader
     let data = recv_encrypted(recv, noise).await?;
@@ -168,6 +176,7 @@ where
     // 3. Receive items
     let mut items_received: u32 = 0;
     let mut bytes_received: u64 = 0;
+    let mut on_saved = Some(on_saved);
     let mut cleaned_folders = HashSet::new();
     on_progress(&progress.initial());
 
@@ -214,6 +223,15 @@ where
 
                         progress.saved_as(&partial_file.commit_to(&dest_path).await?);
                         items_received += 1;
+                    }
+                }
+                if items_received == header.item_count && bytes_received == header.total_size {
+                    if let Some(on_saved) = on_saved.take() {
+                        on_saved(ReceiveResult {
+                            transfer_id: header.transfer_id.clone(),
+                            items_received,
+                            bytes_received,
+                        });
                     }
                 }
                 on_progress(&progress.finish_entry(bytes_received)?);
@@ -268,36 +286,137 @@ where
     P: FnMut(&TransferProgress),
     C: Future<Output = ()>,
 {
-    let result = {
-        let receive =
-            receive_transfer_inner(send, recv, noise, destination_dir, approve, on_progress);
+    receive_cancellable_transfer(
+        send,
+        recv,
+        noise,
+        destination_dir,
+        approve,
+        on_progress,
+        cancelled,
+        || {},
+    )
+    .await
+}
+
+/// Like `receive_transfer_with_cancellation`, and calls `on_saved` once every file is in its
+/// place. From then on, a cancellation no longer changes the result.
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn receive_cancellable_transfer<S, R, F, Fut, P, C, D>(
+    send: &mut S,
+    recv: &mut R,
+    noise: &mut TransportState,
+    destination_dir: &Path,
+    approve: F,
+    on_progress: P,
+    cancelled: C,
+    on_saved: D,
+) -> Result<ReceiveResult, Box<dyn std::error::Error + Send + Sync>>
+where
+    S: TransferSendStream,
+    R: TransferReceiveStream,
+    F: FnOnce(TransferHeader, watch::Receiver<bool>) -> Fut,
+    Fut: std::future::Future<Output = bool>,
+    P: FnMut(&TransferProgress),
+    C: Future<Output = ()>,
+    D: FnOnce(),
+{
+    enum Outcome<T> {
+        Complete(T),
+        LocalCancellation,
+        PeerCancelled,
+    }
+
+    let saved = OnceLock::new();
+    let outcome = {
+        let peer_stopped = send.stopped_transfer();
+        tokio::pin!(peer_stopped);
+        let receive = receive_transfer_inner(
+            send,
+            recv,
+            noise,
+            destination_dir,
+            approve,
+            on_progress,
+            |result| {
+                let _ = saved.set(result);
+                on_saved();
+            },
+        );
         tokio::pin!(receive);
         tokio::pin!(cancelled);
-        tokio::select! {
-            biased;
-            result = &mut receive => Some(result),
-            _ = &mut cancelled => None,
+        let mut watch_peer_stop = true;
+        let mut watch_cancelled = true;
+
+        loop {
+            tokio::select! {
+                biased;
+                result = &mut receive => break Outcome::Complete(result),
+                stopped = &mut peer_stopped, if watch_peer_stop => {
+                    watch_peer_stop = false;
+                    let peer_cancelled = match stopped {
+                        Ok(code) => code == Some(u64::from(TRANSFER_CANCEL_CLOSE_CODE)),
+                        Err(error) => is_remote_transfer_cancellation(error.as_ref()),
+                    };
+                    if peer_cancelled {
+                        break Outcome::PeerCancelled;
+                    }
+                }
+                _ = &mut cancelled, if watch_cancelled => {
+                    watch_cancelled = false;
+                    // With every file saved, the transfer goes on until the sender has the receipt.
+                    if saved.get().is_none() {
+                        break Outcome::LocalCancellation;
+                    }
+                }
+            }
         }
     };
 
-    match result {
-        Some(Ok(receipt)) => Ok(receipt),
-        Some(Err(error)) if is_remote_transfer_cancellation(error.as_ref()) => {
-            // A reset from the sender is acknowledged on our send half. A stop
-            // from the sender is answered by stopping the corresponding receive half.
-            send.reset_transfer(TRANSFER_CANCEL_CLOSE_CODE);
+    let error = match outcome {
+        Outcome::Complete(Ok(receipt)) => return Ok(receipt),
+        Outcome::Complete(Err(error)) => error,
+        Outcome::PeerCancelled => Box::new(RemoteTransferCancelled),
+        Outcome::LocalCancellation => {
             recv.stop_transfer(TRANSFER_CANCEL_CLOSE_CODE);
-            Err(Box::new(RemoteTransferCancelled))
+            // A sender that is still sending answers the stop. After its last byte it no longer
+            // hears one. It waits for the receipt, so it hears a reset of the stream that carries it.
+            let answer = tokio::time::timeout(STOP_ANSWER_LIMIT, send.stopped_transfer()).await;
+            if answer.is_err() {
+                send.reset_transfer(TRANSFER_CANCEL_CLOSE_CODE);
+                wait_for_reset_delivery(send).await;
+            }
+            return Err(Box::new(TransferCancelled));
         }
-        Some(Err(error)) => Err(error),
-        None => {
-            recv.stop_transfer(TRANSFER_CANCEL_CLOSE_CODE);
-            let _ =
-                tokio::time::timeout(std::time::Duration::from_secs(3), send.stopped_transfer())
-                    .await;
-            Err(Box::new(TransferCancelled))
-        }
+    };
+    if is_remote_transfer_cancellation(error.as_ref()) {
+        // A reset from the sender is acknowledged on our send half. A stop
+        // from the sender is answered by stopping the corresponding receive half.
+        send.reset_transfer(TRANSFER_CANCEL_CLOSE_CODE);
+        recv.stop_transfer(TRANSFER_CANCEL_CLOSE_CODE);
+        return saved
+            .into_inner()
+            .ok_or_else(|| Box::new(RemoteTransferCancelled) as _);
     }
+    // Up to version 0.3.0, a sender that cancels after its last byte stops waiting for the receipt
+    // without the cancellation code. A lost connection gives an error here instead of a code.
+    let sender_left_the_stream =
+        matches!(send.stopped_transfer().now_or_never(), Some(Ok(Some(_))));
+    match saved.into_inner() {
+        Some(receipt) if sender_left_the_stream => Ok(receipt),
+        _ => Err(error),
+    }
+}
+
+/// Keep the connection until the other device has the reset, for a caller that closes it next.
+async fn wait_for_reset_delivery<S: TransferSendStream>(send: &mut S) {
+    let _ = tokio::time::timeout(Duration::from_secs(3), async move {
+        // QUIC forgets the stream when the reset is acknowledged, but wakes nobody.
+        while send.stopped_transfer().now_or_never().is_none() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await;
 }
 
 /// Receive binary chunks for a single file item, reading exactly `expected_bytes`.

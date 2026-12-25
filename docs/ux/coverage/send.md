@@ -84,6 +84,8 @@ See [how to read this map](README.md).
 | C3 | test | rust | `src-tauri/tests/internet_transfer_e2e.rs` | `interruption_after_payload_start_removes_partial_files_on_both_routes` | Over the internet |
 | C4 | test | rust | `src-tauri/src/transfer/receiver.rs` | `remote_cancellation_discards_only_the_incomplete_file` | Only the error text |
 | C4 | gap | unit |  |  | Check the message for the error text of a remote cancellation. |
+| C5 | test | rust | `src-tauri/tests/late_cancellation.rs` | `sender_cancels_after_the_last_byte_with_a_file_missing` | The internet and the local network |
+| C5 | test | rust | `src-tauri/tests/late_cancellation.rs` | `sender_cancels_after_every_file_is_saved` | The internet and the local network |
 | C5 | gap | tear-concurrency-rust |  |  | Race cancel with respond and with the final receipt in TransferRegistry and TransferServer. |
 
 ## send-refused-or-expired

@@ -113,6 +113,7 @@ See [how to read this map](README.md).
 | Criterion | State | Layer | File | Test | Note |
 | --- | --- | --- | --- | --- | --- |
 | C1 | test | rust | `src-tauri/src/transfer/partial_file.rs` | `dropping_an_incomplete_partial_file_removes_only_its_own_temporary_data` | Only the cleanup of the file |
+| C1 | test | rust | `src-tauri/tests/late_cancellation.rs` | `receiver_cancels_in_the_middle` | The internet and the local network |
 | C1 | gap | rust |  |  | Cancel a LAN receive through TransferRegistry and list the folder. |
 | C2 | test | rust | `src-tauri/src/transfer/receiver.rs` | `ordinary_connection_loss_is_not_misreported_as_cancellation` |  |
 | C2 | test | unit | `src/helpers/native-error.test.ts` | `native failures map to actionable translation keys` |  |
