@@ -61,7 +61,7 @@ export function declaredTests(file, source) {
 		});
 	}
 	if (/\.(?:tear|system)\.tsx?$/.test(file)) {
-		return [...text.matchAll(/^\tid: "((?:[^"\\]|\\.)+)"/gm)].map((match) => ({
+		return [...text.matchAll(/^ {2}id: "((?:[^"\\]|\\.)+)"/gm)].map((match) => ({
 			name: match[1],
 			skipped: false,
 		}));

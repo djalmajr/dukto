@@ -213,7 +213,7 @@ test("only declared tests are found, in every form the project uses", () => {
 	expect(declaredTests("a.rs", "#[ignore]\n#[test]\nfn later() {}\n")).toEqual([
 		{ name: "later", skipped: true },
 	]);
-	expect(names("a.tear.ts", 'export default test({\n\tid: "a model",\n});\n')).toEqual(["a model"]);
+	expect(names("a.tear.ts", 'export default test({\n  id: "a model",\n});\n')).toEqual(["a model"]);
 });
 
 test("the command fails with the errors of the project it belongs to", () => {
