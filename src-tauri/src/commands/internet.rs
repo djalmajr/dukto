@@ -1743,6 +1743,24 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn closing_after_the_other_device_keeps_the_reason_that_it_gave() {
+        // Mutation captured: closing again makes a disconnection look like a lost connection.
+        let devices = Connected::new().await;
+        let established = devices
+            .app
+            .state::<AppState>()
+            .remote_sessions
+            .established(&devices.joiner_ready.session_id)
+            .unwrap();
+        cancel_invite_in_registry(&devices.owner_registry, &devices.owner_ready.session_id)
+            .unwrap();
+        established.closed().await;
+        established.close(ChannelCloseReason::ProtocolError);
+        assert!(established.disconnected_by_peer());
+        devices.finish().await;
+    }
+
+    #[tokio::test]
     async fn disconnect_during_a_send_is_not_a_lost_connection() {
         let mut devices = Connected::new().await;
         std::fs::create_dir_all(&devices.root).unwrap();
@@ -1757,6 +1775,16 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(devices.next_state().await, "transferring");
+        // The request is at the other device, as when a person sees it and disconnects.
+        let established = devices
+            .owner_registry
+            .established(&devices.owner_ready.session_id)
+            .unwrap();
+        let (_channel, _send, mut receive, _noise) =
+            established.next_incoming_transfer_parts().await.unwrap();
+        tokio::io::AsyncReadExt::read_u8(&mut receive)
+            .await
+            .unwrap();
 
         cancel_invite_in_registry(&devices.owner_registry, &devices.owner_ready.session_id)
             .unwrap();
@@ -1819,6 +1847,10 @@ mod tests {
             result = &mut sending => panic!("the transfer ended: {result:?}"),
             () = accepted_and_started => {}
         }
+        // Once the bytes on the way have arrived, the notice of the disconnection cannot get lost
+        // among them.
+        let quiet = Duration::from_millis(200);
+        while tokio::time::timeout(quiet, progress.recv()).await.is_ok() {}
         assert_eq!(devices.next_state().await, "transferring");
 
         cancel_invite_in_registry(&devices.owner_registry, &devices.owner_ready.session_id)

@@ -87,6 +87,11 @@ impl AuthenticatedChannel for IrohAuthenticatedChannel {
     }
 
     fn close(&self, reason: ChannelCloseReason) {
+        // Closing again replaces the reason that the other device gave. A transfer that fails
+        // because the person there disconnected gets here before anyone reads that reason.
+        if self.connection.close_reason().is_some() {
+            return;
+        }
         self.connection.close(reason.code().into(), reason.reason());
     }
 }
