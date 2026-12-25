@@ -1,16 +1,16 @@
 import { createSignal } from "solid-js";
 
 export interface SettingToggle {
-	/** Locale key of the message below the switch. */
-	messageKey: () => string | null;
-	pending: () => boolean;
-	change: (enabled: boolean) => Promise<void>;
-	clearMessage: () => void;
+  /** Locale key of the message below the switch. */
+  messageKey: () => string | null;
+  pending: () => boolean;
+  change: (enabled: boolean) => Promise<void>;
+  clearMessage: () => void;
 }
 
 export function settingErrorKey(error: unknown): string {
-	const message = error instanceof Error ? error.message : String(error);
-	return message === "tray unavailable" ? "trayUnavailable" : "operationFailed";
+  const message = error instanceof Error ? error.message : String(error);
+  return message === "tray unavailable" ? "trayUnavailable" : "operationFailed";
 }
 
 /**
@@ -18,26 +18,26 @@ export function settingErrorKey(error: unknown): string {
  * undo. `save` may return the locale key of a message to show.
  */
 export function createSettingToggle(
-	save: (enabled: boolean) => Promise<string | null>,
+  save: (enabled: boolean) => Promise<string | null>,
 ): SettingToggle {
-	const [messageKey, setMessageKey] = createSignal<string | null>(null);
-	const [pending, setPending] = createSignal(false);
+  const [messageKey, setMessageKey] = createSignal<string | null>(null);
+  const [pending, setPending] = createSignal(false);
 
-	return {
-		messageKey,
-		pending,
-		change: async (enabled) => {
-			if (pending()) return;
-			setPending(true);
-			setMessageKey(null);
-			try {
-				setMessageKey(await save(enabled));
-			} catch (error) {
-				setMessageKey(settingErrorKey(error));
-			} finally {
-				setPending(false);
-			}
-		},
-		clearMessage: () => setMessageKey(null),
-	};
+  return {
+    messageKey,
+    pending,
+    change: async (enabled) => {
+      if (pending()) return;
+      setPending(true);
+      setMessageKey(null);
+      try {
+        setMessageKey(await save(enabled));
+      } catch (error) {
+        setMessageKey(settingErrorKey(error));
+      } finally {
+        setPending(false);
+      }
+    },
+    clearMessage: () => setMessageKey(null),
+  };
 }

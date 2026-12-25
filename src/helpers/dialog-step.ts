@@ -5,11 +5,11 @@ export type RouteDialog = "internet" | "settings";
  * that step away. Another step would make Back open the dialog again.
  */
 export function dialogStep(
-	shown: RouteDialog | undefined,
-	wanted: RouteDialog | undefined,
-	canGoBack: boolean,
+  shown: RouteDialog | undefined,
+  wanted: RouteDialog | undefined,
+  canGoBack: boolean,
 ): "push" | "replace" | "back" | undefined {
-	if (shown === wanted) return undefined;
-	if (!shown) return "push";
-	return wanted || !canGoBack ? "replace" : "back";
+  if (shown === wanted) return undefined;
+  if (!shown) return "push";
+  return wanted || !canGoBack ? "replace" : "back";
 }
