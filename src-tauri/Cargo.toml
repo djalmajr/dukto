@@ -106,25 +106,25 @@ cli = []
 internet-probe = []
 default = ["desktop", "custom-protocol"]
 app-common = [
-	"dep:tauri",
-	"dep:tauri-build",
-	"dep:tauri-plugin-dialog",
-	"dep:tauri-plugin-notification",
-	"dep:tauri-plugin-os",
-	"dep:tauri-plugin-shell",
-	"dep:tauri-plugin-process",
-	"dep:tauri-plugin-deep-link",
+    "dep:tauri",
+    "dep:tauri-build",
+    "dep:tauri-plugin-dialog",
+    "dep:tauri-plugin-notification",
+    "dep:tauri-plugin-os",
+    "dep:tauri-plugin-shell",
+    "dep:tauri-plugin-process",
+    "dep:tauri-plugin-deep-link",
 ]
 desktop = [
-	"app-common",
-	"dep:gdkwayland-sys",
-	"dep:gio",
-	"dep:gtk",
-	"dep:tauri-plugin-single-instance",
-	"dep:tauri-plugin-updater",
-	"dep:tauri-winrt-notification",
-	"dep:zbus",
-	"tauri/tray-icon",
+    "app-common",
+    "dep:gdkwayland-sys",
+    "dep:gio",
+    "dep:gtk",
+    "dep:tauri-plugin-single-instance",
+    "dep:tauri-plugin-updater",
+    "dep:tauri-winrt-notification",
+    "dep:zbus",
+    "tauri/tray-icon",
 ]
 mobile = ["app-common"]
 # The app that the end-to-end tests drive. It only compiles in debug builds.

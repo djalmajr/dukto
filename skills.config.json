@@ -1,30 +1,30 @@
 {
-	"version": 1,
-	"ux": {
-		"catalogRoot": "docs/ux",
-		"walkthrough": {
-			"tool": "session-browser",
-			"requirement": "optional"
-		},
-		"exploration": {
-			"tool": "e2e",
-			"requirement": "optional"
-		},
-		"regression": {
-			"tool": "e2e",
-			"requirement": "disabled",
-			"root": "e2e"
-		},
-		"races": {
-			"tool": "tear",
-			"requirement": "optional"
-		},
-		"requirements": [
-			{
-				"file": "tests/races/transfers.tear.ts",
-				"requirement": "required",
-				"hint": "Restore the model of outgoing transfers. Run it with bun run test:tear."
-			}
-		]
-	}
+  "version": 1,
+  "ux": {
+    "catalogRoot": "docs/ux",
+    "walkthrough": {
+      "tool": "session-browser",
+      "requirement": "optional"
+    },
+    "exploration": {
+      "tool": "e2e",
+      "requirement": "optional"
+    },
+    "regression": {
+      "tool": "e2e",
+      "requirement": "disabled",
+      "root": "e2e"
+    },
+    "races": {
+      "tool": "tear",
+      "requirement": "optional"
+    },
+    "requirements": [
+      {
+        "file": "tests/races/transfers.tear.ts",
+        "requirement": "required",
+        "hint": "Restore the model of outgoing transfers. Run it with bun run test:tear."
+      }
+    ]
+  }
 }

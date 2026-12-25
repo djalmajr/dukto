@@ -1,13 +1,13 @@
 {
-	"$schema": "https://raw.githubusercontent.com/nicokosi/tauri-v2-schemas/main/config.schema.json",
-	"productName": "Dukto Share",
-	"bundle": {
-		"android": {
-			"minSdkVersion": 26,
-			"versionCode": 2009
-		}
-	},
-	"build": {
-		"features": ["mobile"]
-	}
+  "$schema": "https://raw.githubusercontent.com/nicokosi/tauri-v2-schemas/main/config.schema.json",
+  "productName": "Dukto Share",
+  "bundle": {
+    "android": {
+      "minSdkVersion": 26,
+      "versionCode": 2009
+    }
+  },
+  "build": {
+    "features": ["mobile"]
+  }
 }

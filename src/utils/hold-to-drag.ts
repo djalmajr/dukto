@@ -4,9 +4,9 @@ const HOLD_MS = 400;
 const SLOP_PX = 10;
 
 interface Finger {
-	pointerId: number;
-	clientX: number;
-	clientY: number;
+  pointerId: number;
+  clientX: number;
+  clientY: number;
 }
 
 /**
@@ -14,31 +14,31 @@ interface Finger {
  * after it rests on the card.
  */
 export function createHold(onHold: (finger: Finger) => void, holdMs = HOLD_MS) {
-	let finger: Finger | undefined;
-	let timer: ReturnType<typeof setTimeout> | undefined;
-	const cancel = () => {
-		clearTimeout(timer);
-		finger = undefined;
-	};
-	return {
-		cancel,
-		down(event: Finger) {
-			cancel();
-			const { clientX, clientY, pointerId } = event;
-			finger = { clientX, clientY, pointerId };
-			timer = setTimeout(() => {
-				const held = finger;
-				finger = undefined;
-				if (held) onHold(held);
-			}, holdMs);
-		},
-		move(event: Finger) {
-			if (finger?.pointerId !== event.pointerId) return;
-			const distance = Math.hypot(event.clientX - finger.clientX, event.clientY - finger.clientY);
-			if (distance > SLOP_PX) cancel();
-		},
-		up(event: Pick<Finger, "pointerId">) {
-			if (finger?.pointerId === event.pointerId) cancel();
-		},
-	};
+  let finger: Finger | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const cancel = () => {
+    clearTimeout(timer);
+    finger = undefined;
+  };
+  return {
+    cancel,
+    down(event: Finger) {
+      cancel();
+      const { clientX, clientY, pointerId } = event;
+      finger = { clientX, clientY, pointerId };
+      timer = setTimeout(() => {
+        const held = finger;
+        finger = undefined;
+        if (held) onHold(held);
+      }, holdMs);
+    },
+    move(event: Finger) {
+      if (finger?.pointerId !== event.pointerId) return;
+      const distance = Math.hypot(event.clientX - finger.clientX, event.clientY - finger.clientY);
+      if (distance > SLOP_PX) cancel();
+    },
+    up(event: Pick<Finger, "pointerId">) {
+      if (finger?.pointerId === event.pointerId) cancel();
+    },
+  };
 }

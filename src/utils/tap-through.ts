@@ -7,24 +7,24 @@ const CLICK_LIMIT_MS = 1000;
  * finger leaves the screen, and that click does nothing.
  */
 export function stopTapThrough(
-	page: EventTarget,
-	isInside: (target: EventTarget | null) => boolean,
+  page: EventTarget,
+  isInside: (target: EventTarget | null) => boolean,
 ) {
-	const stop = (event: Event) => {
-		end();
-		if (isInside(event.target)) return;
-		event.preventDefault();
-		event.stopImmediatePropagation();
-	};
-	const end = () => {
-		clearTimeout(timer);
-		page.removeEventListener("click", stop, true);
-		page.removeEventListener("pointerdown", end, true);
-		page.removeEventListener("keydown", end, true);
-	};
-	const timer = setTimeout(end, CLICK_LIMIT_MS);
-	page.addEventListener("click", stop, true);
-	// A new gesture has its own click, which must work.
-	page.addEventListener("pointerdown", end, true);
-	page.addEventListener("keydown", end, true);
+  const stop = (event: Event) => {
+    end();
+    if (isInside(event.target)) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  };
+  const end = () => {
+    clearTimeout(timer);
+    page.removeEventListener("click", stop, true);
+    page.removeEventListener("pointerdown", end, true);
+    page.removeEventListener("keydown", end, true);
+  };
+  const timer = setTimeout(end, CLICK_LIMIT_MS);
+  page.addEventListener("click", stop, true);
+  // A new gesture has its own click, which must work.
+  page.addEventListener("pointerdown", end, true);
+  page.addEventListener("keydown", end, true);
 }
