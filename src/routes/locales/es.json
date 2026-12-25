@@ -104,6 +104,8 @@
   "remove": "Eliminar",
   "removeFile": "Eliminar {{name}}",
   "connectionLost": "Conexión perdida.",
+  "peerDisconnected": "El otro dispositivo se desconectó.",
+  "invitationSpent": "Esta invitación ya no funciona. Pide una nueva.",
   "transferTimeout": "Se agotó el tiempo de conexión. Inténtalo de nuevo.",
   "transferRejected": "Transferencia rechazada o caducada.",
   "transferCancelled": "Transferencia cancelada.",

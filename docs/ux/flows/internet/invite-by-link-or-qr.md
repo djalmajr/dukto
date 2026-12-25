@@ -31,3 +31,5 @@ The other device is in the list and can send and receive.
 - **C3** Share QR code shares or copies the image, and closing the share sheet is not an error.
 - **C4** When the other device connects, the dialog closes and its card appears.
 - **C5** Without internet, Create invite ends with a message and can be repeated.
+- **C6** On a screen at scale 1, each module of the QR code has at least 2 pixels, and the dialog fits in a window of 600 by 600 pixels.
+- **C7** A screen reader gets the confirmations and the errors while the dialog is open.

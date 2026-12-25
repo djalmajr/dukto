@@ -403,6 +403,15 @@ pub struct TransferServer {
 }
 
 impl TransferServer {
+    /// Without the local network, for the tests of a connection over the internet.
+    #[cfg(test)]
+    pub(crate) fn for_test() -> Self {
+        Self {
+            pending: Arc::default(),
+            registry: Arc::default(),
+        }
+    }
+
     /// Start the QUIC listener on the given port (or fallback to ephemeral port if occupied)
     /// and process incoming connections. Must be called from a context where tauri::async_runtime is available.
     pub fn start(

@@ -28,19 +28,25 @@ const MAX_ACTIVE_REMOTE_SESSIONS: usize = 64;
 pub enum RemoteSessionStatus {
     Invited,
     Pairing,
-    Ready { route: RouteKind },
-    Transferring { route: RouteKind },
+    Ready {
+        route: RouteKind,
+    },
+    Transferring {
+        route: RouteKind,
+    },
     Completed,
     Cancelled,
     Expired,
     Failed,
+    /// The person on the other device ended the connection.
+    Disconnected,
 }
 
 impl RemoteSessionStatus {
     fn is_terminal(&self) -> bool {
         matches!(
             self,
-            Self::Completed | Self::Cancelled | Self::Expired | Self::Failed
+            Self::Completed | Self::Cancelled | Self::Expired | Self::Failed | Self::Disconnected
         )
     }
 
@@ -341,7 +347,7 @@ impl RemoteSessionRegistry {
             .remove(session_id)
             .map(|session| {
                 if let Some(established) = session.established {
-                    established.close(crate::transfer::channel::ChannelCloseReason::Cancelled);
+                    established.close(crate::transfer::channel::ChannelCloseReason::Disconnected);
                 }
             })
             .is_some()
@@ -491,6 +497,7 @@ fn is_valid_transition(current: &RemoteSessionStatus, next: &RemoteSessionStatus
             RemoteSessionStatus::Cancelled
                 | RemoteSessionStatus::Expired
                 | RemoteSessionStatus::Failed
+                | RemoteSessionStatus::Disconnected
         ))
 }
 

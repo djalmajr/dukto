@@ -18,6 +18,10 @@ See [how to read this map](README.md).
 | C4 | test | contract | `src/routes/-components/peers/remote-peer-entry.test.ts` | `keeps ready peers visible and removes them only after a terminal connection update` |  |
 | C4 | gap | e2e |  |  | Emit the ready state and check the dialog and the card. |
 | C5 | gap | e2e |  |  | Make create_internet_invite fail, read the message, and create again. |
+| C6 | test | rust | `src-tauri/src/internet/share.rs` | `a_screen_at_scale_one_shows_each_module_of_a_real_invitation_with_two_pixels` | The size of the image |
+| C6 | test | e2e | `tests/e2e/internet.e2e.ts` | `invite-by-link-or-qr: the QR code keeps the size of its modules in every window` | The layout, with an image of that size |
+| C6 | gap | e2e |  |  | Read the code with the camera of a phone. |
+| C7 | test | e2e | `tests/e2e/internet.e2e.ts` | `invite-by-link-or-qr: a screen reader gets the messages while the dialog is open` | The accessibility tree, not a real screen reader |
 
 ## cancel-or-expire-an-invitation
 
@@ -49,11 +53,13 @@ See [how to read this map](README.md).
 | C3 | test | rust | `src-tauri/src/commands/internet.rs` | `qr_deep_link_import_is_single_use_and_share_view_has_no_plaintext_bearer` |  |
 | C3 | test | rust | `src-tauri/src/internet/share.rs` | `deep_link_round_trip_is_strict_and_expiring` |  |
 | C3 | test | rust | `src-tauri/src/internet/rendezvous.rs` | `server_observes_only_opaque_slot_and_ciphertext_then_consumes_once` |  |
-| C3 | gap | e2e |  |  | Read the message. Today it is the general one, which does not say that the link expired. |
+| C3 | gap | e2e |  |  | Read the message for a link that is not valid. Today it is the general one. |
 | C4 | test | unit | `src/routes/-components/peers/remote-session-status.test.ts` | `distinguishes direct and relay routes` | The title text |
 | C4 | test | rust | `src-tauri/src/internet/endpoint.rs` | `custom_relay_fallback_reports_the_selected_relay_route` |  |
 | C4 | gap | e2e |  |  | Read the badge for both routes. |
 | C5 | gap | e2e |  |  | Today the message stays until the next action. |
+| C6 | test | rust | `src-tauri/src/commands/internet.rs` | `only_an_invitation_that_cannot_work_again_is_reported_as_spent` | The native side |
+| C6 | test | e2e | `tests/e2e/internet.e2e.ts` | `join-by-link: a spent invitation leaves the field, and a network error keeps it` | With a stand-in for the native side |
 
 ## join-by-qr-or-opened-link
 
@@ -94,11 +100,23 @@ See [how to read this map](README.md).
 | C3 | test | rust | `src-tauri/src/commands/internet.rs` | `create_import_and_cancel_return_only_redacted_views` |  |
 | C3 | test | contract | `src/routes/-components/peers/remote-peer-entry.test.ts` | `offers sending to both authenticated session peers after the remote session is ready` |  |
 | C4 | test | rust | `src-tauri/src/state/internet_session.rs` | `completed_transfer_returns_authenticated_session_to_ready_until_disconnect` | Only this device |
-| C4 | gap | rust |  |  | Disconnect one side and check the event on the other. |
+| C4 | test | rust | `src-tauri/src/commands/internet.rs` | `disconnect_tells_the_other_device_that_the_person_ended_the_connection` | The other device |
+| C4 | test | unit | `src/routes/-components/peers/forget-transfers.test.ts` | `a disconnected device loses its transfers and only releases files that nobody released` |  |
+| C4 | test | unit | `src/routes/-components/peers/forget-transfers.test.ts` | `a device that is also on the local network keeps its transfers` |  |
+| C4 | test | e2e | `tests/e2e/internet.e2e.ts` | `transfer-and-disconnect: Disconnect removes a card that has transfers` | This device |
+| C4 | test | e2e | `tests/e2e/internet.e2e.ts` | `transfer-and-disconnect: the card leaves when the other person disconnects` | The other device |
 | C5 | test | contract | `src/routes/-components/peers/remote-peer-entry.test.ts` | `merges an internet session with the authenticated application peer` |  |
 | C5 | gap | unit |  |  | List the same device from both sources. |
 | C6 | gap | tear-concurrency-rust |  |  | Overlap an outgoing and an incoming transfer in one session. |
-| C7 | gap | e2e |  |  | Open the dialog in the ready state and read it. |
+| C7 | test | e2e | `tests/e2e/internet.e2e.ts` | `transfer-and-disconnect: the dialog offers an invitation when the other person disconnects` | Also what it shows after that |
+| C8 | test | rust | `src-tauri/src/commands/internet.rs` | `disconnect_tells_the_other_device_that_the_person_ended_the_connection` |  |
+| C8 | test | rust | `src-tauri/src/commands/internet.rs` | `disconnect_during_a_send_is_not_a_lost_connection` |  |
+| C8 | test | rust | `src-tauri/src/commands/internet.rs` | `a_lost_connection_and_an_older_version_still_end_as_failed` | The other cases keep their message |
+| C8 | test | e2e | `tests/e2e/internet.e2e.ts` | `transfer-and-disconnect: the card leaves when the other person disconnects` | The message |
+| C9 | test | e2e | `tests/e2e/internet.e2e.ts` | `transfer-and-disconnect: nothing can be added while a transfer runs` |  |
+| C10 | test | e2e | `tests/e2e/internet.e2e.ts` | `transfer-and-disconnect: Disconnect removes a card that has transfers` | From the menu |
+| C10 | test | e2e | `tests/e2e/internet.e2e.ts` | `transfer-and-disconnect: the card leaves when the other person disconnects` | From a control of the card |
+| C10 | test | e2e | `tests/e2e/internet.e2e.ts` | `transfer-and-disconnect: the dialog offers an invitation when the other person disconnects` | In the dialog |
 
 ## lose-the-internet-connection
 
@@ -108,6 +126,8 @@ See [how to read this map](README.md).
 | --- | --- | --- | --- | --- | --- |
 | C1 | test | rust | `src-tauri/src/commands/internet.rs` | `only_per_transfer_outcomes_keep_the_authenticated_session_ready` | The classification |
 | C1 | test | contract | `src/routes/-components/peers/remote-peer-entry.test.ts` | `keeps ready peers visible and removes them only after a terminal connection update` |  |
-| C1 | gap | e2e |  |  | Emit the failed state and read the message. |
+| C1 | test | e2e | `tests/e2e/internet.e2e.ts` | `lose-the-internet-connection: the card with a transfer stays and the message says why` | The message |
+| C1 | gap | e2e |  |  | Emit the failed state without a transfer and check that the card leaves. |
+| C2 | test | e2e | `tests/e2e/internet.e2e.ts` | `lose-the-internet-connection: the card with a transfer stays and the message says why` | A finished transfer |
 | C2 | gap | e2e |  |  | Emit the failed state during a transfer and find its row. |
 | C3 | gap | e2e |  |  | Create an invitation after the failed state. |

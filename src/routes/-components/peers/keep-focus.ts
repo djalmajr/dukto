@@ -2,9 +2,11 @@ import { onCleanup, onMount } from "solid-js";
 
 /**
  * Many buttons of a card leave the page when they are used, such as Send. The focus would go to the
- * top of the page, and a person with a keyboard or a screen reader would lose their place.
+ * top of the page, and a person with a keyboard or a screen reader would lose their place. When the
+ * card itself leaves, the page content takes the focus. `actionRuns` says that the focus was in the
+ * menu of the card, which is not inside it.
  */
-export function keepFocus(card: () => HTMLElement) {
+export function keepFocus(card: () => HTMLElement, actionRuns: () => boolean) {
   let focused: HTMLElement | undefined;
   let removed = -1;
   const removeButtons = () => [...card().querySelectorAll<HTMLElement>("[data-remove-file]")];
@@ -37,6 +39,21 @@ export function keepFocus(card: () => HTMLElement) {
     root.addEventListener("focusin", enter);
     root.addEventListener("focusout", leave);
     observer.observe(root, { childList: true, subtree: true });
-    onCleanup(() => observer.disconnect());
+    onCleanup(() => {
+      observer.disconnect();
+      const active = document.activeElement;
+      const menu = document.querySelector(".peer-actions-menu");
+      const hadFocus =
+        root.contains(active) ||
+        Boolean(menu?.contains(active)) ||
+        (actionRuns() && active === document.body);
+      if (!hadFocus) return;
+      // The card is still on the page here. A dialog that opens at the same time keeps the focus.
+      queueMicrotask(() => {
+        const now = document.activeElement;
+        if (!now || now === document.body || !now.isConnected)
+          document.querySelector<HTMLElement>("main")?.focus({ preventScroll: true });
+      });
+    });
   });
 }
