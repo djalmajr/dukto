@@ -4,8 +4,9 @@ use tokio::io::AsyncWriteExt;
 
 const PARTIAL_FILE_PREFIX: &str = ".dukto-partial-";
 
-/// Another Dukto process can be writing to the same folder. A silent connection ends after 90
-/// seconds, so a file that did not change for this long has no owner.
+/// Another transfer can be writing to the same folder. A connection without any packets ends after
+/// 90 seconds, but a sender that answers and sends no data can stay longer. This is a wide margin,
+/// not a proof: a transfer that waits longer than this can lose its file, and then it fails.
 const ABANDONED_AFTER: Duration = Duration::from_secs(60 * 60);
 
 /// A slow disk can take long to list a folder, and the sender is waiting.
