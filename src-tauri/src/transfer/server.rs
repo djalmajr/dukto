@@ -14,6 +14,7 @@ use crate::internet::channel::IrohAuthenticatedChannel;
 use crate::internet::session::EstablishedInternetSession;
 use crate::notifications::{notify_incoming, notify_received};
 use crate::platform::android_background::TransferWakeLock;
+use crate::protocol::types::REQUEST_TIMEOUT;
 use crate::state::app_state::AppState;
 use crate::state::device::DeviceIdentity;
 use crate::transfer::cancellation::TransferRegistry;
@@ -23,9 +24,6 @@ use crate::transfer::channel::{
 use crate::transfer::quic::create_endpoint;
 use crate::transfer::receiver::{is_transfer_rejected, receive_cancellable_transfer};
 use crate::transfer::silence::SilenceWatch;
-
-/// How long a request waits for an answer.
-pub(crate) const REQUEST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
 
 /// Event emitted to the frontend when an incoming transfer request arrives.
 #[derive(Debug, Clone, Serialize, Deserialize)]

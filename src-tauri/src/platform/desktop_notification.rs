@@ -22,7 +22,7 @@ mod server {
 
     use crate::notifications::Message;
     use crate::platform::desktop_lifecycle::show_main_window_from_notification;
-    use crate::transfer::server::REQUEST_TIMEOUT;
+    use crate::protocol::types::REQUEST_TIMEOUT;
 
     const SERVICE: &str = "org.freedesktop.Notifications";
     const PATH: &str = "/org/freedesktop/Notifications";

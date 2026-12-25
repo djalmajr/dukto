@@ -439,8 +439,20 @@ async fn internet_endpoint(relay_map: Option<RelayMap>) -> Endpoint {
     builder.bind().await.unwrap()
 }
 
+/// What the sender and the receiver show, and the files that the receiver has.
+type Expected<'a> = (&'a (Shown, Shown), &'a [&'a str]);
+
 /// Runs the case on the two internet routes and on the local network. All three show the same.
 async fn check(moment: Moment, event: Event, expected: (Shown, Shown), files: &[&str]) {
+    check_routes(moment, event, (&expected, files), (&expected, files)).await;
+}
+
+async fn check_routes(
+    moment: Moment,
+    event: Event,
+    internet: Expected<'_>,
+    local_network: Expected<'_>,
+) {
     let mut observed = Vec::new();
     let reusable = event != Event::ConnectionDrops;
 
@@ -494,6 +506,11 @@ async fn check(moment: Moment, event: Event, expected: (Shown, Shown), files: &[
     }
     for (route, (sender, receiver, names)) in &observed {
         let case = format!("{moment:?}, {event:?}, {route}");
+        let (expected, files) = if *route == "local network" {
+            local_network
+        } else {
+            internet
+        };
         if event == Event::ConnectionDrops {
             assert!(matches!(sender, Shown::Failed(_)), "{case}: {sender:?}");
             assert!(matches!(receiver, Shown::Failed(_)), "{case}: {receiver:?}");
@@ -583,6 +600,22 @@ async fn sender_cancels_after_every_file_is_saved() {
         Event::SenderCancels,
         expected,
         &files,
+    )
+    .await;
+}
+
+/// Over the internet, an older sender only stops waiting, so the rest is still saved. On the local
+/// network, it closes the connection with the cancellation code.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn older_sender_cancels_after_the_last_byte_with_a_file_missing() {
+    check_routes(
+        Moment::OneFileMissing,
+        Event::OldSenderCancels,
+        (
+            &(Shown::Cancelled, Shown::Complete),
+            &["first.bin", "second.bin"],
+        ),
+        (&(Shown::Cancelled, Shown::CancelledByPeer), &["first.bin"]),
     )
     .await;
 }
