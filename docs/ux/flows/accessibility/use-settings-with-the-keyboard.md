@@ -31,3 +31,4 @@ The options changed and the focus is where it started.
 - **C3** Messages below the fields are announced.
 - **C4** The dialog can be closed with the keyboard, also with Escape, and returns the focus.
 - **C5** Text has enough contrast in both themes.
+- **C6** Right after Settings closes, the keyboard works at once. After Escape, so does a press.
