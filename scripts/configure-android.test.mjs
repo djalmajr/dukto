@@ -228,6 +228,7 @@ describe("Android project configuration", () => {
     );
     // The activity of the constructor may be gone.
     expect(plugin).toContain("PluginManager.activity?.matchBarsToPage()");
+  expect(plugin).toContain("pageIsDark = invoke.parseArgs(SetThemeArgs::class.java).dark");
   });
 
   test("no comment of an Android resource has two hyphens, which stops the build", async () => {
