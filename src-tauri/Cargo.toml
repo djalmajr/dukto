@@ -172,3 +172,7 @@ swift-rs = { path = "vendor/swift-rs" }
 # the photos to one list from several threads. Keep it vendored with one folder
 # for each copy and one change at a time until upstream fixes both.
 tauri-plugin-dialog = { path = "vendor/tauri-plugin-dialog" }
+# wry 0.57.0 waits 10 seconds for the Android main thread when the app opens, and
+# crashes when the answer comes later. 0.58.2 has the same defect. Keep it vendored
+# with that wait unlimited and late answers ignored until upstream fixes it.
+wry = { path = "vendor/wry" }
