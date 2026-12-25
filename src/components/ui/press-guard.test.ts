@@ -14,10 +14,9 @@ function createPage() {
     Object.defineProperties(event, {
       timeStamp: { value: at },
       ...Object.fromEntries(
-        Object.entries({ detail: 1, pointerId: 1, ...init }).map(([key, value]) => [
-          key,
-          { value },
-        ]),
+        Object.entries({ detail: 1, pointerId: 1, pointerType: "touch", ...init }).map(
+          ([key, value]) => [key, { value }],
+        ),
       ),
     });
     if (type !== "wheel" && type !== "touchmove") window.addEventListener(type, hear);
@@ -33,15 +32,8 @@ function createPage() {
       clock = at;
       guard.layerClosed();
     },
-    press: (at: number) => {
-      send("pointerdown", at);
-      send("mousedown", at);
-    },
-    release: (at: number) => {
-      send("pointerup", at);
-      send("mouseup", at);
-      send("click", at);
-    },
+    press: (at: number) => ["pointerdown", "mousedown"].map((type) => send(type, at)),
+    release: (at: number) => ["pointerup", "mouseup", "click"].map((type) => send(type, at)),
   };
 }
 
@@ -51,9 +43,10 @@ test("a press in the 300 ms after a layer closes reaches nothing", () => {
   for (const delay of [0, 20, 299]) {
     const page = createPage();
     page.close(1_000);
-    page.press(1_000 + delay);
-    page.release(1_000 + delay + 40);
+    const events = [...page.press(1_000 + delay), ...page.release(1_000 + delay + 40)];
     expect(page.heard).toEqual([]);
+    // The browser itself does nothing either, such as moving the focus to a field.
+    expect(events.map((event) => event.defaultPrevented)).toEqual(events.map(() => true));
   }
 });
 
@@ -165,5 +158,15 @@ test("a finger that turns into a scroll is let go, and nothing stops the scroll"
 
   page.press(1_400);
   page.release(1_440);
+  expect(page.heard).toEqual(wholePress);
+});
+
+test("a mouse press without a release does not hold back a later tap", () => {
+  const page = createPage();
+  page.send("pointerdown", 900, { pointerId: 9, pointerType: "mouse" });
+  page.close(1_000);
+  page.heard.length = 0;
+  page.press(60_000);
+  page.release(60_040);
   expect(page.heard).toEqual(wholePress);
 });

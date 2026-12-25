@@ -11,6 +11,7 @@ interface Press {
   early: boolean;
   /** Its click was meant for a layer that is gone. */
   ignored: boolean;
+  touch: boolean;
 }
 
 /**
@@ -41,8 +42,11 @@ export function createPressGuard(page: EventTarget, now = () => performance.now(
   on<PointerEvent>("pointerdown", (event) => {
     keyAt = Number.NEGATIVE_INFINITY;
     released = undefined;
+    // The system can take the release of a mouse, for example when it moves the window. There is only
+    // one mouse or pen, so a new press means that the last one ended.
+    for (const [id, press] of down) if (!press.touch) down.delete(id);
     const early = event.timeStamp - closedAt < DOUBLE_TAP_MS;
-    down.set(event.pointerId, { early, ignored: early });
+    down.set(event.pointerId, { early, ignored: early, touch: event.pointerType === "touch" });
     if (early) drop(event);
   });
   for (const type of ["pointerup", "pointercancel"]) {
