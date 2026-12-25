@@ -83,7 +83,8 @@ mod app_runner {
         {
             builder = builder
                 .plugin(crate::platform::android_destination::init())
-                .plugin(crate::platform::android_background::init());
+                .plugin(crate::platform::android_background::init())
+                .plugin(crate::platform::android_system_bars::init());
         }
 
         #[cfg(all(
@@ -110,6 +111,8 @@ mod app_runner {
             commands::set_run_in_background,
             commands::background_status,
             commands::set_language,
+            #[cfg(target_os = "android")]
+            commands::set_system_bars_theme,
             commands::set_notifications,
             commands::notification_permission,
             commands::request_notification_permission,
@@ -143,6 +146,8 @@ mod app_runner {
             commands::set_peer_order,
             commands::set_run_in_background,
             commands::set_language,
+            #[cfg(target_os = "android")]
+            commands::set_system_bars_theme,
             commands::set_notifications,
             commands::notification_permission,
             commands::request_notification_permission,

@@ -150,7 +150,12 @@ describe("Android project configuration", () => {
 
   test("copies the native files and draws the notification icon", async () => {
     expect(configure().ok).toBe(true);
-    for (const file of ["BackgroundPlugin.kt", "BackgroundService.kt", "DestinationPlugin.kt"]) {
+    for (const file of [
+      "BackgroundPlugin.kt",
+      "BackgroundService.kt",
+      "DestinationPlugin.kt",
+      "SystemBarsPlugin.kt",
+    ]) {
       const copy = await readFile(path.join(main, "java", "app", "dukto", file), "utf8");
       expect(copy).toBe(
         await readFile(path.join(repository, "src-tauri", "android", file), "utf8"),
@@ -200,6 +205,29 @@ describe("Android project configuration", () => {
     expect(check).toContain(
       "(chromiumVersion() ?: FIRST_VERSION_WITH_SYSTEM_BARS) >= FIRST_VERSION_WITH_SYSTEM_BARS",
     );
+  });
+
+  test("the bars take the theme of the page, also after Android recreates the activity", async () => {
+    expect(configure().ok).toBe(true);
+    const activity = await readFile(path.join(main, "java/app/dukto/MainActivity.kt"), "utf8");
+    // After the background of the system, which it replaces.
+    expect(activity).toMatch(
+      / {4}keepContentVisible\(\)\n(?: {4}\/\/[^\n]*\n)* {4}matchBarsToPage\(\)\n/,
+    );
+
+    const plugin = await readFile(path.join(main, "java/app/dukto/SystemBarsPlugin.kt"), "utf8");
+    const match = plugin.match(
+      /fun AppCompatActivity\.matchBarsToPage\(\) \{([\s\S]*?)\n\}\n/,
+    )?.[1];
+    // Before the page tells its theme, the colors of the system stay.
+    expect(match).toContain("val dark = pageIsDark ?: return");
+    // One style for each bar.
+    expect(match?.match(/SystemBarStyle\.auto\([^)]*\) \{ dark \}/g)).toHaveLength(2);
+    expect(match).toMatch(
+      /if \(!pageKnowsSystemBars\(\)\) \{\s*findViewById<View>\(android\.R\.id\.content\)\.setBackgroundColor\(pageBackground\(dark\)\)/,
+    );
+    // The activity of the constructor may be gone.
+    expect(plugin).toContain("PluginManager.activity?.matchBarsToPage()");
   });
 
   test("no comment of an Android resource has two hyphens, which stops the build", async () => {

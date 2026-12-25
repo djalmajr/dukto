@@ -40,7 +40,8 @@ See [how to read this map](README.md).
 | Criterion | State | Layer | File | Test | Note |
 | --- | --- | --- | --- | --- | --- |
 | C1 | gap | e2e |  |  | Change the theme, reload, and read the page theme. |
-| C2 | gap | e2e |  |  | Change the system theme with the app open. The code has no listener for that change. |
+| C2 | test | unit | `src/stores/settings.test.ts` | `on Android, the page and the bars follow the system only with the system theme` | Only Android |
+| C2 | gap | e2e |  |  | Change the system theme with the app open. On the other systems, the code has no listener for that change. |
 | C3 | test | unit | `src/helpers/locales.test.ts` | `all UI locales have matching keys and interpolation parameters` |  |
 | C4 | test | unit | `src/helpers/i18n-native-language.test.ts` | `the native side receives the language at startup and on every change` |  |
 | C4 | test | rust | `src-tauri/src/state/app_state.rs` | `supported_languages_are_persisted` |  |
@@ -48,6 +49,9 @@ See [how to read this map](README.md).
 | C5 | gap | e2e |  |  | Open every dialog at 480 by 360 in the three languages. The fixture tests/ui/localization.html covers only part of it by hand. |
 | C6 | test | unit | `src/helpers/page-language.test.ts` | `the page tells that its Portuguese is from Brazil` | Only the rule |
 | C6 | test | e2e | `tests/e2e/settings.e2e.ts` | `change-the-look-and-language: the texts and the declared language of the page follow the choice` |  |
+| C7 | test | unit | `src/stores/settings.test.ts` | `on Android, the bars get the theme that the page shows, not the one of the system` | The page side |
+| C7 | test | contract | `scripts/configure-android.test.mjs` | `the bars take the theme of the page, also after Android recreates the activity` | The native side |
+| C7 | gap | e2e |  |  | Measure the colors of the bars in every combination of themes. Checked by hand in the Android emulator. |
 
 ## turn-notifications-on-and-off
 

@@ -21,6 +21,8 @@ Buttons have two main styles. The primary button is the main action of a screen 
 
 The page covers the whole screen on touch layouts, including the area behind the status bar, so every edge must add the matching `safe-area-inset` value. With an Android WebView older than 140, the activity reserves that space instead and the insets are zero.
 
+The Android system bars follow the theme of the page, not the one of the system: the page sends its theme to `SystemBarsPlugin`, which sets the color of the icons and, with a WebView older than 140, the background.
+
 ## Window and title bar
 
 - Start at 600 logical pixels wide. Allow horizontal resize from 480 to 640 pixels on desktop.
