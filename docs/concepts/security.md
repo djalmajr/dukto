@@ -20,7 +20,7 @@ Review the sender and the item list before accepting. An incoming request cannot
 
 Received paths are checked to prevent writing outside the selected destination. Dukto rejects traversal, absolute paths, and symbolic links in incoming parent-directory paths, sanitizes names that are invalid on supported systems, and chooses a conflict name instead of overwriting an existing file. The destination selected by the user may itself be a symbolic link.
 
-Each incoming file is staged next to its destination and published only after the complete file has arrived. If a transfer is canceled, disconnected, or fails before that point, Dukto removes the incomplete staged file. Files completed before a batch is interrupted and files that existed before the transfer remain intact. This is per-file safety; a batch is not an all-or-nothing filesystem transaction.
+Each incoming file is staged next to its destination and published only after the complete file has arrived. If a transfer is canceled, disconnected, or fails before that point, Dukto removes the incomplete staged file. If the system ends Dukto during a transfer, the staged file, whose name starts with `.dukto-partial-`, stays in the folder. The next accepted transfer that saves a file in the same folder removes it, if it has not changed for more than one hour. Dukto checks the exact name and never removes a folder or a link this way. Files completed before a batch is interrupted and files that existed before the transfer remain intact. This is per-file safety; a batch is not an all-or-nothing filesystem transaction.
 
 ## Data on the device
 

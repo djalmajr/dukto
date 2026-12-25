@@ -120,6 +120,9 @@ See [how to read this map](README.md).
 | C6 | test | e2e | `tests/e2e/receive.e2e.ts` | `stop-or-lose-a-receive: the card says when the other device goes silent and when it is back` | With a frozen sender |
 | C6 | test | rust | `src-tauri/src/transfer/silence.rs` | `a_connection_without_data_is_not_silent_but_a_stopped_device_is` | The connection of the local network |
 | C6 | gap | e2e |  |  | Receive over the internet from a device that freezes. |
+| C7 | test | rust | `src-tauri/tests/abandoned_partial_files.rs` | `an_accepted_transfer_removes_old_partial_files_from_each_folder_it_writes_to` |  |
+| C7 | test | rust | `src-tauri/tests/abandoned_partial_files.rs` | `a_recent_partial_file_stays` |  |
+| C7 | test | rust | `src-tauri/tests/abandoned_partial_files.rs` | `an_old_file_with_a_similar_name_stays` |  |
 
 ## allow-storage-on-android
 
