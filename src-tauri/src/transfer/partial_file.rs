@@ -102,7 +102,10 @@ pub async fn create_partial_file(path: &Path) -> Result<PartialFile, std::io::Er
     let parent = tokio::fs::canonicalize(parent).await?;
     #[cfg(not(windows))]
     let parent = parent.to_path_buf();
+    create_partial_file_in(&parent).await
+}
 
+async fn create_partial_file_in(parent: &Path) -> Result<PartialFile, std::io::Error> {
     for _ in 0..64 {
         let path = parent.join(format!("{PARTIAL_FILE_PREFIX}{}", uuid::Uuid::new_v4()));
         // The transfer can end while the disk is still creating the file. The guard is made in the
@@ -617,8 +620,7 @@ mod tests {
         for _ in 0..20 {
             let runtime = tokio::runtime::Runtime::new().unwrap();
             runtime.block_on(async {
-                let requested = dir.join("payload.bin");
-                let mut create = std::pin::pin!(create_partial_file(&requested));
+                let mut create = std::pin::pin!(create_partial_file_in(&dir));
                 // Starts the work on the disk, and then the transfer goes away.
                 let _ = futures_util::poll!(create.as_mut());
             });
