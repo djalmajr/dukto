@@ -11,20 +11,21 @@ use tauri::{Emitter, Manager, State};
 use zeroize::Zeroizing;
 
 use crate::internet::endpoint::{InternetEndpoint, InternetEndpointConfig};
-use crate::internet::invite::InternetInvite;
+use crate::internet::invite::{InternetInvite, InviteError};
 use crate::internet::pairing::ManualPairingCode;
 use crate::internet::rendezvous::{
-    HttpRendezvousTransport, RendezvousClient, RendezvousPayload, RendezvousSlot,
+    HttpRendezvousTransport, RendezvousClient, RendezvousError, RendezvousPayload, RendezvousSlot,
 };
 use crate::internet::session::{
-    authenticate_initiator, authenticate_responder, InternetSessionError, InternetSessionRole,
+    authenticate_initiator, authenticate_responder, EstablishedInternetSession,
+    InternetSessionError, InternetSessionRole,
 };
-use crate::internet::share::{create_share_artifacts, parse_deep_link};
+use crate::internet::share::{create_share_artifacts, parse_deep_link, InviteShareError};
 use crate::state::app_state::AppState;
 use crate::state::internet_session::{
     RemoteSessionRegistry, RemoteSessionSecret, RemoteSessionStatus,
 };
-use crate::transfer::channel::{AuthenticatedChannel, ChannelCloseReason};
+use crate::transfer::channel::ChannelCloseReason;
 use crate::transfer::receiver::is_transfer_rejected;
 use crate::transfer::sender::{send_transfer_with_cancellation, CancellableSendCallbacks};
 use crate::transfer::server::TransferServer;
@@ -32,6 +33,9 @@ use crate::transfer::silence::SilenceWatch;
 
 const INVITE_TTL_SECS: u64 = 5 * 60;
 const MAX_RENDEZVOUS_ENVELOPE_BYTES: usize = 16 * 1024;
+/// The invitation was used, has expired, or was cancelled, so trying it again cannot work. The
+/// interface looks for this text.
+const SPENT_INVITATION: &str = "internet invitation can no longer be used";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct InternetInviteView {
@@ -142,11 +146,25 @@ pub(crate) fn import_invite_in_registry(
 fn decode_invite(encoded: String, now_unix: u64) -> Result<InternetInvite, String> {
     let encoded = Zeroizing::new(encoded);
     if encoded.starts_with("dukto://") {
-        parse_deep_link(encoded.as_str(), now_unix)
-            .map_err(|_| "internet invitation is invalid or expired".to_owned())
+        parse_deep_link(encoded.as_str(), now_unix).map_err(|error| match error {
+            InviteShareError::Expired => SPENT_INVITATION.to_owned(),
+            _ => "internet invitation is invalid".to_owned(),
+        })
     } else {
-        InternetInvite::from_canonical_json(encoded.as_str(), now_unix)
-            .map_err(|_| "internet invitation is invalid or expired".to_owned())
+        InternetInvite::from_canonical_json(encoded.as_str(), now_unix).map_err(|error| match error
+        {
+            InviteError::Expired => SPENT_INVITATION.to_owned(),
+            _ => "internet invitation is invalid".to_owned(),
+        })
+    }
+}
+
+fn consume_error(error: RendezvousError) -> String {
+    match error {
+        RendezvousError::AlreadyConsumed | RendezvousError::Expired | RendezvousError::NotFound => {
+            SPENT_INVITATION.to_owned()
+        }
+        error => error.to_string(),
     }
 }
 
@@ -313,6 +331,7 @@ async fn connect_internet_session_in_registry(
         .connect_verified(address, expected_endpoint)
         .await
         .map_err(|_| "internet session could not connect".to_owned())?;
+    let has_code = credentials.manual_code.is_some();
     let established = authenticate_initiator(
         channel,
         &endpoint.endpoint_id().to_string(),
@@ -320,7 +339,11 @@ async fn connect_internet_session_in_registry(
         now_unix,
     )
     .await
-    .map_err(|_| "internet session authentication failed".to_owned())?;
+    .map_err(|error| match error {
+        // Without a code to get wrong, a device that refuses no longer has the invitation.
+        InternetSessionError::Refused if !has_code => SPENT_INVITATION.to_owned(),
+        _ => "internet session authentication failed".to_owned(),
+    })?;
     established
         .exchange_peer_identity(local_device)
         .await
@@ -433,17 +456,29 @@ async fn receive_ready_internet_session<R: tauri::Runtime>(
             continue;
         }
 
-        established.close(ChannelCloseReason::ProtocolError);
-        if registry
-            .transition(&ready.session_id, RemoteSessionStatus::Failed, unix_now()?)
-            .is_ok()
-        {
-            let _ = app_handle.emit(
-                "internet:session-updated",
-                with_status(&ready, RemoteSessionStatus::Failed),
-            );
-        }
+        end_internet_session(&app_handle, &registry, &ready, &established);
         return result.map_err(|error| error.to_string());
+    }
+}
+
+/// Closes a connection that cannot be used any more and tells the page why it ended.
+fn end_internet_session<R: tauri::Runtime>(
+    app_handle: &tauri::AppHandle<R>,
+    registry: &RemoteSessionRegistry,
+    ready: &InternetInviteView,
+    established: &EstablishedInternetSession,
+) {
+    let status = if established.disconnected_by_peer() {
+        RemoteSessionStatus::Disconnected
+    } else {
+        RemoteSessionStatus::Failed
+    };
+    established.close(ChannelCloseReason::ProtocolError);
+    if registry
+        .transition(&ready.session_id, status.clone(), unix_now().unwrap_or(0))
+        .is_ok()
+    {
+        let _ = app_handle.emit("internet:session-updated", with_status(ready, status));
     }
 }
 
@@ -483,19 +518,7 @@ fn monitor_internet_session<R: tauri::Runtime>(
     };
     tauri::async_runtime::spawn(async move {
         established.closed().await;
-        if registry
-            .transition(
-                &ready.session_id,
-                RemoteSessionStatus::Failed,
-                unix_now().unwrap_or(0),
-            )
-            .is_ok()
-        {
-            let _ = app_handle.emit(
-                "internet:session-updated",
-                with_status(&ready, RemoteSessionStatus::Failed),
-            );
-        }
+        end_internet_session(&app_handle, &registry, &ready, &established);
     });
 }
 
@@ -646,7 +669,7 @@ pub async fn import_internet_invite<R: tauri::Runtime>(
                 now_unix,
             )
             .await
-            .map_err(|error| error.to_string())?;
+            .map_err(consume_error)?;
         if payload.endpoint_id() != invite.endpoint_id() {
             return Err("rendezvous endpoint does not match the invitation".to_owned());
         }
@@ -736,16 +759,7 @@ pub async fn send_to_internet_session<R: tauri::Runtime>(
             Ok(parts) => parts,
             Err(_) => {
                 state.transfer_registry.remove(&transfer_id, &control).await;
-                established.close(ChannelCloseReason::ProtocolError);
-                let _ = state.remote_sessions.transition(
-                    &session_id,
-                    RemoteSessionStatus::Failed,
-                    unix_now().unwrap_or(0),
-                );
-                let _ = app_handle.emit(
-                    "internet:session-updated",
-                    with_status(&ready, RemoteSessionStatus::Failed),
-                );
+                end_internet_session(&app_handle, &state.remote_sessions, &ready, &established);
                 return Err("internet session transfer channel is unavailable".to_owned());
             }
         };
@@ -804,18 +818,20 @@ pub async fn send_to_internet_session<R: tauri::Runtime>(
         drop(silence);
 
         transfer_registry.remove(&tid, &control).await;
-        let reusable = transfer_keeps_session_ready(&result, control.is_cancelled());
-        let next_status = if reusable {
-            RemoteSessionStatus::Ready { route }
-        } else {
-            channel.close(ChannelCloseReason::ProtocolError);
-            RemoteSessionStatus::Failed
-        };
-        if remote_sessions
-            .transition(&session_id, next_status.clone(), unix_now().unwrap_or(0))
+        if !transfer_keeps_session_ready(&result, control.is_cancelled()) {
+            end_internet_session(&handle, &remote_sessions, &ready, &established);
+        } else if remote_sessions
+            .transition(
+                &session_id,
+                RemoteSessionStatus::Ready { route },
+                unix_now().unwrap_or(0),
+            )
             .is_ok()
         {
-            let _ = handle.emit("internet:session-updated", with_status(&ready, next_status));
+            let _ = handle.emit(
+                "internet:session-updated",
+                with_status(&ready, RemoteSessionStatus::Ready { route }),
+            );
         }
 
         #[cfg(any(target_os = "android", target_os = "ios"))]
@@ -913,22 +929,34 @@ pub async fn confirm_internet_pairing_code<R: tauri::Runtime>(
 mod tests {
     use std::{path::PathBuf, sync::Arc, time::Duration};
 
+    use tauri::{
+        test::{mock_builder, mock_context, noop_assets, MockRuntime},
+        Listener, Manager,
+    };
+    use tokio::sync::mpsc;
+
     use crate::crypto::noise::TransferCancelled;
     use crate::internet::endpoint::{InternetEndpoint, InternetEndpointConfig};
     use crate::internet::pairing::{
         ManualCodePairing, ManualPairingCode, PairingOrigin, PairingRole, PairingTranscript,
     };
+    use crate::internet::rendezvous::RendezvousError;
+    use crate::state::app_state::AppState;
     use crate::state::device::DeviceIdentity;
     use crate::state::internet_session::{RemoteSessionRegistry, RemoteSessionStatus};
+    use crate::transfer::server::TransferServer;
     use crate::transfer::{
+        channel::ChannelCloseReason,
         receiver::{receive_transfer, receive_transfer_with_cancellation, TransferRejected},
         sender::{send_transfer, send_transfer_with_cancellation, CancellableSendCallbacks},
     };
 
     use super::{
         accept_one_internet_session, cancel_invite_in_registry, confirm_pairing_code_in_registry,
-        connect_internet_session_in_registry, create_invite_in_registry, create_share_view,
-        import_invite_in_registry, transfer_keeps_session_ready,
+        connect_internet_session_in_registry, consume_error, create_invite_in_registry,
+        create_share_view, import_invite_in_registry, monitor_internet_session,
+        send_to_internet_session, start_ready_internet_session, transfer_keeps_session_ready,
+        InternetInviteView, SPENT_INVITATION,
     };
 
     const NOW: u64 = 1_800_000_000;
@@ -1592,6 +1620,340 @@ mod tests {
         assert!(joiner_registry.established(&imported.session_id).is_err());
 
         owner_endpoint.close().await;
+        joiner_endpoint.close().await;
+    }
+
+    /// Two connected devices. The app, its page events, and the ready session are of the joiner.
+    struct Connected {
+        app: tauri::App<MockRuntime>,
+        events: mpsc::UnboundedReceiver<String>,
+        joiner_endpoint: InternetEndpoint,
+        joiner_ready: InternetInviteView,
+        owner_endpoint: InternetEndpoint,
+        owner_ready: InternetInviteView,
+        owner_registry: RemoteSessionRegistry,
+        root: PathBuf,
+    }
+
+    impl Connected {
+        async fn new() -> Self {
+            let owner_endpoint = loopback_endpoint().await;
+            let joiner_endpoint = loopback_endpoint().await;
+            let owner_registry = RemoteSessionRegistry::default();
+            let root = test_dir("internet-disconnect");
+            let app = mock_builder()
+                .build(mock_context(noop_assets()))
+                .expect("failed to build the mock app");
+            app.manage(AppState::new(test_device("joiner"), root.clone()));
+            let (sender, events) = mpsc::unbounded_channel();
+            app.listen_any("internet:session-updated", move |event| {
+                let payload: serde_json::Value = serde_json::from_str(event.payload()).unwrap();
+                let _ = sender.send(payload["status"]["state"].as_str().unwrap().to_owned());
+            });
+            let (joiner_ready, owner_ready) = {
+                let state = app.state::<AppState>();
+                let imported =
+                    invite_joiner(&owner_registry, &owner_endpoint, &state.remote_sessions);
+                let owner_device = test_device("owner");
+                let joiner_device = test_device("joiner");
+                let (joiner_ready, owner_ready) = tokio::join!(
+                    connect_internet_session_in_registry(
+                        &state.remote_sessions,
+                        &joiner_endpoint,
+                        &joiner_device,
+                        &imported.session_id,
+                        NOW + 2,
+                    ),
+                    accept_one_internet_session(
+                        &owner_registry,
+                        &owner_endpoint,
+                        &owner_device,
+                        NOW + 2,
+                    )
+                );
+                (joiner_ready.unwrap(), owner_ready.unwrap())
+            };
+            Self {
+                app,
+                events,
+                joiner_endpoint,
+                joiner_ready,
+                owner_endpoint,
+                owner_ready,
+                owner_registry,
+                root,
+            }
+        }
+
+        fn watch(&self) {
+            monitor_internet_session(
+                self.app.handle().clone(),
+                Arc::clone(&self.app.state::<AppState>().remote_sessions),
+                self.joiner_ready.clone(),
+            );
+        }
+
+        async fn next_state(&mut self) -> String {
+            tokio::time::timeout(Duration::from_secs(20), self.events.recv())
+                .await
+                .expect("the page should be told")
+                .unwrap()
+        }
+
+        async fn finish(self) {
+            self.owner_endpoint.close().await;
+            self.joiner_endpoint.close().await;
+            std::fs::remove_dir_all(&self.root).ok();
+        }
+    }
+
+    fn invite_joiner(
+        owner_registry: &RemoteSessionRegistry,
+        owner_endpoint: &InternetEndpoint,
+        joiner_registry: &RemoteSessionRegistry,
+    ) -> InternetInviteView {
+        let addresses = owner_endpoint
+            .address()
+            .addrs
+            .iter()
+            .map(ToString::to_string)
+            .collect();
+        let endpoint_id = owner_endpoint.endpoint_id().to_string();
+        let (_, invite) =
+            create_invite_in_registry(owner_registry, &endpoint_id, addresses, NOW).unwrap();
+        let encoded = invite.to_canonical_json().unwrap();
+        import_invite_in_registry(joiner_registry, encoded, NOW + 1).unwrap()
+    }
+
+    #[tokio::test]
+    async fn disconnect_tells_the_other_device_that_the_person_ended_the_connection() {
+        let mut devices = Connected::new().await;
+        devices.watch();
+        cancel_invite_in_registry(&devices.owner_registry, &devices.owner_ready.session_id)
+            .unwrap();
+
+        assert_eq!(devices.next_state().await, "disconnected");
+        assert!(devices
+            .app
+            .state::<AppState>()
+            .remote_sessions
+            .view(&devices.joiner_ready.session_id)
+            .is_none());
+        devices.finish().await;
+    }
+
+    #[tokio::test]
+    async fn closing_after_the_other_device_keeps_the_reason_that_it_gave() {
+        // Mutation captured: closing again makes a disconnection look like a lost connection.
+        let devices = Connected::new().await;
+        let established = devices
+            .app
+            .state::<AppState>()
+            .remote_sessions
+            .established(&devices.joiner_ready.session_id)
+            .unwrap();
+        cancel_invite_in_registry(&devices.owner_registry, &devices.owner_ready.session_id)
+            .unwrap();
+        established.closed().await;
+        established.close(ChannelCloseReason::ProtocolError);
+        assert!(established.disconnected_by_peer());
+        devices.finish().await;
+    }
+
+    #[tokio::test]
+    async fn disconnect_during_a_send_is_not_a_lost_connection() {
+        let mut devices = Connected::new().await;
+        std::fs::create_dir_all(&devices.root).unwrap();
+        let file = devices.root.join("waiting.bin");
+        std::fs::write(&file, b"nobody accepts this").unwrap();
+        send_to_internet_session(
+            devices.app.handle().clone(),
+            devices.app.state::<AppState>(),
+            devices.joiner_ready.session_id.clone(),
+            vec![file.to_string_lossy().into_owned()],
+        )
+        .await
+        .unwrap();
+        assert_eq!(devices.next_state().await, "transferring");
+        // The request is at the other device, as when a person sees it and disconnects.
+        let established = devices
+            .owner_registry
+            .established(&devices.owner_ready.session_id)
+            .unwrap();
+        let (_channel, _send, mut receive, _noise) =
+            established.next_incoming_transfer_parts().await.unwrap();
+        tokio::io::AsyncReadExt::read_u8(&mut receive)
+            .await
+            .unwrap();
+
+        cancel_invite_in_registry(&devices.owner_registry, &devices.owner_ready.session_id)
+            .unwrap();
+
+        assert_eq!(devices.next_state().await, "disconnected");
+        devices.finish().await;
+    }
+
+    #[tokio::test]
+    async fn disconnect_during_a_receive_is_not_a_lost_connection() {
+        let mut devices = Connected::new().await;
+        std::fs::create_dir_all(&devices.root).unwrap();
+        let received = devices.root.join("received");
+        let server = Arc::new(TransferServer::for_test());
+        devices.app.manage(Arc::clone(&server));
+        {
+            let state = devices.app.state::<AppState>();
+            let mut settings = state.settings.lock().unwrap();
+            settings.destination_dir = received.to_string_lossy().into_owned();
+            settings.notifications = false;
+        }
+        let (sender, mut progress) = mpsc::unbounded_channel();
+        devices.app.listen_any("transfer:progress", move |_| {
+            let _ = sender.send(());
+        });
+        start_ready_internet_session(
+            devices.app.handle().clone(),
+            Arc::clone(&devices.app.state::<AppState>().remote_sessions),
+            devices.joiner_ready.clone(),
+        );
+
+        let file = devices.root.join("large.bin");
+        std::fs::write(&file, vec![7; 32 * 1024 * 1024]).unwrap();
+        let files = [file];
+        let owner = test_device("owner");
+        let established = devices
+            .owner_registry
+            .established(&devices.owner_ready.session_id)
+            .unwrap();
+        let (_channel, mut send, mut receive, mut noise) =
+            established.next_outgoing_transfer_parts().await.unwrap();
+        let sending = send_transfer(
+            &mut send,
+            &mut receive,
+            &mut noise,
+            &files,
+            "receive",
+            &owner,
+            |_| {},
+        );
+        tokio::pin!(sending);
+        let accepted_and_started = async {
+            while !server.respond("receive", true).await {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            progress.recv().await.unwrap();
+        };
+        // From here on nobody moves the sender, so the file stays incomplete.
+        tokio::select! {
+            result = &mut sending => panic!("the transfer ended: {result:?}"),
+            () = accepted_and_started => {}
+        }
+        // Once the bytes on the way have arrived, the notice of the disconnection cannot get lost
+        // among them.
+        let quiet = Duration::from_millis(200);
+        while tokio::time::timeout(quiet, progress.recv()).await.is_ok() {}
+        assert_eq!(devices.next_state().await, "transferring");
+
+        cancel_invite_in_registry(&devices.owner_registry, &devices.owner_ready.session_id)
+            .unwrap();
+
+        assert_eq!(devices.next_state().await, "disconnected");
+        devices.finish().await;
+    }
+
+    #[tokio::test]
+    async fn a_lost_connection_and_an_older_version_still_end_as_failed() {
+        let mut devices = Connected::new().await;
+        devices.watch();
+        // Versions up to 0.3.0 close with this reason when the person selects Disconnect.
+        devices
+            .owner_registry
+            .established(&devices.owner_ready.session_id)
+            .unwrap()
+            .close(ChannelCloseReason::Cancelled);
+        assert_eq!(devices.next_state().await, "failed");
+        devices.finish().await;
+
+        let mut devices = Connected::new().await;
+        devices.watch();
+        // The app of the other person ends.
+        devices.owner_endpoint.close().await;
+        assert_eq!(devices.next_state().await, "failed");
+        devices.finish().await;
+    }
+
+    #[tokio::test]
+    async fn only_an_invitation_that_cannot_work_again_is_reported_as_spent() {
+        for error in [
+            RendezvousError::AlreadyConsumed,
+            RendezvousError::Expired,
+            RendezvousError::NotFound,
+        ] {
+            assert_eq!(consume_error(error), SPENT_INVITATION);
+        }
+        for error in [
+            RendezvousError::Network,
+            RendezvousError::RateLimited,
+            RendezvousError::Unavailable,
+        ] {
+            assert_ne!(consume_error(error), SPENT_INVITATION);
+        }
+
+        let owner_endpoint = loopback_endpoint().await;
+        let joiner_endpoint = loopback_endpoint().await;
+        let owner_device = test_device("owner");
+        let joiner_device = test_device("joiner");
+        let (owner_registry, joiner_registry) =
+            <(RemoteSessionRegistry, RemoteSessionRegistry)>::default();
+
+        // The inviter selected Cancel.
+        let cancelled = invite_joiner(&owner_registry, &owner_endpoint, &joiner_registry);
+        cancel_invite_in_registry(&owner_registry, &cancelled.session_id).unwrap();
+        let (joined, accepted) = tokio::join!(
+            connect_internet_session_in_registry(
+                &joiner_registry,
+                &joiner_endpoint,
+                &joiner_device,
+                &cancelled.session_id,
+                NOW + 2,
+            ),
+            accept_one_internet_session(&owner_registry, &owner_endpoint, &owner_device, NOW + 2)
+        );
+        assert!(accepted.is_err());
+        assert_eq!(joined.unwrap_err(), SPENT_INVITATION);
+
+        // The inviter is out of reach, and may come back.
+        let waiting = invite_joiner(&owner_registry, &owner_endpoint, &joiner_registry);
+        owner_endpoint.close().await;
+        let error = connect_internet_session_in_registry(
+            &joiner_registry,
+            &joiner_endpoint,
+            &joiner_device,
+            &waiting.session_id,
+            NOW + 2,
+        )
+        .await
+        .unwrap_err();
+        assert_ne!(error, SPENT_INVITATION);
+
+        // The link itself says that it has expired.
+        let (_, invite) = create_invite_in_registry(
+            &owner_registry,
+            "creator-endpoint",
+            vec!["ip:203.0.113.10:4242".to_owned()],
+            NOW,
+        )
+        .unwrap();
+        let link = crate::internet::share::create_share_artifacts(&invite)
+            .unwrap()
+            .deep_link_for_test()
+            .to_owned();
+        let import = |link: String| import_invite_in_registry(&joiner_registry, link, NOW + 301);
+        assert_eq!(import(link.clone()).unwrap_err(), SPENT_INVITATION);
+        // A mistake in the text can be corrected.
+        assert_ne!(
+            import(link.replace("#v1.", "#v1.A")).unwrap_err(),
+            SPENT_INVITATION
+        );
         joiner_endpoint.close().await;
     }
 

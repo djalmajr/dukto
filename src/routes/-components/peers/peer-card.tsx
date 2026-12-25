@@ -72,6 +72,8 @@ export interface PeerCardProps {
   dropHighlight?: boolean;
   dropTargetEnabled?: boolean;
   actionsDisabled?: boolean;
+  /** Nothing can be added now, but the other actions of the menu work. */
+  addingDisabled?: boolean;
   onAddFiles?: () => void;
   onAddFolders?: () => void;
   onAddMedia?: () => void;
@@ -357,12 +359,15 @@ function PeerActionMenuItem(props: {
 
 function PeerCard(props: PeerCardProps) {
   let card!: HTMLDivElement;
-  keepFocus(() => card);
+  keepFocus(
+    () => card,
+    () => returnsToActions,
+  );
   const slots = () => props.transfers ?? [];
   const hasActions = () =>
     Boolean(props.onAddFiles || props.onAddFolders || props.onAddMedia || props.onDisconnect);
   const actionsUnavailable = () => props.actionsDisabled || !hasActions();
-  // The menu cannot give the focus back to its button while a file window is open.
+  // The menu cannot give the focus back to its button while an action runs, such as a file window.
   let returnsToActions = false;
   createEffect(() => {
     if (actionsUnavailable() || !returnsToActions) return;
@@ -448,7 +453,7 @@ function PeerCard(props: PeerCardProps) {
               <DropdownMenuContent class="peer-actions-menu">
                 <Show when={props.onAddFiles}>
                   <PeerActionMenuItem
-                    disabled={actionsUnavailable()}
+                    disabled={actionsUnavailable() || Boolean(props.addingDisabled)}
                     onActivate={() => act(props.onAddFiles)}
                   >
                     <CarbonDocumentAdd class="size-4" />
@@ -457,7 +462,7 @@ function PeerCard(props: PeerCardProps) {
                 </Show>
                 <Show when={props.onAddFolders}>
                   <PeerActionMenuItem
-                    disabled={actionsUnavailable()}
+                    disabled={actionsUnavailable() || Boolean(props.addingDisabled)}
                     onActivate={() => act(props.onAddFolders)}
                   >
                     <CarbonFolderAdd class="size-4" />
@@ -466,7 +471,7 @@ function PeerCard(props: PeerCardProps) {
                 </Show>
                 <Show when={props.onAddMedia}>
                   <PeerActionMenuItem
-                    disabled={actionsUnavailable()}
+                    disabled={actionsUnavailable() || Boolean(props.addingDisabled)}
                     onActivate={() => act(props.onAddMedia)}
                   >
                     <CarbonImage class="size-4" />
@@ -476,7 +481,7 @@ function PeerCard(props: PeerCardProps) {
                 <Show when={props.onDisconnect}>
                   <PeerActionMenuItem
                     disabled={actionsUnavailable()}
-                    onActivate={() => props.onDisconnect?.()}
+                    onActivate={() => act(props.onDisconnect)}
                   >
                     <CarbonLogout class="size-4" />
                     {t("disconnectInternetSession")}
