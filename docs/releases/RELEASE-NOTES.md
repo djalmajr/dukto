@@ -1,17 +1,14 @@
-# Dukto 0.3.0
+# Dukto 0.3.1
 
-- Keep receiving after you close the window. On macOS and Windows, Dukto now stays in the menu bar or the system tray. On Linux, you can turn this on in Settings.
-- Quit Dukto from its icon in the menu bar or the system tray, or turn the option off in Settings to quit with the window.
-- Get a notification for each incoming request and each received transfer while you use another app. On Android, you can accept or reject it there. On an iPhone or iPad, Dukto must stay on the screen to receive.
-- Receive on Android while you use another app. Turn on Receive in the background in Settings.
-- Scroll the list on a phone with your finger over the cards. To change the order, hold a card and then drag it.
-- Send every photo you choose on an iPhone, also when two of them have the same name.
-- See when the other device stops answering during a transfer.
-- See in Settings where an iPhone or iPad saves the files.
-- Fixed: sending to a device with a slow disk could show a failure after the files arrived.
-- Fixed: on Android, adding photos could send the files that were already on the card.
-- Fixed: on Android, the Back button could close Dukto with an error.
-- Fixed: on some older Android phones, the system bars or the keyboard could cover the buttons and fields of Dukto.
+- Read the QR code of an internet invitation on any screen. On many computers, its squares were too small to read.
+- See "The other device disconnected." when the person there ends an internet connection, if that device also has this version. Before, it looked like a lost connection.
+- On Android, read the time, the battery, and the navigation buttons when Dukto and the phone use different themes. With the System theme, Dukto also changes at once with the phone.
+- Fixed: on Android, Dukto could close by itself when it took more than 10 seconds to open.
+- Fixed: on Windows for ARM processors, the installer could fail when Dukto was open.
+- Fixed: cancelling at the very end of a transfer showed a failure on the other device.
+- Fixed: cancelling or quitting during a transfer could leave a hidden, incomplete file in the destination folder.
+- Fixed: the second tap of a double tap could press a button behind a dialog that had just closed.
+- Command line: a request to receive files now waits 60 seconds for your answer, as in the app. Before, it waited 5 minutes.
 
 ## Downloads
 
