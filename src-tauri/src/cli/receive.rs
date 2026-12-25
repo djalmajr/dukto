@@ -75,20 +75,29 @@ fn read_approvals(
     }
 }
 
-/// An unanswered request is rejected, as in the app.
+/// An unanswered request is rejected, as in the app. Returns nothing at the limit.
 async fn wait_for_answer(
     decision: oneshot::Receiver<bool>,
     sender_gone: impl Future<Output = ()>,
     limit: Duration,
-) -> bool {
+) -> Option<bool> {
     tokio::select! {
-        _ = sender_gone => false,
-        accepted = decision => accepted.unwrap_or(false),
-        _ = tokio::time::sleep(limit) => {
-            eprintln!("\nNo answer in {} seconds. The transfer was rejected.", limit.as_secs());
-            false
-        }
+        _ = sender_gone => Some(false),
+        accepted = decision => Some(accepted.unwrap_or(false)),
+        _ = tokio::time::sleep(limit) => None,
     }
+}
+
+/// The terminal still waits for the answer to this request, and asks about the next one only
+/// after a line is typed.
+fn no_answer_message(transfer_id: &str, once: bool) -> String {
+    let next = if once {
+        ""
+    } else {
+        " Press Enter to see the next request."
+    };
+    let seconds = REQUEST_TIMEOUT.as_secs();
+    format!("No answer in {seconds} seconds. Transfer {transfer_id} was rejected.{next}")
 }
 
 #[derive(Clone)]
@@ -96,6 +105,7 @@ struct Receiver {
     approval: Option<mpsc::Sender<ApprovalRequest>>,
     destination: PathBuf,
     json: bool,
+    once: bool,
     timeout: Duration,
     cancellation: watch::Receiver<bool>,
 }
@@ -119,6 +129,8 @@ impl Receiver {
                     emit(self.json, "incoming", json!(header));
                     let approval = self.approval.clone();
                     let approval_connection = conn.clone();
+                    let once = self.once;
+                    let id = header.transfer_id.clone();
                     async move {
                         let Some(queue) = approval else {
                             return true;
@@ -133,7 +145,11 @@ impl Receiver {
                                 _ = approval_connection.closed() => {}
                             }
                         };
-                        wait_for_answer(decision, sender_gone, REQUEST_TIMEOUT).await
+                        let answer = wait_for_answer(decision, sender_gone, REQUEST_TIMEOUT).await;
+                        if answer.is_none() {
+                            eprintln!("\n{}", no_answer_message(&id, once));
+                        }
+                        answer.unwrap_or(false)
                     }
                 },
                 |progress| {
@@ -205,6 +221,7 @@ pub async fn run(
         },
         destination,
         json: options.json,
+        once: options.once,
         timeout: options.timeout,
         cancellation: shutdown.cancellation_receiver(),
     };
@@ -299,7 +316,7 @@ mod tests {
         let accepted = tokio::time::timeout(Duration::from_secs(10), answer)
             .await
             .expect("the limit did not end the request");
-        assert!(!accepted);
+        assert_eq!(accepted, None);
         assert!(response.is_closed());
     }
 
@@ -310,9 +327,19 @@ mod tests {
             let (response, decision) = oneshot::channel();
             response.send(accepted).unwrap();
             let answer = wait_for_answer(decision, std::future::pending(), limit).await;
-            assert_eq!(answer, accepted);
+            assert_eq!(answer, Some(accepted));
         }
         let (_response, decision) = oneshot::channel();
-        assert!(!wait_for_answer(decision, async {}, limit).await);
+        let answer = wait_for_answer(decision, async {}, limit).await;
+        assert_eq!(answer, Some(false));
+    }
+
+    #[test]
+    fn the_message_at_the_limit_says_how_to_go_on() {
+        // Mutation captured: without the hint, the next question stays hidden and nobody knows.
+        let message = no_answer_message("transfer-a", false);
+        assert!(message.contains("transfer-a") && message.contains("Press Enter"));
+        // The command ends after one transfer, so there is no next request.
+        assert!(!no_answer_message("transfer-a", true).contains("Press Enter"));
     }
 }
