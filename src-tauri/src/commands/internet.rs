@@ -25,7 +25,7 @@ use crate::state::app_state::AppState;
 use crate::state::internet_session::{
     RemoteSessionRegistry, RemoteSessionSecret, RemoteSessionStatus,
 };
-use crate::transfer::channel::{AuthenticatedChannel, ChannelCloseReason};
+use crate::transfer::channel::ChannelCloseReason;
 use crate::transfer::receiver::is_transfer_rejected;
 use crate::transfer::sender::{send_transfer_with_cancellation, CancellableSendCallbacks};
 use crate::transfer::server::TransferServer;
