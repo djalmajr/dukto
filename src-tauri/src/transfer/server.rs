@@ -21,7 +21,7 @@ use crate::transfer::channel::{
     AuthenticatedChannel, ChannelCloseReason, TransferReceiveStream, TransferSendStream,
 };
 use crate::transfer::quic::create_endpoint;
-use crate::transfer::receiver::{is_transfer_rejected, receive_transfer_with_cancellation};
+use crate::transfer::receiver::{is_transfer_rejected, receive_cancellable_transfer};
 use crate::transfer::silence::SilenceWatch;
 
 /// How long a request waits for an answer.
@@ -194,7 +194,7 @@ where
         }
     };
     let transfer_connection = connection.clone();
-    let result = receive_transfer_with_cancellation(
+    let result = receive_cancellable_transfer(
         &mut send,
         &mut recv,
         &mut noise,
@@ -328,6 +328,11 @@ where
             }
         },
         cancellation_wait,
+        move || {
+            if let Some(control) = cancellation_sender.borrow().as_ref() {
+                control.mark_saved();
+            }
+        },
     )
     .await;
     drop(wake_lock);
@@ -350,26 +355,25 @@ where
     let was_cancelled = transfer_context
         .as_ref()
         .is_some_and(|(_, control)| control.is_cancelled());
-    if !was_cancelled {
-        match &result {
-            Ok(receipt) => {
-                let _ = app_handle.emit("transfer:complete", receipt);
-                if let Some((item_count, sender)) = summary.lock().await.take() {
-                    notify_received(&app_handle, &receipt.transfer_id, item_count, sender);
-                }
+    match &result {
+        Ok(receipt) => {
+            let _ = app_handle.emit("transfer:complete", receipt);
+            if let Some((item_count, sender)) = summary.lock().await.take() {
+                notify_received(&app_handle, &receipt.transfer_id, item_count, sender);
             }
-            Err(error) => {
-                tracing::error!(%error, "Incoming transfer failed");
-                if let Some((transfer_id, _)) = &transfer_context {
-                    if !was_rejected.load(Ordering::Acquire) {
-                        let _ = app_handle.emit(
-                            "transfer:receive-error",
-                            &IncomingTransferError {
-                                transfer_id: transfer_id.clone(),
-                                error: error.to_string(),
-                            },
-                        );
-                    }
+        }
+        Err(_) if was_cancelled => {}
+        Err(error) => {
+            tracing::error!(%error, "Incoming transfer failed");
+            if let Some((transfer_id, _)) = &transfer_context {
+                if !was_rejected.load(Ordering::Acquire) {
+                    let _ = app_handle.emit(
+                        "transfer:receive-error",
+                        &IncomingTransferError {
+                            transfer_id: transfer_id.clone(),
+                            error: error.to_string(),
+                        },
+                    );
                 }
             }
         }
@@ -920,6 +924,234 @@ mod tests {
         let calls = harness.android_calls("one", "release").await;
         assert_eq!(split(&calls).1, ["hold", "release"]);
         assert!(!calls.contains(&"received"));
+    }
+
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    enum Canceller {
+        Sender,
+        Receiver,
+    }
+
+    /// Cancels when the first or the last of two files is saved. Returns whether the cancellation
+    /// counted, what the sender got, and the events of the receiver after the answer.
+    async fn cancel_after_a_file(
+        internet: bool,
+        canceller: Canceller,
+        last_file: bool,
+    ) -> (bool, Result<u64, String>, Vec<String>) {
+        use crate::internet::pairing::DUKTO_INTERNET_ALPN;
+        use iroh::endpoint::presets;
+
+        let harness = Harness::start(false, |_| {});
+        let endpoint = || async {
+            iroh::Endpoint::builder(presets::Minimal)
+                .alpns(vec![DUKTO_INTERNET_ALPN.to_vec()])
+                .clear_relay_transports()
+                .clear_ip_transports()
+                .bind_addr("127.0.0.1:0")
+                .unwrap()
+                .bind()
+                .await
+                .unwrap()
+        };
+        let handle = harness.app.handle().clone();
+        let events = Arc::new(std::sync::Mutex::new(Vec::new()));
+        for name in ["transfer:complete", "transfer:receive-error"] {
+            let events = events.clone();
+            handle.listen_any(name, move |event| {
+                let payload: serde_json::Value = serde_json::from_str(event.payload()).unwrap();
+                let error = payload["error"].as_str().unwrap_or_default();
+                let line = format!("{name} {error}").trim_end().to_owned();
+                events.lock().unwrap().push(line);
+            });
+        }
+
+        // The listener runs inside the receive, so the receiver stands still during it.
+        let sender_control = TransferRegistry::default()
+            .register("late".into())
+            .await
+            .unwrap();
+        let counted = Arc::new(AtomicBool::new(false));
+        let (left, sender_left) = std_mpsc::channel::<()>();
+        let once = std::sync::Mutex::new(Some(sender_left));
+        let total = 5 + 512 * 1024;
+        let (control, registry) = (sender_control.clone(), harness.server.registry.clone());
+        let counted_here = counted.clone();
+        handle.listen_any("transfer:progress", move |event| {
+            let progress: serde_json::Value = serde_json::from_str(event.payload()).unwrap();
+            let saved = progress["item_progress"]["completed"] == true;
+            if !saved || (last_file && progress["bytes_sent"] != total) {
+                return;
+            }
+            let Some(sender_left) = once.lock().unwrap().take() else {
+                return;
+            };
+            tokio::task::block_in_place(|| {
+                let runtime = tokio::runtime::Handle::current();
+                let cancelled = match canceller {
+                    Canceller::Sender => runtime.block_on(control.cancel()),
+                    Canceller::Receiver => runtime.block_on(registry.cancel("late")),
+                };
+                counted_here.store(cancelled, Ordering::Release);
+                if canceller == Canceller::Sender {
+                    let _ = sender_left.recv_timeout(WAIT);
+                }
+            });
+        });
+
+        let folder = harness.root.0.join("late");
+        std::fs::create_dir_all(&folder).unwrap();
+        let files = [("a.txt", 5), ("b.txt", 512 * 1024)].map(|(name, size)| {
+            let path = folder.join(name);
+            std::fs::write(&path, vec![1; size]).unwrap();
+            path
+        });
+        let sent = if internet {
+            let (server, client) = (endpoint().await, endpoint().await);
+            let (outgoing, incoming) =
+                tokio::join!(client.connect(server.addr(), DUKTO_INTERNET_ALPN), async {
+                    server.accept().await.unwrap().await.unwrap()
+                });
+            let outgoing = outgoing.unwrap();
+            // The second transfer uses the same connection.
+            let mut results = Vec::new();
+            for transfer_id in ["late", "next"] {
+                let (handle, connection) = (handle.clone(), incoming.clone());
+                let (pending, registry) = (
+                    harness.server.pending.clone(),
+                    harness.server.registry.clone(),
+                );
+                let receiving = tokio::spawn(async move {
+                    let (mut send, mut recv) = connection.accept_bi().await.unwrap();
+                    let noise = handshake_responder(&mut send, &mut recv).await.unwrap();
+                    let incoming = AuthenticatedIncoming {
+                        connection: IncomingConnection::Internet(IrohAuthenticatedChannel::new(
+                            connection,
+                        )),
+                        on_transfer_started: None,
+                    };
+                    let _ = handle_authenticated_incoming(
+                        handle, pending, registry, incoming, send, recv, noise,
+                    )
+                    .await;
+                });
+                let (send, recv) = outgoing.open_bi().await.unwrap();
+                let control = if transfer_id == "late" {
+                    sender_control.clone()
+                } else {
+                    TransferRegistry::default()
+                        .register("next".into())
+                        .await
+                        .unwrap()
+                };
+                let sending = send_with_control(send, recv, &files, transfer_id, &control);
+                let (sent, ()) = tokio::join!(sending, async {
+                    harness.wait_for_request(transfer_id).await;
+                    harness.server.respond(transfer_id, true).await;
+                });
+                let _ = left.send(());
+                tokio::time::timeout(WAIT, receiving)
+                    .await
+                    .unwrap()
+                    .unwrap();
+                results.push(sent);
+            }
+            assert_eq!(results.pop(), Some(Ok(total)), "the session did not go on");
+            assert_eq!(events.lock().unwrap().pop().unwrap(), "transfer:complete");
+            client.close().await;
+            server.close().await;
+            results.pop().unwrap()
+        } else {
+            let mut harness = harness;
+            let client = create_endpoint("127.0.0.1:0".parse().unwrap()).unwrap();
+            let connection = client
+                .connect(harness.address, "localhost")
+                .unwrap()
+                .await
+                .unwrap();
+            let (send, recv) = connection.open_bi().await.unwrap();
+            let sending = send_with_control(send, recv, &files, "late", &sender_control);
+            let (sent, ()) = tokio::join!(sending, async {
+                harness.wait_for_request("late").await;
+                harness.server.respond("late", true).await;
+            });
+            // The send command closes the connection like this.
+            if sender_control.is_cancelled() {
+                crate::crypto::noise::close_for_transfer_cancellation(&connection);
+            }
+            let _ = left.send(());
+            harness.wait_for_end().await;
+            sent
+        };
+        let events = events.lock().unwrap().clone();
+        (counted.load(Ordering::Acquire), sent, events)
+    }
+
+    async fn send_with_control<S: TransferSendStream, R: TransferReceiveStream>(
+        mut send: S,
+        mut recv: R,
+        files: &[PathBuf],
+        transfer_id: &str,
+        control: &crate::transfer::cancellation::TransferCancellation,
+    ) -> Result<u64, String> {
+        use crate::transfer::sender::{send_transfer_with_cancellation, CancellableSendCallbacks};
+
+        let mut noise = handshake_initiator(&mut send, &mut recv).await.unwrap();
+        send_transfer_with_cancellation(
+            &mut send,
+            &mut recv,
+            &mut noise,
+            files,
+            transfer_id,
+            &device("Ana"),
+            CancellableSendCallbacks {
+                cancelled: control.cancelled(),
+                on_progress: |_: &_| {},
+                on_accepted: || {},
+            },
+        )
+        .await
+        .map_err(|error| error.to_string())
+    }
+
+    const SAVED_BYTES: u64 = 5 + 512 * 1024;
+    const PEER_CANCELLED: &str = "Transfer cancelled by the remote peer";
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn receiver_cannot_cancel_what_is_already_saved() {
+        for internet in [true, false] {
+            let (counted, sent, events) =
+                cancel_after_a_file(internet, Canceller::Receiver, true).await;
+            assert!(!counted, "internet: {internet}");
+            assert_eq!(sent, Ok(SAVED_BYTES), "internet: {internet}");
+            assert_eq!(events, ["transfer:complete"], "internet: {internet}");
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn receiver_cancels_with_a_file_missing_and_nobody_sees_a_failure() {
+        for internet in [true, false] {
+            let (counted, sent, events) =
+                cancel_after_a_file(internet, Canceller::Receiver, false).await;
+            assert!(counted, "internet: {internet}");
+            assert_eq!(sent, Err(PEER_CANCELLED.to_owned()), "internet: {internet}");
+            assert!(events.is_empty(), "internet: {internet}: {events:?}");
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn sender_cancels_after_everything_is_saved_and_the_receiver_shows_it_received() {
+        for internet in [true, false] {
+            let (counted, sent, events) =
+                cancel_after_a_file(internet, Canceller::Sender, true).await;
+            assert!(counted, "internet: {internet}");
+            assert_eq!(
+                sent,
+                Err("Transfer cancelled".to_owned()),
+                "internet: {internet}"
+            );
+            assert_eq!(events, ["transfer:complete"], "internet: {internet}");
+        }
     }
 
     /// The request, the way the server of a Linux desktop sees it.

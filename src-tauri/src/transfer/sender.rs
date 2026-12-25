@@ -2,6 +2,7 @@ use snow::TransportState;
 use std::{
     future::Future,
     path::{Path, PathBuf},
+    sync::atomic::{AtomicBool, Ordering},
 };
 use tokio::io::AsyncReadExt;
 
@@ -69,8 +70,41 @@ pub async fn send_transfer_full<S, R, F, A>(
     inputs: &[PathBuf],
     transfer_id: &str,
     sender: &DeviceIdentity,
+    on_progress: F,
+    on_accepted: A,
+) -> Result<u64, Box<dyn std::error::Error + Send + Sync>>
+where
+    S: TransferSendStream,
+    R: TransferReceiveStream,
+    F: FnMut(&TransferProgress),
+    A: FnOnce(),
+{
+    send_transfer_inner(
+        send,
+        recv,
+        noise,
+        inputs,
+        transfer_id,
+        sender,
+        on_progress,
+        on_accepted,
+        &AtomicBool::new(false),
+    )
+    .await
+}
+
+/// `finished` becomes true once this side has nothing more to send.
+#[allow(clippy::too_many_arguments)]
+async fn send_transfer_inner<S, R, F, A>(
+    send: &mut S,
+    recv: &mut R,
+    noise: &mut TransportState,
+    inputs: &[PathBuf],
+    transfer_id: &str,
+    sender: &DeviceIdentity,
     mut on_progress: F,
     on_accepted: A,
+    finished: &AtomicBool,
 ) -> Result<u64, Box<dyn std::error::Error + Send + Sync>>
 where
     S: TransferSendStream,
@@ -168,6 +202,7 @@ where
     // 5. Send Success
     send_encrypted_raw(send, noise, PacketType::Success, &[]).await?;
     send.finish_transfer()?;
+    finished.store(true, Ordering::Relaxed);
 
     // Do not report success or close QUIC while payloads are still in flight.
     // The receiver confirms after the last file is on its disk, which can take minutes on a slow one.
@@ -190,7 +225,7 @@ where
 
 /// Send a transfer while handling both local cancellation and the peer's reliable
 /// QUIC stream cancellation signal. The reverse stream carries the acknowledgement
-/// when this side initiated the cancellation.
+/// when this side cancels before its last byte, and the cancellation itself after it.
 pub async fn send_transfer_with_cancellation<S, R, F, C, A>(
     send: &mut S,
     recv: &mut R,
@@ -219,10 +254,11 @@ where
         PeerStopped(u64),
     }
 
+    let finished = AtomicBool::new(false);
     let outcome = {
         let peer_stopped = send.stopped_transfer();
         tokio::pin!(peer_stopped);
-        let transfer = send_transfer_full(
+        let transfer = send_transfer_inner(
             send,
             recv,
             noise,
@@ -231,6 +267,7 @@ where
             sender,
             on_progress,
             on_accepted,
+            &finished,
         );
         tokio::pin!(transfer);
         tokio::pin!(cancelled);
@@ -272,11 +309,16 @@ where
         }
         Outcome::LocalCancellation => {
             send.reset_transfer(crate::protocol::types::TRANSFER_CANCEL_CLOSE_CODE);
-            let _ = tokio::time::timeout(
-                std::time::Duration::from_secs(3),
-                recv.received_reset_transfer(),
-            )
-            .await;
+            if !finished.load(Ordering::Relaxed) {
+                let _ = tokio::time::timeout(
+                    std::time::Duration::from_secs(3),
+                    recv.received_reset_transfer(),
+                )
+                .await;
+            }
+            // After the last byte, the receiver may never see the reset. It still has to write its
+            // receipt, so stopping the reverse stream reaches it.
+            recv.stop_transfer(crate::protocol::types::TRANSFER_CANCEL_CLOSE_CODE);
             Err(Box::new(TransferCancelled))
         }
     }

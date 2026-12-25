@@ -59,6 +59,12 @@ These checks reduce unsafe path writes and accidental data loss. They do not est
 
 When a sender cancels a transfer, it resets the active transfer streams with application code `0xD0170`; the LAN adapter also closes the QUIC connection with reason `dukto:transfer-cancelled:v1`. The receiver recognizes the reserved marker and reports a remote cancellation; an ordinary connection failure remains a connection error.
 
+After its last byte, the sender has nothing left to reset, and the receiver may already have read everything. The stream that carries the receipt is still open, so both devices use it with the same code: a sender that cancels stops that stream, and a receiver that cancels resets it. An internet connection stays open for the next transfer.
+
+A cancellation does not undo files that are already saved. If the receiver has saved every file, it reports the transfer as received, even when the sender cancels before it gets the receipt, and it no longer accepts a cancellation of its own. If a file is still missing, both devices report a cancellation. A connection that is lost before the receipt is still an error on both devices.
+
+Versions up to 0.3.0 do not send this signal after the last byte. A receiver with a newer version still reports saved files as received when an older sender cancels. When an older receiver cancels after the last byte, over the internet or from the command line, the sender still reports an error.
+
 A disconnect, cancellation, protocol error, or filesystem error can stop a transfer. The receiver removes only the incomplete staged file. Files that finished earlier in the batch and files that existed before the transfer are preserved. Dukto does not resume interrupted transfers.
 
 ## Acceptance Timeout

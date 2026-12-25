@@ -89,6 +89,7 @@ See [how to read this map](README.md).
 | C1 | test | rust | `src-tauri/src/commands/internet.rs` | `production_session_path_transfers_verified_bytes_on_direct_and_relay` |  |
 | C2 | test | rust | `src-tauri/src/state/internet_session.rs` | `completed_transfer_returns_authenticated_session_to_ready_until_disconnect` | The native side |
 | C2 | test | rust | `src-tauri/src/commands/internet.rs` | `only_per_transfer_outcomes_keep_the_authenticated_session_ready` | The native side |
+| C2 | test | rust | `src-tauri/tests/late_cancellation.rs` | `receiver_cancels_after_the_last_byte_with_a_file_missing` | Another transfer uses the same connection |
 | C2 | gap | e2e |  |  | Emit the states of the three outcomes and check that the card stays. |
 | C3 | test | rust | `src-tauri/src/commands/internet.rs` | `create_import_and_cancel_return_only_redacted_views` |  |
 | C3 | test | contract | `src/routes/-components/peers/remote-peer-entry.test.ts` | `offers sending to both authenticated session peers after the remote session is ready` |  |
