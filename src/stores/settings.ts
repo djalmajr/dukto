@@ -1,6 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
-import { createResource, createSignal } from "solid-js";
+import { platform } from "@tauri-apps/plugin-os";
+import { createEffect, createResource, createSignal, onCleanup } from "solid-js";
 import { isMobilePlatform } from "~/helpers/mobile-platform";
+import { createSystemBars } from "~/helpers/system-bars";
 
 export interface AppSettings {
   destination_dir: string;
@@ -17,6 +19,7 @@ export type BackgroundStatus = "on" | "off" | "trayUnavailable";
 export type ThemeMode = "light" | "dark" | "system";
 
 const THEME_STORAGE_KEY = "dukto-theme";
+const DARK_SYSTEM = "(prefers-color-scheme: dark)";
 
 const [theme, setThemeSignal] = createSignal<ThemeMode>(
   (localStorage.getItem(THEME_STORAGE_KEY) as ThemeMode) || "system",
@@ -29,10 +32,13 @@ async function fetchSettings(): Promise<AppSettings> {
 const [settings, { refetch: refetchSettings, mutate: mutateSettings }] =
   createResource<AppSettings>(fetchSettings);
 
+/** Only Android follows the system while the app is open: see `trackAndroidTheme`. */
+const [systemIsDark, setSystemIsDark] = createSignal<boolean>();
+
 function resolvedTheme(): "light" | "dark" {
   const selectedTheme = theme();
   if (selectedTheme === "system") {
-    return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    return (systemIsDark() ?? window.matchMedia(DARK_SYSTEM).matches) ? "dark" : "light";
   }
   return selectedTheme;
 }
@@ -40,6 +46,24 @@ function resolvedTheme(): "light" | "dark" {
 function setTheme(next: ThemeMode) {
   setThemeSignal(next);
   localStorage.setItem(THEME_STORAGE_KEY, next);
+}
+
+/**
+ * On Android, follows the theme of the system while the app is open, and gives the theme of the page
+ * to the system bars. Does nothing on other systems. Call it inside a component.
+ */
+export function trackAndroidTheme(): void {
+  if (!isMobilePlatform() || platform() !== "android") return;
+  const system = window.matchMedia(DARK_SYSTEM);
+  const systemChanged = () => setSystemIsDark(system.matches);
+  systemChanged();
+  system.addEventListener("change", systemChanged);
+  onCleanup(() => system.removeEventListener("change", systemChanged));
+
+  const matchSystemBars = createSystemBars((next) =>
+    invoke("set_system_bars_theme", { dark: next === "dark" }),
+  );
+  createEffect(() => void matchSystemBars(resolvedTheme()));
 }
 
 async function setDestinationDir(path: string) {

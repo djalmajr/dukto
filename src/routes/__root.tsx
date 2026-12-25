@@ -27,6 +27,7 @@ import {
   setTheme,
   settings,
   theme,
+  trackAndroidTheme,
   trayUnavailable,
   updateDisplayName,
 } from "~/stores/settings";
@@ -89,6 +90,7 @@ function RootLayout() {
     document.documentElement.classList.toggle("dark", dark);
     document.documentElement.setAttribute("data-kb-theme", dark ? "dark" : "light");
   });
+  trackAndroidTheme();
 
   createEffect(() => {
     const pendingRequest = incomingRequest.current;

@@ -356,6 +356,14 @@ pub async fn background_status(app_handle: tauri::AppHandle) -> Result<&'static 
     }
 }
 
+/// Give the system bars the theme of the page, which may not be the one of the
+/// system.
+#[cfg(target_os = "android")]
+#[tauri::command]
+pub async fn set_system_bars_theme(app_handle: tauri::AppHandle, dark: bool) -> Result<(), String> {
+    crate::platform::android_system_bars::set_theme(&app_handle, dark).await
+}
+
 /// Save the language of the native texts and update the fixed notification.
 #[cfg(target_os = "android")]
 #[tauri::command]

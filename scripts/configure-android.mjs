@@ -11,6 +11,7 @@ const sourceIconsPath = path.join(root, "src-tauri", "icons", "android");
 const sourceResourcesPath = path.join(root, "src-tauri", "android", "res");
 const sourceKotlinPath = path.join(root, "src-tauri", "android");
 const kotlinFiles = ["DestinationPlugin.kt", "WebViewCheck.kt"];
+const systemBarsKotlinFiles = ["SystemBarsPlugin.kt"];
 const backgroundKotlinFiles = ["BackgroundPlugin.kt", "BackgroundService.kt"];
 const logoPath = path.join(root, "src", "components", "dukto-logo.tsx");
 const generatedResourcesPath = path.join(appRoot, "src", "main", "res");
@@ -196,6 +197,8 @@ class MainActivity : TauriActivity() {
     super.onCreate(savedInstanceState)
     warnAboutOldWebView()
     keepContentVisible()
+    // Does nothing at the first start, when no page has told its theme yet.
+    matchBarsToPage()
 
     val wifiManager = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
     multicastLock = wifiManager.createMulticastLock("dukto-mdns").apply {
@@ -265,7 +268,7 @@ class MainActivity : TauriActivity() {
 `;
 
   await writeFile(activityPath, source, "utf8");
-  for (const file of [...kotlinFiles, ...backgroundKotlinFiles]) {
+  for (const file of [...kotlinFiles, ...backgroundKotlinFiles, ...systemBarsKotlinFiles]) {
     await cp(path.join(sourceKotlinPath, file), path.join(path.dirname(activityPath), file), {
       force: true,
     });
