@@ -26,6 +26,8 @@ See [how to read this map](README.md).
 | C8 | test | rust | `src-tauri/src/transfer/safe_destination.rs` | `safe_destination_rejects_symlink_parent_without_touching_external_files` |  |
 | C8 | test | tear | `src-tauri/src/transfer/safe_destination.rs` | `any_received_path_stays_inside_the_destination` |  |
 | C9 | test | e2e | `tests/e2e/receive.e2e.ts` | `accept-a-transfer: a long name of the sender is shown whole` |  |
+| C10 | test | e2e | `tests/e2e/double-tap.e2e.ts` | `accept-a-transfer: the second half of a double tap on Accept does not press what was behind the dialog` | With Settings behind, and events that the page creates |
+| C10 | test | unit | `src/components/ui/press-guard.test.ts` | `a press after 300 ms works the first time` |  |
 
 ## reject-a-transfer
 
@@ -54,6 +56,7 @@ See [how to read this map](README.md).
 | C2 | test | rust | `src-tauri/src/transfer/server.rs` | `answer_just_after_it_expires_does_not_count` | The limit comes first |
 | C3 | test | e2e | `tests/e2e/receive.e2e.ts` | `let-a-request-expire: the request leaves after 60 seconds and the next one works` | A new transfer |
 | C3 | test | rust | `src-tauri/src/transfer/server.rs` | `request_notification_goes_away_when_it_expires` | An update is not blocked |
+| C4 | test | e2e | `tests/e2e/double-tap.e2e.ts` | `let-a-request-expire: a tap on its way when the request leaves does not press what was behind it` | The finger goes down before or just after |
 
 ## answer-several-requests
 
