@@ -42,6 +42,7 @@ import CarbonCircleDash from "~icons/carbon/circle-dash";
 import CarbonCopy from "~icons/carbon/copy";
 import CarbonDirectLink from "~icons/carbon/direct-link";
 import CarbonShare from "~icons/carbon/share";
+import { forgetTransfers } from "./forget-transfers";
 import PeerCard, { type TransferSlot } from "./peer-card";
 import RemoteSessionStatus from "./remote-session-status";
 
@@ -141,6 +142,13 @@ function RemotePeerEntry(props: RemotePeerEntryProps) {
     }
   }
 
+  /** Leaves the field ready for another invitation, unless the person already changed it. */
+  function reportFailedInvitation(value: string, reason: unknown) {
+    setError(String(reason));
+    if (nativeErrorKey(String(reason)) === "invitationSpent" && invitation().trim() === value)
+      setInvitation("");
+  }
+
   createEffect(() => props.onConnectedChange?.(isConnected() || connecting()));
   createEffect(() => props.onPeerIdentityChange?.(remotePeer()));
 
@@ -162,7 +170,7 @@ function RemotePeerEntry(props: RemotePeerEntryProps) {
         setPairingCode("");
         setError(null);
       } catch (reason) {
-        setError(String(reason));
+        reportFailedInvitation(url, reason);
       } finally {
         setPendingAction(null);
       }
@@ -199,16 +207,23 @@ function RemotePeerEntry(props: RemotePeerEntryProps) {
     void listen<InternetInviteView>("internet:session-updated", ({ payload }) => {
       if (!active || session()?.session_id !== payload.session_id) return;
       const inviteExpiredBeforeConnection = payload.status.state === "expired" && !isConnected();
+      const disconnected = payload.status.state === "disconnected";
       if (
+        disconnected ||
         payload.status.state === "failed" ||
         payload.status.state === "cancelled" ||
         inviteExpiredBeforeConnection
       ) {
         clearSelectedFiles();
+        const peer = remotePeer();
         setSession(null);
         setShare(null);
         setInvitationToast(null);
         setInvitation("");
+        if (disconnected) {
+          if (peer) forgetTransfers(peer.device_id);
+          setError("disconnected by the other device");
+        }
         if (payload.status.state === "failed") setError("connection lost");
         return;
       }
@@ -340,7 +355,7 @@ function RemotePeerEntry(props: RemotePeerEntryProps) {
       setInvitationToast(null);
       setPairingCode("");
     } catch (reason) {
-      setError(String(reason));
+      reportFailedInvitation(value, reason);
     } finally {
       setPendingAction(null);
     }
@@ -376,8 +391,9 @@ function RemotePeerEntry(props: RemotePeerEntryProps) {
         image.src = currentShare.qr_svg_data_url;
       });
       const canvas = document.createElement("canvas");
-      canvas.width = image.naturalWidth || 256;
-      canvas.height = image.naturalHeight || 256;
+      // On the screen a module has two pixels. Other apps may shrink the image that they get.
+      canvas.width = (image.naturalWidth || 256) * 4;
+      canvas.height = (image.naturalHeight || 256) * 4;
       const context = canvas.getContext("2d");
       if (!context) throw new Error("QR code image could not be created.");
       context.drawImage(image, 0, 0, canvas.width, canvas.height);
@@ -433,12 +449,15 @@ function RemotePeerEntry(props: RemotePeerEntryProps) {
     try {
       await disconnectInternetSession(current.session_id);
       clearSelectedFiles();
+      const peer = remotePeer();
       setSession(null);
+      if (peer) forgetTransfers(peer.device_id);
       setShare(null);
       setInvitationToast(null);
       setPairingCode("");
     } catch (reason) {
-      setError(String(reason));
+      // The other device may have disconnected first, and the page already says so.
+      if (session()) setError(String(reason));
     } finally {
       setPendingAction(null);
     }
@@ -471,13 +490,14 @@ function RemotePeerEntry(props: RemotePeerEntryProps) {
             <Match when={share()}>
               {(current) => (
                 <>
-                  <div class="flex items-center gap-4 rounded-xl bg-muted p-4 touch:flex-col">
+                  <div class="flex flex-wrap items-center justify-center gap-4 rounded-xl bg-muted p-4 touch:flex-col">
+                    {/* At its own size, a module covers whole pixels and has a light margin. */}
                     <img
                       src={current().qr_svg_data_url}
                       alt={t("qrInvitationAlt")}
-                      class="size-[min(160px,30vw)] shrink-0 rounded-lg bg-white p-2.5 touch:size-[203px] touch:p-3.5"
+                      class="max-w-full shrink-0 rounded-lg"
                     />
-                    <div class="flex min-w-0 flex-1 flex-col gap-3 touch:items-center touch:text-center">
+                    <div class="flex min-w-[150px] flex-1 flex-col gap-3 touch:items-center touch:text-center">
                       <output
                         aria-label={t("pairingCodeLabel")}
                         class="text-2xl leading-8 font-semibold tracking-[2px] whitespace-nowrap text-foreground tabular-nums"
@@ -652,6 +672,7 @@ function RemotePeerEntry(props: RemotePeerEntryProps) {
             badgeTitle={routeTitle()}
             transfers={isConnected() ? props.getTransfers?.(peer().device_id) : undefined}
             actionsDisabled={pending() || connecting() || !isConnected()}
+            addingDisabled={session()?.status.state !== "ready"}
             onAddFiles={session()?.can_send ? () => void pickItems(false) : undefined}
             onAddFolders={
               session()?.can_send && supportsFolderSelection(currentPlatform)

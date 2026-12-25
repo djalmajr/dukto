@@ -6,6 +6,8 @@ export function nativeErrorKey(
   fallback = "operationFailed",
 ): string {
   const message = (error ?? "").toLowerCase();
+  if (/disconnected by the other device/.test(message)) return "peerDisconnected";
+  if (/invitation can no longer be used/.test(message)) return "invitationSpent";
   if (/connection lost|connection reset|connection closed|broken pipe/.test(message))
     return "connectionLost";
   if (/timed out|timeout|deadline has elapsed/.test(message)) return "transferTimeout";

@@ -65,6 +65,8 @@ A cancellation does not undo files that are already saved. If the receiver has s
 
 Versions up to 0.3.0 do not send this signal after the last byte. A receiver with a newer version still reports saved files as received when an older sender cancels. When an older receiver cancels after the last byte, over the internet or from the command line, the sender still reports an error.
 
+When a person selects **Disconnect** on an internet connection, Dukto closes it with application code `0xD0173` and reason `dukto:disconnected:v1`, and the other device shows that the person disconnected. No message goes before it. Versions up to 0.3.0 close with `0xD0170` instead and treat the new code as a lost connection, so with one of them on either side the other device shows a lost connection. If the close does not arrive, the connection also ends as lost.
+
 A disconnect, cancellation, protocol error, or filesystem error can stop a transfer. The receiver removes only the incomplete staged file. Files that finished earlier in the batch and files that existed before the transfer are preserved. Dukto does not resume interrupted transfers.
 
 ## Acceptance Timeout

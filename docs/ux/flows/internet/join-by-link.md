@@ -18,7 +18,7 @@ Connect to the device that sent the link.
 1. In the title bar, **select Add device over the internet** → the dialog shows the Invitation link field.
 2. **Paste the link and select Connect** → "Connecting…" is shown.
 3. **Wait** → the dialog closes and the other device is in the list with Direct or Via server.
-4. **Try an old link in a new attempt** → a message is shown and the field can be used again.
+4. **Try an old link in a new attempt** → "This invitation no longer works. Ask for a new one." is shown and the field is empty.
 
 ## Expected result
 
@@ -31,3 +31,4 @@ The device of the inviter is in the list and can send and receive.
 - **C3** An invalid, used, or expired link shows a message and does not connect.
 - **C4** The card shows Direct or Via server.
 - **C5** The message of a failed connection can be dismissed or leaves by itself.
+- **C6** A used, expired, or canceled invitation leaves the field after the message. After a network failure, the link stays for a new try.

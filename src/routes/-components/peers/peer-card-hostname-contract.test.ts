@@ -57,6 +57,18 @@ describe("PeerCard unavailable action contract", () => {
     expect(homePageSource).toContain("supportsMediaSelection(currentPlatform)");
   });
 
+  test("disables every action that adds items, on phones too, and never Disconnect", () => {
+    // Mutation captured: without it on one item, that item does nothing while a transfer runs.
+    const items = peerCardSource.match(/<PeerActionMenuItem\s[\s\S]*?onActivate=[^\n]*/g) ?? [];
+    const blocked = items.filter((item) => item.includes("Boolean(props.addingDisabled)"));
+    expect(items).toHaveLength(4);
+    expect(blocked.map((item) => item.match(/act\(props\.(\w+)\)/)?.[1])).toEqual([
+      "onAddFiles",
+      "onAddFolders",
+      "onAddMedia",
+    ]);
+  });
+
   test("omits folder selection on iOS while preserving it on supported platforms", () => {
     // Mutation captured: wiring the folder callback unconditionally restores the crashing iOS action.
     expect(peerCardSource).toContain("when={props.onAddFolders}");

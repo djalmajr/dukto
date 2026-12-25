@@ -104,6 +104,8 @@
   "remove": "Remove",
   "removeFile": "Remove {{name}}",
   "connectionLost": "Connection lost.",
+  "peerDisconnected": "The other device disconnected.",
+  "invitationSpent": "This invitation no longer works. Ask for a new one.",
   "transferTimeout": "The connection timed out. Try again.",
   "transferRejected": "Transfer rejected or expired.",
   "transferCancelled": "Transfer cancelled.",
