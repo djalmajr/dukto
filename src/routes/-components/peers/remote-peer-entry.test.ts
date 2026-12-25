@@ -132,7 +132,8 @@ describe("remote peer entry contract", () => {
     expect(tauriSource).toContain("can_send: boolean");
     expect(internetRegistrySource).toContain("can_send: true");
     expect(internetCommandSource).not.toContain("internet invitation owner is receive-only");
-    expect(internetCommandSource.match(/start_ready_internet_session\(/g)?.length ?? 0).toBe(3);
+    const [productSource] = internetCommandSource.split("\nmod tests {");
+    expect(productSource?.match(/start_ready_internet_session\(/g)?.length ?? 0).toBe(3);
     expect(entrySource).toContain("pickSendItems");
     expect(entrySource).toContain("supportsFolderSelection");
     expect(entrySource).toContain("sendToInternetSession");
