@@ -104,21 +104,25 @@ pub async fn create_partial_file(path: &Path) -> Result<PartialFile, std::io::Er
     let parent = parent.to_path_buf();
 
     for _ in 0..64 {
-        let partial_path = parent.join(format!("{PARTIAL_FILE_PREFIX}{}", uuid::Uuid::new_v4()));
-        match tokio::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&partial_path)
+        let path = parent.join(format!("{PARTIAL_FILE_PREFIX}{}", uuid::Uuid::new_v4()));
+        // The transfer can end while the disk is still creating the file. The guard is made in the
+        // same task, so it removes the file even when nobody waits for the result.
+        let created = tokio::task::spawn_blocking(move || -> std::io::Result<PartialFile> {
+            let file = std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&path)?;
+            Ok(PartialFile {
+                file: Some(tokio::fs::File::from_std(file)),
+                path,
+            })
+        });
+        match created
             .await
+            .map_err(|error| std::io::Error::other(error.to_string()))?
         {
-            Ok(file) => {
-                return Ok(PartialFile {
-                    file: Some(file),
-                    path: partial_path,
-                });
-            }
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
-            Err(error) => return Err(error),
+            result => return result,
         }
     }
 
@@ -602,6 +606,26 @@ mod tests {
         assert!(!abandoned.exists());
         assert!(partial.path.exists());
         drop(partial);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_transfer_that_ends_while_the_partial_file_is_created_leaves_nothing() {
+        // Mutation captured: without the guard in the same task, the file is created after the
+        // transfer is gone, and nobody removes it.
+        let dir = temp_dir("partial-dropped-create");
+        for _ in 0..20 {
+            let runtime = tokio::runtime::Runtime::new().unwrap();
+            runtime.block_on(async {
+                let requested = dir.join("payload.bin");
+                let mut create = std::pin::pin!(create_partial_file(&requested));
+                // Starts the work on the disk, and then the transfer goes away.
+                let _ = futures_util::poll!(create.as_mut());
+            });
+            // Waits for the work that already started.
+            drop(runtime);
+        }
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 0);
         fs::remove_dir_all(dir).unwrap();
     }
 
