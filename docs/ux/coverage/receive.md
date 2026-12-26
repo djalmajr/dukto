@@ -147,6 +147,11 @@ See [how to read this map](README.md).
 | --- | --- | --- | --- | --- | --- |
 | C1 | test | unit | `src/helpers/open-destination-directory.test.ts` | `asks the backend to open the configured destination` | Only the call |
 | C1 | gap | e2e |  |  | Check the command and its effect in the real app. |
-| C2 | gap | rust |  |  | Call open_destination_directory with a missing folder. |
-| C2 | gap | e2e |  |  | Read the message and wait for it to leave. |
-| C3 | gap | e2e |  |  | Open the app with a phone platform. |
+| C2 | test | rust | `src-tauri/src/commands/mod.rs` | `only_a_saved_folder_that_still_exists_is_opened` | Only the refusal |
+| C2 | test | e2e | `tests/e2e/phone.e2e.ts` | `open-the-received-files: on a phone, a double tap opens the folder once and a failure shows a message` | In the page of a phone, with a simulated native side |
+| C4 | test | e2e | `tests/e2e/phone.e2e.ts` | `open-the-received-files: the header of a phone has the button and fits in 320 pixels` | In the page of a phone, with a simulated native side |
+| C5 | test | contract | `scripts/configure-android.test.mjs` | `opens the destination folder and the notification settings of the system` |  |
+| C5 | gap | e2e |  |  | @@C5@@ |
+| C6 | test | e2e | `tests/e2e/phone.e2e.ts` | `open-the-received-files: on a phone, a double tap opens the folder once and a failure shows a message` | In the page of a phone, with a simulated native side |
+| C6 | test | unit | `src/helpers/open-once.test.ts` | `a double tap opens one screen, before and after the system answers` |  |
+| C6 | test | unit | `src/helpers/open-once.test.ts` | `a tap that arrives while the page is leaving opens nothing, however slow the phone` |  |

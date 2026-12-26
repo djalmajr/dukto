@@ -2,6 +2,8 @@
 
 - Read the QR code of an internet invitation on any screen. On many computers, its squares were too small to read.
 - See "The other device disconnected." when the person there ends an internet connection, if that device also has this version. Before, it looked like a lost connection.
+- On a phone, open the folder with the received files from the header of Dukto.
+- On a phone that does not allow notifications, go from Settings to the notification settings of the system. When you return with them allowed, the option that you tried goes on.
 - On Android, read the time, the battery, and the navigation buttons when Dukto and the phone use different themes. With the System theme, Dukto also changes at once with the phone.
 - Fixed: on Android, Dukto could close by itself when it took more than 10 seconds to open.
 - Fixed: on Windows for ARM processors, the installer could fail when Dukto was open.

@@ -30,6 +30,8 @@ Every screen, dialog, and message that a person can reach. A new one needs a lin
 | Tray icon and menu | `src-tauri/src/platform/desktop_lifecycle.rs` | `use-the-tray-menu`, `close-the-window-and-keep-receiving` |
 | System notifications | `src-tauri/src/notifications.rs` | `answer-from-a-notification` |
 | Notification permission of the system | `src/helpers/notification-permission.ts` | `allow-notifications-on-a-phone`, `receive-in-background-on-android` |
+| Files app opened from Dukto on a phone | `src-tauri/src/commands/mod.rs` | `open-the-received-files` |
+| Notification settings of the system, opened from Settings | `src-tauri/src/commands/mod.rs` | `allow-notifications-on-a-phone`, `receive-in-background-on-android` |
 | Storage permission and pickers on Android | `src-tauri/android/DestinationPlugin.kt` | `allow-storage-on-android`, `change-the-destination-folder`, `send-from-phone-library` |
 | Old WebView dialog on Android | `src-tauri/android/WebViewCheck.kt` | `update-an-old-android-webview` |
 

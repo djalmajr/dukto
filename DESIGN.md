@@ -31,10 +31,10 @@ The Android system bars follow the theme of the page, not the one of the system:
 - Keep the title bar 45 pixels high with a muted surface and bottom border.
 - Center the local device name and hostname.
 - Place the settings gear on the right on macOS, iOS, Android, and Linux, and on the left on Windows.
-- On Android and iOS, use a 60-pixel header on the page background: the Dukto mark, the device name over its hostname, then the actions. The mark is 28 pixels, has no background, and follows the main text color in light and dark themes.
-- Place the circular add-peer action immediately to the left of settings on macOS, iOS, and Android, and immediately to the right of settings on Windows and Linux.
+- On Android and iOS, use a 60-pixel header on the page background: the Dukto mark, the device name over its hostname, then three actions: open folder, add peer, and settings. The name and the hostname end in an ellipsis when they do not fit, so that the actions stay whole on a screen 320 pixels wide. The mark is 28 pixels, has no background, and follows the main text color in light and dark themes.
+- Place the circular add-peer action immediately to the left of settings on macOS, iOS, and Android, and immediately to the right of settings on Windows and Linux. The open-folder action goes on the outer side of the add-peer action: to its left on macOS, iOS, and Android, and to its right on Windows and Linux.
 - Use Carbon icons throughout the application UI. The internet-peer action and internet platform marker use `carbon:direct-link`.
-- On desktop, place an open-folder action beside the internet-peer action. It opens the configured receive destination in the native file manager and is omitted on mobile.
+- The open-folder action opens the configured receive destination in the file manager of the system: the native one on desktop, the files app on Android, and the Files app on iPhone and iPad. When it cannot open, a message says so for a few seconds. On a phone, the second half of a double tap does not open it again.
 - Title-bar icon buttons stay transparent at rest and use the same subtle neutral hover surface as dialog close controls.
 - In the tray, macOS and Omarchy show only the logo, in the color of the system bar. Windows and other Linux desktops show the app icon. It has straight arrows, because the bar shows it at 13 pixels, where the arrows of the logo blur.
 - Preserve space for native macOS traffic lights. Windows uses custom minimize, disabled-maximize, and close controls on the right when native decorations are disabled.
@@ -94,7 +94,11 @@ All app dialogs use the same neutral black, 40%-opacity overlay with a subtle bl
 
 All desktop dialog surfaces use the same 12-pixel corner radius and 20-pixel content padding at every window size. Keep these values in the shared dialog component, not in individual dialogs.
 
-Settings has an overlay and closes through its close control, a click on the overlay, or Escape. On iPhone and iPad the destination folder is fixed, so Settings names the folder in the Files app and shows no Change action. Incoming transfer requests show the sender's platform, name, and hostname. They require an explicit accept or reject action, have no close control, and do not dismiss through the overlay.
+Settings has an overlay and closes through its close control, a click on the overlay, or Escape. On iPhone and iPad the destination folder is fixed, so Settings names the folder in the Files app and shows no Change action.
+
+When the system of a phone does not allow notifications, the switch that needs them stays off, with a message below it and an outlined Open settings button as wide as the row. The button opens the notification settings of Dukto in the system. It appears only after the person tried to turn the switch on and the system refused, never in place of the question of the system. The permission is the same for both switches, so either button serves every switch that the person tried. When the person returns with the permission, those switches go on by themselves. Closing Settings gives up the change of Receive in the background. The choice of Notifications is saved before the system answers, so it goes on when the permission arrives, also with Settings closed. When the screen cannot open, the message says so and the button stays.
+
+Incoming transfer requests show the sender's platform, name, and hostname. They require an explicit accept or reject action, have no close control, and do not dismiss through the overlay.
 
 Place the outlined Check for updates action directly below the background receiving row. Keep the Settings footer informational, with the current version aligned left and Privacy aligned right. A successful manual check that finds no update appears as a transient toast; never persist that message in the dialog or show it after an automatic startup check.
 

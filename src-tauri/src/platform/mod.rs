@@ -12,6 +12,9 @@ pub mod android_system_bars;
 #[cfg(target_os = "ios")]
 pub mod ios_power;
 
+#[cfg(any(target_os = "ios", all(test, unix)))]
+pub mod ios_screens;
+
 #[cfg(all(
     feature = "desktop",
     not(any(target_os = "ios", target_os = "android"))

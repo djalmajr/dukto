@@ -76,6 +76,14 @@ Use peers to obtain the current receiver ID. If discovery is unavailable, test a
 - Test at widths of 480, 600, and 640 pixels. Check long names, menus, and previews without horizontal scrolling.
 - At the minimum window height of 360 pixels, reach every card and action with vertical scrolling and keyboard navigation.
 
+## System screens on a phone
+
+- Open the destination folder from the header. On Android, repeat it with the Download folder, a folder chosen in Settings, and a folder on a memory card. On iPhone, the Files app shows the folder of Dukto.
+- Refuse the notifications until the system stops asking. In Settings, turn on Notifications and, on Android, Receive in the background. Use Open settings under each one.
+- Return without the permission: the switch stays off, with the message. Return with it: the switch goes on.
+- On Android, turn on both options while they are blocked, and use only one of the buttons. With the permission, both go on.
+- Close Settings before you allow the notifications. Receive in the background must stay off.
+
 ## Concurrent transfers
 
 For native concurrency checks, use large synthetic files and a dedicated destination. Follow the [concurrency testing guide](concurrency-validation.md): wait for real progress before starting another transfer, verify overlap, cancel one transfer, and check acknowledgments and hashes.
