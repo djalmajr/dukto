@@ -351,7 +351,7 @@ async fn discover(duration: Duration, wanted: Option<&str>) -> Result<Vec<PeerIn
                         && peer.addresses.iter().any(|address| address.is_ipv4());
                     peers.insert(peer.device_id.clone(), peer);
                     if found {
-                        daemon.shutdown()?.recv_timeout(Duration::from_secs(2))?;
+                        stop_search(daemon, events);
                         return Ok(peers.into_values().collect());
                     }
                 }
@@ -359,6 +359,56 @@ async fn discover(duration: Duration, wanted: Option<&str>) -> Result<Vec<PeerIn
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
-    daemon.shutdown()?.recv_timeout(Duration::from_secs(2))?;
+    stop_search(daemon, events);
     Ok(peers.into_values().collect())
+}
+
+/// Ends the search. The peers are already known, so a slow end is not an error.
+fn stop_search(daemon: mdns_sd::ServiceDaemon, events: mdns_sd::Receiver<mdns_sd::ServiceEvent>) {
+    // The daemon waits for room in this queue, and many devices fill it. Without a reader, the
+    // daemon would never get to the shutdown. Dropping the queue would log an error per event.
+    std::thread::spawn(move || events.iter().for_each(drop));
+    if let Ok(status) = daemon.shutdown() {
+        let _ = status.recv_timeout(Duration::from_secs(2));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_search_ends_at_once_with_many_devices_on_the_network() {
+        let service_type = format!("_dk{}._udp.local.", std::process::id());
+        let advertiser = mdns_sd::ServiceDaemon::new().unwrap();
+        for index in 0..15 {
+            let name = format!("device-{index}");
+            let service = mdns_sd::ServiceInfo::new(
+                &service_type,
+                &name,
+                &format!("{name}.local."),
+                "127.0.0.1",
+                4300 + index,
+                None,
+            )
+            .unwrap()
+            .enable_addr_auto();
+            advertiser.register(service).unwrap();
+        }
+        let daemon = mdns_sd::ServiceDaemon::new().unwrap();
+        let events = daemon.browse(&service_type).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while !events.is_full() {
+            assert!(Instant::now() < deadline, "the devices were not found");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        // Time for the daemon to stop at the next event, which has no room.
+        std::thread::sleep(Duration::from_millis(500));
+
+        let start = Instant::now();
+        stop_search(daemon, events);
+
+        assert!(start.elapsed() < Duration::from_secs(1));
+        advertiser.shutdown().ok();
+    }
 }
