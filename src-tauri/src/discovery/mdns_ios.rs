@@ -12,19 +12,27 @@ use tokio::sync::broadcast;
 
 use crate::state::device::DeviceIdentity;
 
-use super::dns_sd::{self, BrowseEvent, DnsSdError, Operation, ResolvedService, ServiceInstance};
+use super::dns_sd::{
+    self, BrowseEvent, DnsSdError, Operation, Reply, ResolvedService, ServiceInstance,
+};
 use super::types::*;
 
 #[derive(Debug, Clone)]
 pub enum DiscoveryEvent {
     PeerFound(PeerInfo),
     PeerRemoved(String),
+    /// Whether iOS keeps Dukto out of the local network. Sent only when it changes.
+    LocalNetworkDenied(bool),
 }
 
 const SERVICE_REGTYPE: &str = "_dukto._tcp";
 const PEER_REMOVAL_GRACE: Duration = Duration::from_secs(5);
 const EVENT_LOOP_POLL_INTERVAL: Duration = Duration::from_millis(200);
 const RESTART_DELAY: Duration = Duration::from_secs(1);
+/// iOS refuses a new browse at once and says nothing when it allows one.
+const REFUSAL_WAIT: Duration = Duration::from_secs(2);
+/// The first refusal can belong to the browse that makes iOS ask, before the person answers.
+const REFUSALS_TO_WARN: u32 = 2;
 
 struct PendingRemoval {
     fullname: String,
@@ -199,7 +207,11 @@ impl MdnsDiscovery {
         ))
     }
 
-    pub fn start_browsing(&self) -> Result<(), Box<dyn std::error::Error>> {
+    /// `app_is_active` runs on the thread of the search each time that the search starts.
+    pub fn start_browsing(
+        &self,
+        app_is_active: impl Fn() -> bool + Send + 'static,
+    ) -> Result<(), Box<dyn std::error::Error>> {
         let mut browser_guard = self.browser.lock().unwrap();
         if browser_guard.is_some() {
             return Ok(());
@@ -209,6 +221,7 @@ impl MdnsDiscovery {
             self.regtype.clone(),
             self.own_device_id.clone(),
             self.event_tx.clone(),
+            app_is_active,
         )?;
         *browser_guard = Some(NativeWorker::spawn(
             "dukto-ios-bonjour-browser",
@@ -265,6 +278,9 @@ struct Registration {
     port: u16,
     txt: Vec<(String, String)>,
     operation: Option<Operation<String>>,
+    restart_at: Instant,
+    /// iOS never starts again a request that it refused, so this one is repeated.
+    denied: bool,
 }
 
 impl Registration {
@@ -284,28 +300,48 @@ impl Registration {
             }
             .to_txt_properties(),
             operation: None,
+            restart_at: Instant::now(),
+            denied: false,
         };
         registration.start()?;
         Ok(registration)
     }
 
     fn start(&mut self) -> Result<(), DnsSdError> {
-        self.operation = Some(dns_sd::register(
-            &self.name,
-            &self.regtype,
-            self.port,
-            &self.txt,
-        )?);
+        match dns_sd::register(&self.name, &self.regtype, self.port, &self.txt) {
+            Ok(operation) => self.operation = Some(operation),
+            Err(error) if error.is_permission_denied() => self.refused(),
+            Err(error) => return Err(error),
+        }
         Ok(())
+    }
+
+    fn stop(&mut self) {
+        self.operation = None;
+        self.restart_at = Instant::now() + RESTART_DELAY;
+    }
+
+    fn refused(&mut self) {
+        self.stop();
+        if !std::mem::replace(&mut self.denied, true) {
+            tracing::warn!("iOS does not let Dukto announce itself on the local network");
+        }
     }
 
     fn poll(&mut self, timeout: Duration) {
         let Some(operation) = &self.operation else {
-            std::thread::sleep(RESTART_DELAY);
+            // Whoever stops this thread waits for it, so it never sleeps longer than `timeout`.
+            let left = self.restart_at.saturating_duration_since(Instant::now());
+            if !left.is_zero() {
+                std::thread::sleep(left.min(timeout));
+                return;
+            }
             match self.start() {
+                Ok(()) if self.denied => {}
                 Ok(()) => tracing::info!("Native Bonjour registration restarted"),
                 Err(error) => {
-                    tracing::warn!(%error, "Could not restart the Bonjour registration")
+                    tracing::warn!(%error, "Could not restart the Bonjour registration");
+                    self.restart_at = Instant::now() + RESTART_DELAY;
                 }
             }
             return;
@@ -318,17 +354,20 @@ impl Registration {
                 for reply in replies {
                     match reply {
                         Ok(name) => {
+                            self.denied = false;
                             tracing::debug!(%name, "Native Bonjour registration confirmed")
                         }
+                        Err(error) if error.is_permission_denied() => return self.refused(),
                         Err(error) => {
                             tracing::warn!(%error, "Native Bonjour registration failed")
                         }
                     }
                 }
             }
+            Err(error) if error.is_permission_denied() => self.refused(),
             Err(error) => {
                 tracing::warn!(%error, "Native Bonjour registration stopped");
-                self.operation = None;
+                self.stop();
             }
         }
     }
@@ -340,9 +379,18 @@ struct Browser {
     regtype: String,
     own_device_id: String,
     event_tx: broadcast::Sender<DiscoveryEvent>,
+    app_is_active: Box<dyn Fn() -> bool + Send>,
     state: Arc<Mutex<DiscoveryState>>,
     browse: Option<Operation<BrowseEvent>>,
     restart_at: Instant,
+    started_at: Instant,
+    started_active: bool,
+    /// iOS refused the last browse. The person may not have answered the question yet.
+    refused: bool,
+    /// Refusals in a row of browses that started with the app active.
+    active_refusals: u32,
+    /// The person did not allow the local network.
+    denied: bool,
     resolving: HashMap<ServiceInstance, Operation<ResolvedService>>,
 }
 
@@ -351,16 +399,92 @@ impl Browser {
         regtype: String,
         own_device_id: String,
         event_tx: broadcast::Sender<DiscoveryEvent>,
+        app_is_active: impl Fn() -> bool + Send + 'static,
     ) -> Result<Self, DnsSdError> {
-        Ok(Self {
-            browse: Some(dns_sd::browse(&regtype)?),
+        let mut browser = Self {
+            browse: None,
             regtype,
             own_device_id,
             event_tx,
+            app_is_active: Box::new(app_is_active),
             state: Arc::default(),
             restart_at: Instant::now(),
+            started_at: Instant::now(),
+            started_active: false,
+            refused: false,
+            active_refusals: 0,
+            denied: false,
             resolving: HashMap::new(),
-        })
+        };
+        browser.start()?;
+        Ok(browser)
+    }
+
+    fn start(&mut self) -> Result<(), DnsSdError> {
+        self.started_active = (self.app_is_active)();
+        if !self.started_active {
+            self.active_refusals = 0;
+        }
+        match dns_sd::browse(&self.regtype) {
+            Ok(browse) => {
+                self.browse = Some(browse);
+                self.started_at = Instant::now();
+            }
+            Err(error) if error.is_permission_denied() => self.refused(),
+            Err(error) => return Err(error),
+        }
+        Ok(())
+    }
+
+    fn stop(&mut self) {
+        self.browse = None;
+        self.restart_at = Instant::now() + RESTART_DELAY;
+        self.resolving.clear();
+        // The new browse reports the devices that are still there.
+        self.state.lock().unwrap().remove_all(Instant::now());
+    }
+
+    /// iOS never starts again a browse that it refused, not even after the person allows it in
+    /// Settings, so the browse is repeated until iOS accepts one.
+    ///
+    /// iOS may also refuse while its question is still open. The question makes the app inactive,
+    /// so only a browse that started with the app active says what the person chose. The browse that
+    /// opens the question can start before it, so one refusal is not enough.
+    fn refused(&mut self) {
+        if !std::mem::replace(&mut self.refused, true) {
+            tracing::info!(
+                app_active = self.started_active,
+                "iOS refused the search on the local network"
+            );
+        }
+        if self.started_active {
+            self.active_refusals = self.active_refusals.saturating_add(1);
+        }
+        if self.active_refusals >= REFUSALS_TO_WARN {
+            self.set_denied(true);
+        }
+        self.stop();
+    }
+
+    fn allowed(&mut self) {
+        self.refused = false;
+        self.active_refusals = 0;
+        self.set_denied(false);
+    }
+
+    fn set_denied(&mut self, denied: bool) {
+        if self.denied == denied {
+            return;
+        }
+        self.denied = denied;
+        if denied {
+            tracing::warn!("iOS does not let Dukto find devices on the local network");
+        } else {
+            tracing::info!("iOS lets Dukto find devices on the local network again");
+        }
+        let _ = self
+            .event_tx
+            .send(DiscoveryEvent::LocalNetworkDenied(denied));
     }
 
     fn poll(&mut self, timeout: Duration) {
@@ -379,6 +503,8 @@ impl Browser {
         }
         if self.browse.is_some() && readable.last() == Some(&true) {
             self.read_browse();
+        } else if self.browse.is_some() && self.started_at.elapsed() >= REFUSAL_WAIT {
+            self.allowed();
         }
 
         for fullname in self.state.lock().unwrap().take_expired(Instant::now()) {
@@ -392,11 +518,10 @@ impl Browser {
         if self.browse.is_some() || Instant::now() < self.restart_at {
             return;
         }
-        match dns_sd::browse(&self.regtype) {
-            Ok(browse) => {
-                tracing::info!("Native Bonjour browse restarted");
-                self.browse = Some(browse);
-            }
+        match self.start() {
+            // Said once, by `refused`.
+            Ok(()) if self.refused => {}
+            Ok(()) => tracing::info!("Native Bonjour browse restarted"),
             Err(error) => {
                 tracing::warn!(%error, "Could not restart the Bonjour browse");
                 self.restart_at = Instant::now() + RESTART_DELAY;
@@ -410,16 +535,20 @@ impl Browser {
         };
         let replies = match browse.read() {
             Ok(replies) => replies,
+            Err(error) if error.is_permission_denied() => return self.refused(),
             Err(error) => {
                 tracing::warn!(%error, "Native Bonjour browse stopped");
-                self.browse = None;
-                self.restart_at = Instant::now() + RESTART_DELAY;
-                self.resolving.clear();
-                // The new browse reports the devices that are still there.
-                self.state.lock().unwrap().remove_all(Instant::now());
-                return;
+                return self.stop();
             }
         };
+        let refused =
+            |reply: &Reply<_>| matches!(reply, Err(error) if error.is_permission_denied());
+        if replies.iter().any(refused) {
+            return self.refused();
+        }
+        if replies.iter().any(Result::is_ok) {
+            self.allowed();
+        }
         for reply in replies {
             match reply {
                 Ok(BrowseEvent::Added(instance)) => match dns_sd::resolve(&instance) {
@@ -533,7 +662,7 @@ fn service_fullname(instance: &ServiceInstance) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::super::dns_sd::test_support::advertise_stale_entry;
+    use super::super::dns_sd::test_support::{advertise_stale_entry, Denial, DENIAL};
     use super::*;
 
     const WAIT: Duration = Duration::from_secs(15);
@@ -554,6 +683,16 @@ mod tests {
 
     fn start(id: &str, regtype: &str) -> (MdnsDiscovery, broadcast::Receiver<DiscoveryEvent>) {
         MdnsDiscovery::with_regtype(&device(id), 4242, regtype).unwrap()
+    }
+
+    fn start_on_another_thread(
+        id: &'static str,
+        regtype: &str,
+    ) -> (MdnsDiscovery, broadcast::Receiver<DiscoveryEvent>) {
+        let regtype = regtype.to_owned();
+        std::thread::spawn(move || start(id, &regtype))
+            .join()
+            .unwrap()
     }
 
     /// Waits until a separate browse lists the entry, so that it comes first for the discovery.
@@ -599,7 +738,7 @@ mod tests {
         wait_until_listed("stale", &regtype);
 
         let (discovery, mut events) = start("phone", &regtype);
-        discovery.start_browsing().unwrap();
+        discovery.start_browsing(|| true).unwrap();
         // The stale entry is already being resolved when the other device appears.
         tokio::time::sleep(Duration::from_secs(1)).await;
         let _laptop = start("laptop", &regtype);
@@ -614,7 +753,7 @@ mod tests {
         wait_until_listed("laptop", &regtype);
 
         let (discovery, mut events) = start("phone", &regtype);
-        discovery.start_browsing().unwrap();
+        discovery.start_browsing(|| true).unwrap();
         tokio::time::sleep(Duration::from_secs(1)).await;
         let _laptop = start("laptop", &regtype);
 
@@ -625,7 +764,7 @@ mod tests {
     async fn device_is_removed_when_it_leaves_and_found_when_it_returns() {
         let regtype = regtype("c");
         let (discovery, mut events) = start("phone", &regtype);
-        discovery.start_browsing().unwrap();
+        discovery.start_browsing(|| true).unwrap();
 
         let (laptop, _) = start("laptop", &regtype);
         wait_until_found(&mut events, "laptop").await;
@@ -639,6 +778,7 @@ mod tests {
                     assert_eq!(fullname, format!("laptop.{regtype}.local."));
                     break;
                 }
+                event => panic!("unexpected event: {event:?}"),
             }
         }
 
@@ -665,7 +805,7 @@ mod tests {
     fn discovery_recovers_after_the_system_closes_its_connections() {
         let regtype = regtype("d");
         let (event_tx, _events) = broadcast::channel(64);
-        let mut browser = Browser::new(regtype.clone(), "phone".into(), event_tx).unwrap();
+        let mut browser = Browser::new(regtype.clone(), "phone".into(), event_tx, || true).unwrap();
         let mut laptop = Registration::new(&device("laptop"), 4242, &regtype).unwrap();
         poll_until_active(&mut browser, &mut laptop);
 
@@ -678,6 +818,271 @@ mod tests {
 
         poll_until_active(&mut browser, &mut laptop);
         assert!(browser.state.lock().unwrap().pending_removals.is_empty());
+    }
+
+    /// What was sent about the permission since the last call.
+    fn permission_events(events: &mut broadcast::Receiver<DiscoveryEvent>) -> Vec<bool> {
+        std::iter::from_fn(|| events.try_recv().ok())
+            .filter_map(|event| match event {
+                DiscoveryEvent::LocalNetworkDenied(denied) => Some(denied),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn poll_for(browser: &mut Browser, duration: Duration) {
+        let deadline = Instant::now() + duration;
+        while Instant::now() < deadline {
+            browser.poll(Duration::from_millis(20));
+        }
+    }
+
+    #[test]
+    fn devices_come_back_when_the_person_allows_the_local_network() {
+        for (test, denial) in [("e", Denial::AtStart), ("f", Denial::InReply)] {
+            let regtype = regtype(test);
+            // Another thread announces it, so the refusal does not reach it. Its answer is what
+            // makes the refused browse readable.
+            let (laptop, _) = start_on_another_thread("laptop", &regtype);
+            wait_until_listed("laptop", &regtype);
+            let (event_tx, mut events) = broadcast::channel(64);
+
+            DENIAL.set(Some(denial));
+            let mut browser =
+                Browser::new(regtype.clone(), "phone".into(), event_tx, || true).unwrap();
+            poll_for(&mut browser, RESTART_DELAY * 4);
+            // It was refused several times, and said once.
+            assert_eq!(permission_events(&mut events), [true]);
+            assert!(browser.state.lock().unwrap().active_services.is_empty());
+
+            DENIAL.set(None);
+            let deadline = Instant::now() + WAIT;
+            while browser.state.lock().unwrap().active_services.is_empty() {
+                assert!(Instant::now() < deadline, "laptop was not found");
+                browser.poll(Duration::from_millis(20));
+            }
+            assert_eq!(permission_events(&mut events), [false]);
+            laptop.shutdown();
+        }
+    }
+
+    #[test]
+    fn the_warning_leaves_without_any_device_on_the_network() {
+        let (event_tx, mut events) = broadcast::channel(64);
+        DENIAL.set(Some(Denial::AtStart));
+        let mut browser = Browser::new(regtype("g"), "phone".into(), event_tx, || true).unwrap();
+        poll_for(&mut browser, RESTART_DELAY * 2);
+        assert_eq!(permission_events(&mut events), [true]);
+
+        DENIAL.set(None);
+        // A refusal could still come right after the browse starts again.
+        poll_for(&mut browser, RESTART_DELAY + REFUSAL_WAIT / 4);
+        assert!(browser.browse.is_some());
+        assert!(permission_events(&mut events).is_empty());
+        poll_for(&mut browser, REFUSAL_WAIT);
+        assert_eq!(permission_events(&mut events), [false]);
+    }
+
+    #[test]
+    fn an_empty_network_or_another_failure_is_not_a_refusal() {
+        let regtype = regtype("h");
+        let (event_tx, mut events) = broadcast::channel(64);
+        let mut browser = Browser::new(regtype, "phone".into(), event_tx, || true).unwrap();
+        poll_for(&mut browser, REFUSAL_WAIT + RESTART_DELAY);
+        close_connection(&browser.browse);
+        browser.poll(EVENT_LOOP_POLL_INTERVAL);
+        assert!(browser.browse.is_none());
+        poll_for(&mut browser, REFUSAL_WAIT + RESTART_DELAY * 2);
+        assert!(browser.browse.is_some());
+        assert!(permission_events(&mut events).is_empty());
+    }
+
+    #[test]
+    fn devices_leave_when_the_person_takes_the_permission_back() {
+        let regtype = regtype("i");
+        let (event_tx, mut events) = broadcast::channel(64);
+        let mut browser = Browser::new(regtype.clone(), "phone".into(), event_tx, || true).unwrap();
+        let mut laptop = Registration::new(&device("laptop"), 4242, &regtype).unwrap();
+        poll_until_active(&mut browser, &mut laptop);
+
+        DENIAL.set(Some(Denial::AtStart));
+        close_connection(&browser.browse);
+        poll_for(&mut browser, RESTART_DELAY * 3);
+        assert_eq!(permission_events(&mut events), [true]);
+        assert!(browser.state.lock().unwrap().active_services.is_empty());
+        DENIAL.set(None);
+    }
+
+    #[test]
+    fn this_device_is_announced_when_the_person_allows_the_local_network() {
+        for (test, denial) in [("j", Denial::AtStart), ("k", Denial::InReply)] {
+            let regtype = regtype(test);
+            DENIAL.set(Some(denial));
+            let mut phone = Registration::new(&device("phone"), 4242, &regtype).unwrap();
+            let deadline = Instant::now() + WAIT;
+            while !(phone.denied && phone.operation.is_none()) {
+                assert!(Instant::now() < deadline, "the refusal was not seen");
+                phone.poll(Duration::from_millis(20));
+            }
+
+            DENIAL.set(None);
+            while phone.denied {
+                assert!(Instant::now() < deadline, "the phone was not announced");
+                phone.poll(Duration::from_millis(20));
+            }
+            wait_until_listed("phone", &regtype);
+        }
+    }
+
+    /// The system asks, and iOS refuses the browse until the person answers. The first browse starts
+    /// with the app active or not, and the question is open from then on.
+    fn answer_the_question(test: &str, denial: Denial, starts_active: bool, allows: bool) {
+        let regtype = regtype(test);
+        let (laptop, _) = start_on_another_thread("laptop", &regtype);
+        wait_until_listed("laptop", &regtype);
+        let (event_tx, mut events) = broadcast::channel(64);
+        let active = Arc::new(AtomicBool::new(starts_active));
+        let app_is_active = {
+            let active = active.clone();
+            move || active.load(Ordering::Acquire)
+        };
+
+        DENIAL.set(Some(denial));
+        let mut browser = Browser::new(regtype, "phone".into(), event_tx, app_is_active).unwrap();
+        active.store(false, Ordering::Release);
+        poll_for(&mut browser, RESTART_DELAY * 3);
+        assert!(browser.refused);
+        assert!(permission_events(&mut events).is_empty());
+
+        if allows {
+            DENIAL.set(None);
+        }
+        active.store(true, Ordering::Release);
+        if !allows {
+            let deadline = Instant::now() + WAIT;
+            while !(browser.started_active && browser.browse.is_none()) {
+                assert!(Instant::now() < deadline, "the refusal was not seen");
+                browser.poll(Duration::from_millis(20));
+            }
+            // The refusals from before the answer do not count.
+            assert!(permission_events(&mut events).is_empty());
+        }
+        poll_for(&mut browser, RESTART_DELAY * 2 + REFUSAL_WAIT);
+        let expected = if allows { vec![] } else { vec![true] };
+        assert_eq!(permission_events(&mut events), expected);
+        let found = !browser.state.lock().unwrap().active_services.is_empty();
+        assert_eq!(found, allows);
+        laptop.shutdown();
+    }
+
+    #[test]
+    fn the_open_question_of_the_system_is_not_a_refusal() {
+        std::thread::scope(|scope| {
+            scope.spawn(|| answer_the_question("l", Denial::AtStart, false, false));
+            scope.spawn(|| answer_the_question("m", Denial::InReply, false, false));
+            scope.spawn(|| answer_the_question("n", Denial::AtStart, false, true));
+            scope.spawn(|| answer_the_question("o", Denial::InReply, false, true));
+        });
+    }
+
+    #[test]
+    fn a_search_that_opens_the_question_says_nothing_when_the_person_allows() {
+        std::thread::scope(|scope| {
+            scope.spawn(|| answer_the_question("r", Denial::AtStart, true, true));
+            scope.spawn(|| answer_the_question("s", Denial::InReply, true, true));
+        });
+    }
+
+    #[test]
+    fn a_search_that_opens_the_question_leads_to_the_warning_when_the_person_refuses() {
+        std::thread::scope(|scope| {
+            scope.spawn(|| answer_the_question("t", Denial::AtStart, true, false));
+            scope.spawn(|| answer_the_question("u", Denial::InReply, true, false));
+        });
+    }
+
+    #[test]
+    fn with_the_app_active_the_second_refusal_in_a_row_shows_the_warning() {
+        for (test, denial) in [("v", Denial::AtStart), ("w", Denial::InReply)] {
+            let regtype = regtype(test);
+            let (laptop, _) = start_on_another_thread("laptop", &regtype);
+            wait_until_listed("laptop", &regtype);
+            let (event_tx, mut events) = broadcast::channel(64);
+            DENIAL.set(Some(denial));
+            let mut browser = Browser::new(regtype, "phone".into(), event_tx, || true).unwrap();
+            let deadline = Instant::now() + WAIT;
+            while !browser.refused {
+                assert!(Instant::now() < deadline, "the refusal was not seen");
+                browser.poll(Duration::from_millis(20));
+            }
+            poll_for(&mut browser, RESTART_DELAY / 2);
+            assert!(permission_events(&mut events).is_empty());
+            poll_for(&mut browser, RESTART_DELAY);
+            assert_eq!(permission_events(&mut events), [true]);
+            DENIAL.set(None);
+            laptop.shutdown();
+        }
+    }
+
+    #[test]
+    fn an_accepted_search_starts_the_count_of_refusals_again() {
+        let (event_tx, mut events) = broadcast::channel(64);
+        DENIAL.set(Some(Denial::AtStart));
+        let mut browser = Browser::new(regtype("x"), "phone".into(), event_tx, || true).unwrap();
+        assert!(browser.refused);
+
+        DENIAL.set(None);
+        poll_for(&mut browser, RESTART_DELAY * 2 + REFUSAL_WAIT);
+        assert!(browser.browse.is_some() && !browser.refused);
+
+        DENIAL.set(Some(Denial::AtStart));
+        close_connection(&browser.browse);
+        let deadline = Instant::now() + WAIT;
+        while !browser.refused {
+            assert!(Instant::now() < deadline, "the refusal was not seen");
+            browser.poll(Duration::from_millis(20));
+        }
+        assert!(permission_events(&mut events).is_empty());
+        poll_for(&mut browser, RESTART_DELAY * 3 / 2);
+        assert_eq!(permission_events(&mut events), [true]);
+        DENIAL.set(None);
+    }
+
+    #[test]
+    fn a_refusal_that_arrives_after_the_question_closes_does_not_count() {
+        let regtype = regtype("p");
+        let (laptop, _) = start_on_another_thread("laptop", &regtype);
+        wait_until_listed("laptop", &regtype);
+        let (event_tx, mut events) = broadcast::channel(64);
+        let active = Arc::new(AtomicBool::new(false));
+        let app_is_active = {
+            let active = active.clone();
+            move || active.load(Ordering::Acquire)
+        };
+
+        DENIAL.set(Some(Denial::InReply));
+        let mut browser = Browser::new(regtype, "phone".into(), event_tx, app_is_active).unwrap();
+        // The person allows it before the app reads the refusal.
+        DENIAL.set(None);
+        active.store(true, Ordering::Release);
+        let deadline = Instant::now() + WAIT;
+        while browser.state.lock().unwrap().active_services.is_empty() {
+            assert!(Instant::now() < deadline, "laptop was not found");
+            browser.poll(Duration::from_millis(20));
+        }
+        assert!(permission_events(&mut events).is_empty());
+        laptop.shutdown();
+    }
+
+    #[test]
+    fn a_new_name_does_not_wait_for_the_next_try_of_a_refused_announcement() {
+        DENIAL.set(Some(Denial::AtStart));
+        let (mut discovery, _events) = start("phone", &regtype("q"));
+        DENIAL.set(None);
+        let started = Instant::now();
+        discovery.update_identity(&device("phone")).unwrap();
+        assert!(started.elapsed() < RESTART_DELAY * 3 / 4);
+        discovery.shutdown();
     }
 
     #[test]

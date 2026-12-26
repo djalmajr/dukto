@@ -44,6 +44,8 @@
   "keepOpenDescription": "The system pauses apps that are not on the screen.",
   "noDevices": "No devices found",
   "noDevicesHint": "Make sure other devices are running Dukto on the same network",
+  "localNetworkDenied": "Allow access to the local network",
+  "localNetworkDeniedHint": "iOS is keeping Dukto from finding devices. Turn on Local Network in Settings.",
   "received": "Received",
   "receiving": "Receiving...",
   "noAnswer": "No answer from the other device...",

@@ -6,6 +6,19 @@ import { onPhone, openPhone } from "./phone-page.ts";
 type Tauri = TauriFixtures["tauri"];
 
 const allow = "Allow notifications for Dukto in the system settings.";
+const refused = {
+  title: "Allow access to the local network",
+  hint: "iOS is keeping Dukto from finding devices. Turn on Local Network in Settings.",
+};
+const nearby = {
+  device_id: "nearby-peer",
+  display_name: "Nearby device",
+  hostname: "nearby",
+  platform: "linux",
+  addresses: ["192.168.0.250"],
+  port: 4242,
+  protocol_version: "0.2",
+};
 const calls = (tauri: Tauri) => onPhone(tauri, "phone.calls");
 const buttons = (tauri: Tauri, name: string) =>
   onPhone(tauri, `phone.button(${JSON.stringify(name)}).length`);
@@ -92,6 +105,143 @@ test("open-the-received-files: on a phone, a double tap opens the folder once an
   await expect.poll(() => shows(tauri, failed)).toBe(true);
   await expect.poll(() => shows(tauri, failed), { timeout: 10_000 }).toBe(false);
   expect(await calls(tauri)).toHaveLength(2);
+});
+
+test("open-the-received-files: on a phone, a double tap on Open folder of a box opens it once, and the box says when it fails", async ({
+  app,
+  tauri,
+}) => {
+  const failed = "Could not open the destination folder.";
+  const inBox = (text: string) =>
+    onPhone(tauri, `phone.box("one")?.innerText.includes(${JSON.stringify(text)})`);
+  const emit = (event: string, payload: unknown) =>
+    onPhone(tauri, `(phone.emit(${JSON.stringify(event)}, ${JSON.stringify(payload)}), true)`);
+  for (const platform of ["android", "ios"] as const) {
+    await app.open();
+    await openPhone(tauri, { platform });
+    await expect.poll(() => buttons(tauri, "Settings")).toBe(1);
+    await emit("peer:found", nearby);
+    await emit("transfer:incoming", {
+      transfer_id: "one",
+      sender_device_id: nearby.device_id,
+      sender: nearby,
+      item_count: 1,
+      total_size: 10,
+    });
+    await emit("transfer:accepted", "one");
+    await emit("transfer:progress", {
+      transfer_id: "one",
+      bytes_sent: 0,
+      bytes_total: 10,
+      speed_bps: 10,
+      percent: 0,
+      items: [{ item_id: "photo", name: "beach.jpg", kind: "File", size_bytes: 10, item_count: 1 }],
+    });
+    await emit("transfer:complete", { transfer_id: "one", items_received: 1, bytes_received: 10 });
+    await expect.poll(() => buttons(tauri, "Open folder")).toBe(1);
+
+    await press(tauri, "Open folder");
+    await press(tauri, "Open folder");
+    expect(await calls(tauri)).toEqual(["open_destination_directory"]);
+    expect(await inBox(failed)).toBe(false);
+
+    await leave(tauri);
+    await comeBack(tauri, "granted");
+    await onPhone(tauri, `(phone.failing = "open_destination_directory", true)`);
+    await press(tauri, "Open folder");
+    await expect.poll(() => inBox(failed)).toBe(true);
+    expect(await calls(tauri)).toHaveLength(2);
+  }
+});
+
+test("find-nearby-device: an iPhone that refuses the local network says so and opens the settings of Dukto once", async ({
+  app,
+  tauri,
+}) => {
+  await app.open();
+  await openPhone(tauri, { platform: "ios", localNetworkDenied: true });
+  await expect.poll(() => shows(tauri, refused.title)).toBe(true);
+  expect(await shows(tauri, refused.hint)).toBe(true);
+  expect(await shows(tauri, "No devices found")).toBe(false);
+  await press(tauri, "Open settings");
+  await press(tauri, "Open settings");
+  expect(await calls(tauri)).toEqual(["open_app_settings"]);
+
+  const failed = "Could not complete the operation. Try again.";
+  expect(await shows(tauri, failed)).toBe(false);
+  await leave(tauri);
+  await comeBack(tauri, "granted");
+  await onPhone(tauri, `(phone.failing = "open_app_settings", true)`);
+  await press(tauri, "Open settings");
+  await expect.poll(() => shows(tauri, failed)).toBe(true);
+  await onPhone(tauri, `(phone.failing = "", true)`);
+  await press(tauri, "Open settings");
+  await expect.poll(() => shows(tauri, failed)).toBe(false);
+
+  // The person turned on Local Network and came back.
+  await onPhone(tauri, `(phone.emit("local-network:denied", false), true)`);
+  await expect.poll(() => shows(tauri, "No devices found")).toBe(true);
+  expect(await shows(tauri, refused.title)).toBe(false);
+  expect(await buttons(tauri, "Open settings")).toBe(0);
+  await onPhone(tauri, `(phone.emit("peer:found", ${JSON.stringify(nearby)}), true)`);
+  await expect.poll(() => shows(tauri, nearby.display_name)).toBe(true);
+});
+
+test("find-nearby-device: the message about the local network only takes the place of an empty list", async ({
+  app,
+  tauri,
+}) => {
+  const emit = (event: string, payload: unknown) =>
+    onPhone(tauri, `(phone.emit(${JSON.stringify(event)}, ${JSON.stringify(payload)}), true)`);
+  await app.open();
+  await openPhone(tauri, { platform: "ios" });
+  await expect.poll(() => shows(tauri, "No devices found")).toBe(true);
+  await emit("local-network:denied", true);
+  await expect.poll(() => shows(tauri, refused.title)).toBe(true);
+
+  await emit("peer:found", nearby);
+  await expect.poll(() => shows(tauri, nearby.display_name)).toBe(true);
+  expect(await shows(tauri, refused.title)).toBe(false);
+  await emit("peer:removed", `${nearby.device_id}._dukto._tcp.local.`);
+  await expect.poll(() => shows(tauri, refused.title)).toBe(true);
+
+  // A device that comes by invitation does not need the local network.
+  await emit("deep-link://new-url", ["dukto://connect#invitation"]);
+  await expect.poll(() => shows(tauri, "Internet device")).toBe(true);
+  expect(await shows(tauri, refused.title)).toBe(false);
+});
+
+test("find-nearby-device: no other system shows the message about the local network", async ({
+  app,
+  tauri,
+}) => {
+  await app.open();
+  await openPhone(tauri, { platform: "android", localNetworkDenied: true });
+  await expect.poll(() => shows(tauri, "No devices found")).toBe(true);
+  await onPhone(tauri, `(phone.emit("local-network:denied", true), true)`);
+  expect(await shows(tauri, refused.title)).toBe(false);
+  expect(await buttons(tauri, "Open settings")).toBe(0);
+});
+
+test("find-nearby-device: the message about the local network fits in a small iPhone", async ({
+  app,
+  tauri,
+}) => {
+  for (const width of [320, 375]) {
+    await app.open();
+    await openPhone(tauri, { platform: "ios", localNetworkDenied: true, width });
+    await expect.poll(() => buttons(tauri, "Open settings")).toBe(1);
+    const layout = await onPhone(
+      tauri,
+      `(() => {
+        const button = phone.button("Open settings")[0];
+        const { left, right, height } = button.getBoundingClientRect();
+        const { scrollWidth } = button.ownerDocument.documentElement;
+        return { inside: left >= 0 && right <= ${width}, tall: height >= 44, scrollWidth };
+      })()`,
+    );
+    expect(layout).toEqual({ inside: true, tall: true, scrollWidth: width });
+  }
 });
 
 test("allow-notifications-on-a-phone: the button opens the system settings, and the switch follows the answer", async ({

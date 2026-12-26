@@ -118,6 +118,10 @@ mod app_runner {
             commands::request_notification_permission,
             #[cfg(any(target_os = "android", target_os = "ios"))]
             commands::open_notification_settings,
+            #[cfg(target_os = "ios")]
+            commands::open_app_settings,
+            #[cfg(target_os = "ios")]
+            commands::local_network_denied,
             commands::resolve_file_metadata,
             commands::send_to_peer,
             commands::cancel_transfer,
@@ -155,6 +159,10 @@ mod app_runner {
             commands::request_notification_permission,
             #[cfg(any(target_os = "android", target_os = "ios"))]
             commands::open_notification_settings,
+            #[cfg(target_os = "ios")]
+            commands::open_app_settings,
+            #[cfg(target_os = "ios")]
+            commands::local_network_denied,
             commands::resolve_file_metadata,
             commands::send_to_peer,
             commands::cancel_transfer,
@@ -261,9 +269,15 @@ mod app_runner {
                 let (mdns_discovery, mut event_rx) = MdnsDiscovery::new(&device, bound_port)
                     .expect("failed to start mDNS discovery");
 
-                mdns_discovery
-                    .start_browsing()
-                    .expect("failed to start mDNS browsing");
+                #[cfg(target_os = "ios")]
+                let browsing = {
+                    let app = app.handle().clone();
+                    mdns_discovery
+                        .start_browsing(move || crate::platform::ios_app_state::is_active(&app))
+                };
+                #[cfg(not(target_os = "ios"))]
+                let browsing = mdns_discovery.start_browsing();
+                browsing.expect("failed to start mDNS browsing");
 
                 // Forward discovery events to frontend AND update AppState
                 let handle = app.handle().clone();
@@ -281,6 +295,14 @@ mod app_runner {
                                     .state::<AppState>()
                                     .remove_peer_by_fullname(&fullname);
                                 let _ = handle.emit("peer:removed", &fullname);
+                            }
+                            #[cfg(target_os = "ios")]
+                            Ok(DiscoveryEvent::LocalNetworkDenied(denied)) => {
+                                handle
+                                    .state::<AppState>()
+                                    .local_network_denied
+                                    .store(denied, std::sync::atomic::Ordering::Release);
+                                let _ = handle.emit("local-network:denied", denied);
                             }
                             Err(tokio::sync::broadcast::error::RecvError::Lagged(n)) => {
                                 tracing::warn!("Discovery events lagged by {}", n);

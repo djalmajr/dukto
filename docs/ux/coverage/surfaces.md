@@ -5,6 +5,7 @@ Every screen, dialog, and message that a person can reach. A new one needs a lin
 | Surface | Source | Flows |
 | --- | --- | --- |
 | Empty device list | `src/components/empty-state.tsx` | `find-nearby-device` |
+| Empty device list when iOS refuses the local network | `src/routes/-components/peers/peer-list.tsx` | `find-nearby-device` |
 | Device list and order | `src/routes/-components/peers/host-order.tsx` | `reorder-devices`, `reorder-with-the-keyboard` |
 | Message when the order cannot be saved | `src/routes/-components/peers/peer-list.tsx` | `reorder-devices` |
 | Device card, its collapsed state, and actions menu | `src/routes/-components/peers/peer-card.tsx` | `send-files-from-menu`, `send-with-the-keyboard`, `transfer-and-disconnect`, `collapse-a-device` |
@@ -32,6 +33,7 @@ Every screen, dialog, and message that a person can reach. A new one needs a lin
 | Notification permission of the system | `src/helpers/notification-permission.ts` | `allow-notifications-on-a-phone`, `receive-in-background-on-android` |
 | Files app opened from Dukto on a phone | `src-tauri/src/commands/mod.rs` | `open-the-received-files` |
 | Notification settings of the system, opened from Settings | `src-tauri/src/commands/mod.rs` | `allow-notifications-on-a-phone`, `receive-in-background-on-android` |
+| Settings of Dukto in iOS, opened from the empty list | `src-tauri/src/commands/mod.rs` | `find-nearby-device` |
 | Storage permission and pickers on Android | `src-tauri/android/DestinationPlugin.kt` | `allow-storage-on-android`, `change-the-destination-folder`, `send-from-phone-library` |
 | Old WebView dialog on Android | `src-tauri/android/WebViewCheck.kt` | `update-an-old-android-webview` |
 

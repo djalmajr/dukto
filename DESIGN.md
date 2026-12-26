@@ -52,6 +52,8 @@ The Android system bars follow the theme of the page, not the one of the system:
 
 The prototype's peers and files are examples. The product shows discovered peers and actual selected items.
 
+When iOS refuses the local network and the list is empty, the empty state changes its title and hint and shows an outlined Open settings button below them. The button opens the page of Dukto in the system settings. Only the answer of the system shows this message, never the time without devices, so it does not flash when Dukto opens. It leaves by itself when the person returns with the permission, and any device in the list, nearby or by invitation, takes its place. When the settings cannot open, a message says so below the button, which stays.
+
 ## Host-scoped actions
 
 Every file action belongs to a specific available host. The vertical ellipsis on that host contains Add files and Add folders. Do not add a global file-selection toolbar.
