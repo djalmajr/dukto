@@ -18,7 +18,7 @@ Someone who has files here and needs them on another device in the same room. Du
 
 - **Is my device there?** The other device is in the list without any setup.
 - **Is it going to the right place?** The files are clearly tied to one device before Send.
-- **Did it arrive?** "Sent" means that the other device has everything.
+- **Did it arrive?** "1 file sent" means that the other device has everything.
 - **What now?** A failure says why and offers a way to repeat without choosing the files again.
 
 ## Starting state of the device

@@ -775,3 +775,80 @@ test("the only answer to a request takes effect as soon as it returns", async ()
   expect(status("two")).toBeUndefined();
   expect(asking()).toBeUndefined();
 });
+
+/** Events of the native side with a list of items, and what the card knows about that list. */
+async function openStoreWithItems() {
+  const { store, emit } = await openStore();
+  const incoming = (transfer_id: string, item_count: number) =>
+    emit("transfer:incoming", {
+      transfer_id,
+      sender_device_id: `peer-${transfer_id}`,
+      item_count,
+      total_size: 30,
+    });
+  const items = (transfer_id: string, ...list: Array<[string, "File" | "Directory", number]>) =>
+    emit("transfer:progress", {
+      transfer_id,
+      bytes_sent: 0,
+      bytes_total: 30,
+      speed_bps: 0,
+      percent: 0,
+      items: list.map(([name, kind, item_count]) => ({
+        item_id: name,
+        name,
+        kind,
+        size_bytes: 10,
+        item_count,
+      })),
+    });
+  const partial = (id: string) => store.getPeerTransfers(`peer-${id}`)?.[0]?.itemsPartial;
+  return { store, emit, incoming, items, partial };
+}
+
+test("a receiver knows whether its list of items is whole", async () => {
+  const { store, emit, incoming, items, partial } = await openStoreWithItems();
+  // Without a list in the header, each item comes when its first byte does.
+  incoming("one-by-one", 3);
+  emit("transfer:accepted", "one-by-one");
+  expect(partial("one-by-one")).toBe(false);
+  items("one-by-one", ["a", "File", 1]);
+  expect(partial("one-by-one")).toBe(true);
+  items("one-by-one", ["b", "File", 1]);
+  expect(partial("one-by-one")).toBe(true);
+  // The same item again, with the name that it got on the disk.
+  items("one-by-one", ["b", "File", 1]);
+  expect(partial("one-by-one")).toBe(true);
+  items("one-by-one", ["c", "File", 1]);
+  expect(partial("one-by-one")).toBe(false);
+
+  // The failure and the end can come before the answer returns, or before the rest of the list.
+  incoming("failed", 3);
+  items("failed", ["a", "File", 1]);
+  emit("transfer:receive-error", { transfer_id: "failed", error: "connection lost" });
+  expect(partial("failed")).toBe(true);
+  incoming("late", 2);
+  emit("transfer:complete", { transfer_id: "late", items_received: 2, bytes_received: 30 });
+  items("late", ["a", "File", 1]);
+  expect(partial("late")).toBe(true);
+  items("late", ["b", "File", 1]);
+  expect(partial("late")).toBe(false);
+
+  // Progress without a known request has no total to compare with.
+  items("unknown", ["a", "File", 1]);
+  expect(store.getPeerTransfers("")?.find(({ id }) => id === "unknown")?.itemsPartial).toBe(true);
+});
+
+test("a folder stands for everything in it when the list is compared with the request", async () => {
+  const { emit, incoming, items, partial } = await openStoreWithItems();
+  incoming("whole", 5);
+  emit("transfer:accepted", "whole");
+  items("whole", ["a", "File", 1], ["photos", "Directory", 4]);
+  expect(partial("whole")).toBe(false);
+});
+
+test("a sender has the whole list from the start", async () => {
+  const { emit, items, partial } = await openStoreWithItems();
+  emit("transfer:send-started", { transfer_id: "send", peer_device_id: "peer-send" });
+  items("send", ["a", "File", 1], ["photos", "Directory", 4]);
+  expect(partial("send")).toBe(false);
+});

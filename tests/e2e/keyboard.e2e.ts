@@ -207,7 +207,7 @@ test("answer-with-the-keyboard: the end of a receive is announced", async ({
   await answer(tauri, screen.getByRole("dialog", "Incoming transfer"), "Accept", "Enter");
   await expectSent(sending);
 
-  await expect(screen.getByRole("status")).toHaveText("↓ Received");
+  await expect(screen.getByRole("status")).toHaveText("↓ 1 file received");
 });
 
 test("use-settings-with-the-keyboard: Tab reaches every control and Enter on Close closes the dialog", async ({
@@ -386,9 +386,9 @@ test("send-with-the-keyboard: the focus stays in the card when the used button l
 
   await addFiles();
   await screen.getByRole("button", "Send").press("Enter");
-  await expect(screen.getByRole("status")).toHaveText("↑ Sent", { timeout: 15_000 });
+  await expect(screen.getByRole("status")).toHaveText("↑ 2 files sent", { timeout: 15_000 });
   await expect(actions).toBeFocused();
-  await screen.getByRole("button", "Dismiss transfer").press("Enter");
+  await screen.getByRole("button", "Dismiss").press("Enter");
   await expect(actions).toBeFocused();
 });
 

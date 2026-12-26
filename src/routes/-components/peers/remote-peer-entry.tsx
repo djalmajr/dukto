@@ -42,6 +42,7 @@ import CarbonCircleDash from "~icons/carbon/circle-dash";
 import CarbonCopy from "~icons/carbon/copy";
 import CarbonDirectLink from "~icons/carbon/direct-link";
 import CarbonShare from "~icons/carbon/share";
+import { openCard } from "./card-state";
 import { forgetTransfers } from "./forget-transfers";
 import PeerCard, { type TransferSlot } from "./peer-card";
 import RemoteSessionStatus from "./remote-session-status";
@@ -65,6 +66,7 @@ interface RemotePeerEntryProps {
   getTransfers?: (peerId: string) => TransferSlot[] | undefined;
   onAbortTransfer?: (transferId: string) => void;
   onDismissTransfer?: (transferId: string) => void;
+  onOpenFolder?: () => Promise<void>;
 }
 
 function RemotePeerEntry(props: RemotePeerEntryProps) {
@@ -261,6 +263,8 @@ function RemotePeerEntry(props: RemotePeerEntryProps) {
       const fresh = picked.filter((file) => !currentPaths.has(file.path));
       releaseFiles(picked.filter((file) => currentPaths.has(file.path)));
       setSelectedFiles((files) => [...files, ...fresh]);
+      const peer = remotePeer();
+      if (peer && picked.length > 0) openCard(peer.device_id);
     } catch (reason) {
       setError(String(reason));
     } finally {
@@ -687,6 +691,7 @@ function RemotePeerEntry(props: RemotePeerEntryProps) {
             onDisconnect={isConnected() ? () => void disconnect() : undefined}
             onAbortTransfer={props.onAbortTransfer}
             onDismissTransfer={props.onDismissTransfer}
+            onOpenFolder={props.onOpenFolder}
             onRetryTransfer={
               session()?.can_send && session()?.status.state === "ready"
                 ? (id) => void retryTransfer(id)

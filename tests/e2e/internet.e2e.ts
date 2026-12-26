@@ -230,7 +230,7 @@ test("transfer-and-disconnect: the card leaves when the other person disconnects
 }) => {
   await connect(tauri, screen);
   await receiveFile(tauri, screen);
-  await screen.getByRole("button", "Dismiss transfer").focus();
+  await screen.getByRole("button", "Dismiss").focus();
 
   await update(tauri, "disconnected");
 
@@ -272,6 +272,35 @@ test("lose-the-internet-connection: the card with a transfer stays and the messa
   await expect(screen.getByText("Connection lost.")).toBeVisible();
   await expect(screen.getByText("↓ Received")).toBeVisible();
   await expect(card(screen)).toBeDisabled();
+});
+
+test("collapse-a-device: the internet card opens for new files and stays collapsed without its connection", async ({
+  screen,
+  tauri,
+}) => {
+  await connect(tauri, screen);
+  await receiveFile(tauri, screen);
+  const toggle = screen.getByRole("button", "Transfers with Far device (far)");
+  const dismiss = screen.getByRole("button", "Dismiss: Received");
+  await toggle.press("Enter");
+  await expect(screen.getByRole("button", "Dismiss")).toBeHidden();
+
+  const file = { name: "notes.txt", path: "/chosen/notes.txt", size: 4, is_dir: false };
+  await answerWith(tauri, encodeURIComponent("plugin:dialog|open"), { value: [file.path] });
+  await answerWith(tauri, "resolve_file_metadata", { value: [file] });
+  await card(screen).press("Enter");
+  await screen.getByRole("menuitem", "Add files").press("Enter");
+  await expect(screen.getByRole("button", "Send")).toBeVisible();
+  // The chosen files have a Cancel, so the transfer gives its name.
+  await expect(dismiss).toBeVisible();
+
+  await toggle.press("Enter");
+  await expect(dismiss).toBeHidden();
+  await update(tauri, "failed");
+  await expect(card(screen)).toBeDisabled();
+  await expect(screen.getByText("↓ Received")).toBeVisible();
+  await expect(dismiss).toBeHidden();
+  await expect(screen.getByRole("button", "Dismiss")).toBeHidden();
 });
 
 test("join-by-link: a spent invitation leaves the field, and a network error keeps it", async ({

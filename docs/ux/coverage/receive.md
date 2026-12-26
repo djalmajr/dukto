@@ -28,6 +28,11 @@ See [how to read this map](README.md).
 | C9 | test | e2e | `tests/e2e/receive.e2e.ts` | `accept-a-transfer: a long name of the sender is shown whole` |  |
 | C10 | test | e2e | `tests/e2e/double-tap.e2e.ts` | `accept-a-transfer: the second half of a double tap on Accept does not press what was behind the dialog` | With Settings behind, and events that the page creates |
 | C10 | test | unit | `src/components/ui/press-guard.test.ts` | `a press after 300 ms works the first time` |  |
+| C11 | test | e2e | `tests/e2e/transfer-boxes.e2e.ts` | `accept-a-transfer: the last one that ended stays open, and Dismiss all takes only what finished` |  |
+| C11 | test | unit | `src/routes/-components/peers/card-state.test.ts` | `a transfer that completes leaves alone what the person changed and what has the focus` |  |
+| C12 | test | e2e | `tests/e2e/transfer-boxes.e2e.ts` | `accept-a-transfer: the last one that ended stays open, and Dismiss all takes only what finished` |  |
+| C13 | test | e2e | `tests/e2e/transfer-boxes.e2e.ts` | `accept-a-transfer: a list that comes one item at a time is counted once it is whole` | With events that the test creates |
+| C13 | test | unit | `src/routes/-stores/transfers.test.ts` | `a receiver knows whether its list of items is whole` |  |
 
 ## reject-a-transfer
 
@@ -127,6 +132,10 @@ See [how to read this map](README.md).
 | C7 | test | rust | `src-tauri/tests/abandoned_partial_files.rs` | `an_accepted_transfer_removes_old_partial_files_from_each_folder_it_writes_to` |  |
 | C7 | test | rust | `src-tauri/tests/abandoned_partial_files.rs` | `a_recent_partial_file_stays` |  |
 | C7 | test | rust | `src-tauri/tests/abandoned_partial_files.rs` | `an_old_file_with_a_similar_name_stays` |  |
+| C8 | test | e2e | `tests/e2e/transfer-boxes.e2e.ts` | `accept-a-transfer: the last one that ended stays open, and Dismiss all takes only what finished` | The box opens |
+| C8 | test | e2e | `tests/e2e/transfer-boxes.e2e.ts` | `send-to-several-devices: each transfer is a box with its own files, numbers, and actions` | The files |
+| C8 | test | e2e | `tests/e2e/transfer-boxes.e2e.ts` | `stop-or-lose-a-receive: a failed box opens although the system kept the release of the mouse` | With events that the page creates |
+| C8 | gap | e2e |  |  | Move the real window during a transfer that fails. |
 
 ## allow-storage-on-android
 
@@ -150,3 +159,5 @@ See [how to read this map](README.md).
 | C2 | gap | rust |  |  | Call open_destination_directory with a missing folder. |
 | C2 | gap | e2e |  |  | Read the message and wait for it to leave. |
 | C3 | gap | e2e |  |  | Open the app with a phone platform. |
+| C4 | test | e2e | `tests/e2e/transfer-boxes.e2e.ts` | `open-the-received-files: Open folder is in the box, which says when it fails` | With an answer that the test plants, so no file manager opens |
+| C4 | gap | e2e |  |  | Open the folder on a real phone. |

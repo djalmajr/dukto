@@ -4,12 +4,14 @@ import { Show, createEffect, createMemo, createSignal, untrack } from "solid-js"
 import ErrorDisplay from "~/components/error-display";
 import { t } from "~/helpers/i18n";
 import { nativeErrorKey } from "~/helpers/native-error";
+import { openDestinationDirectory } from "~/helpers/open-destination-directory";
 import {
   pickSendItems,
   supportsFolderSelection,
   supportsMediaSelection,
 } from "~/helpers/send-item-picker";
 import { releaseSelectedFiles, resolveFileMetadata, sendToPeer } from "~/helpers/tauri";
+import { openCard } from "~/routes/-components/peers/card-state";
 import PeerList from "~/routes/-components/peers/peer-list";
 import DropZone from "~/routes/-components/transfers/drop-zone";
 import IncomingRequestDialog, {
@@ -59,11 +61,17 @@ function HomePage() {
     });
   }
 
+  /** A collapsed card hides Send. */
+  function showSelection(hostId: string) {
+    if (selection.files(hostId).length > 0) openCard(hostId);
+  }
+
   async function addPaths(hostId: string, paths: string[], revision = selection.revision(hostId)) {
     if (!peers[hostId]) return;
     try {
       const discarded = await selection.add(hostId, paths, revision);
       releaseFiles(discarded);
+      showSelection(hostId);
     } catch (e) {
       if (revision === selection.revision(hostId)) setError(String(e));
     }
@@ -76,7 +84,9 @@ function HomePage() {
     setPicking(true);
     try {
       const selected = await pickSendItems(currentPlatform, directory, media);
-      if (selected) releaseFiles(selection.addResolved(hostId, selected, revision));
+      if (!selected) return;
+      releaseFiles(selection.addResolved(hostId, selected, revision));
+      if (selected.length > 0) showSelection(hostId);
     } catch (e) {
       if (revision === selection.revision(hostId)) setError(String(e));
     } finally {
@@ -200,6 +210,7 @@ function HomePage() {
             onAbortTransfer={(id) => abortTransfer(id)}
             onDismissTransfer={(id) => dismissPeerTransfer(id)}
             onRetryTransfer={(peer, id) => void handleRetry(peer, id)}
+            onOpenFolder={openDestinationDirectory}
           />
           <IncomingRequestDialog
             request={incomingData()}
