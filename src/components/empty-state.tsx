@@ -1,8 +1,11 @@
+import type { JSX } from "solid-js";
 import PlatformIcon from "~/components/platform-icon";
 
 interface EmptyStateProps {
   title: string;
   description?: string;
+  /** What the person can do about it, below the texts. */
+  children?: JSX.Element;
 }
 
 function EmptyState(props: EmptyStateProps) {
@@ -24,6 +27,7 @@ function EmptyState(props: EmptyStateProps) {
           <p class="text-sm leading-5 text-muted-foreground">{props.description}</p>
         )}
       </div>
+      {props.children}
     </div>
   );
 }

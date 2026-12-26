@@ -44,6 +44,8 @@
   "keepOpenDescription": "El sistema pausa las apps que no están en pantalla.",
   "noDevices": "No se encontraron dispositivos",
   "noDevicesHint": "Asegúrese de que otros dispositivos estén ejecutando Dukto en la misma red",
+  "localNetworkDenied": "Permite el acceso a la red local",
+  "localNetworkDeniedHint": "El sistema impide que Dukto encuentre dispositivos. Activa Red local en Ajustes.",
   "received": "Recibido",
   "receiving": "Recibiendo...",
   "noAnswer": "Sin respuesta del otro dispositivo...",

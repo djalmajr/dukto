@@ -165,4 +165,6 @@ See [how to read this map](README.md).
 | C6 | test | unit | `src/helpers/open-once.test.ts` | `a double tap opens one screen, before and after the system answers` |  |
 | C6 | test | unit | `src/helpers/open-once.test.ts` | `a tap that arrives while the page is leaving opens nothing, however slow the phone` |  |
 | C7 | test | e2e | `tests/e2e/transfer-boxes.e2e.ts` | `open-the-received-files: Open folder is in the box, which says when it fails` | With an answer that the test plants, so no file manager opens |
+| C7 | test | unit | `src/helpers/open-destination-directory.test.ts` | `a phone opens the folder once on a double tap, and a computer opens it on every click` | Only the calls |
+| C7 | test | e2e | `tests/e2e/phone.e2e.ts` | `open-the-received-files: on a phone, a double tap on Open folder of a box opens it once, and the box says when it fails` | In the page of a phone, with a simulated native side |
 | C7 | gap | e2e |  |  | Open the folder from the box on a real phone. |

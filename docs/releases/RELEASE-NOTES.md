@@ -5,6 +5,7 @@
 - See "The other device disconnected." when the person there ends an internet connection, if that device also has this version. Before, it looked like a lost connection.
 - On a phone, open the folder with the received files from the header of Dukto.
 - On a phone that does not allow notifications, go from Settings to the notification settings of the system. When you return with them allowed, the option that you tried goes on.
+- On an iPhone or iPad that does not let Dukto use the local network, the empty list says so and has a button that opens the settings. When you return with Local Network on, your devices appear.
 - On Android, read the time, the battery, and the navigation buttons when Dukto and the phone use different themes. With the System theme, Dukto also changes at once with the phone.
 - Fixed: on Android, Dukto could close by itself when it took more than 10 seconds to open.
 - Fixed: on Windows for ARM processors, the installer could fail when Dukto was open.

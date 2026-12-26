@@ -1,9 +1,13 @@
 import { type JSX, Show, createSignal } from "solid-js";
 import EmptyState from "~/components/empty-state";
+import { Button } from "~/components/ui/button";
 import { t } from "~/helpers/i18n";
+import { createOpenOnce } from "~/helpers/open-once";
+import { openAppSettings } from "~/helpers/tauri";
 import type { TransferSlot } from "~/routes/-components/peers/peer-card";
 import PeerCard from "~/routes/-components/peers/peer-card";
 import { getUndiscoveredTransferPeers } from "~/routes/-stores/transfers";
+import { localNetworkDenied } from "~/stores/local-network";
 import { type PeerIdentity, type PeerInfo, peers } from "~/stores/peers";
 import { formatDeviceHostname } from "~/utils/device-hostname";
 
@@ -26,6 +30,33 @@ interface PeerListProps {
   onDismissTransfer?: (transferId: string) => void;
   onRetryTransfer?: (peer: PeerInfo, transferId: string) => void;
   onOpenFolder?: () => Promise<unknown>;
+}
+
+/** iOS asks only once, so after a refusal only its settings can let Dukto find devices. */
+function LocalNetworkDenied() {
+  const [failed, setFailed] = createSignal(false);
+  const openSettings = createOpenOnce(openAppSettings);
+
+  async function handleOpen() {
+    try {
+      if (await openSettings()) setFailed(false);
+    } catch {
+      setFailed(true);
+    }
+  }
+
+  return (
+    <EmptyState title={t("localNetworkDenied")} description={t("localNetworkDeniedHint")}>
+      <Button variant="outline" onClick={() => void handleOpen()}>
+        {t("openSystemSettings")}
+      </Button>
+      <Show when={failed()}>
+        <p role="alert" class="text-xs text-error-foreground">
+          {t("operationFailed")}
+        </p>
+      </Show>
+    </EmptyState>
+  );
 }
 
 function PeerList(props: PeerListProps) {
@@ -78,7 +109,12 @@ function PeerList(props: PeerListProps) {
         when={peerEntries().length > 0 || remotePeerConnected()}
         fallback={
           <div class="flex flex-1 items-center justify-center">
-            <EmptyState title={t("noDevices")} description={t("noDevicesHint")} />
+            <Show
+              when={localNetworkDenied()}
+              fallback={<EmptyState title={t("noDevices")} description={t("noDevicesHint")} />}
+            >
+              <LocalNetworkDenied />
+            </Show>
           </div>
         }
       >

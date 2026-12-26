@@ -19,6 +19,24 @@ See [how to read this map](README.md).
 | C5 | test | unit | `src/utils/device-hostname.test.ts` | `hides the mDNS local suffix from user-visible device names` |  |
 | C5 | test | contract | `src/routes/-components/peers/peer-card-hostname-contract.test.ts` | `formats the visible hostname instead of exposing the mDNS suffix` |  |
 | C6 | gap | tear-model-rust |  |  | Drive DiscoveryState with several aliases, interfaces, and the removal grace period. |
+| C7 | test | rust | `src-tauri/src/discovery/mdns_ios.rs` | `an_empty_network_or_another_failure_is_not_a_refusal` | Runs on macOS |
+| C7 | test | rust | `src-tauri/src/discovery/mdns_ios.rs` | `the_open_question_of_the_system_is_not_a_refusal` | Runs on macOS, with a simulated refusal and app state |
+| C7 | test | rust | `src-tauri/src/discovery/mdns_ios.rs` | `a_refusal_that_arrives_after_the_question_closes_does_not_count` | Runs on macOS, with a simulated refusal and app state |
+| C7 | test | unit | `src/stores/local-network.test.ts` | `a page that opens after the refusal reads it, and the permission takes it away` |  |
+| C7 | test | unit | `src/stores/local-network.test.ts` | `a change that arrives during the reading wins over the older value` |  |
+| C7 | test | unit | `src/stores/local-network.test.ts` | `without a refusal, or on another system, there is no warning` |  |
+| C7 | test | e2e | `tests/e2e/phone.e2e.ts` | `find-nearby-device: an iPhone that refuses the local network says so and opens the settings of Dukto once` | In the page of a phone, with a simulated native side |
+| C7 | test | e2e | `tests/e2e/phone.e2e.ts` | `find-nearby-device: no other system shows the message about the local network` | In the page of a phone, with a simulated native side |
+| C7 | test | e2e | `tests/e2e/phone.e2e.ts` | `find-nearby-device: the message about the local network fits in a small iPhone` | In the page of a phone, with a simulated native side |
+| C7 | gap | e2e |  |  | On a real iPhone, leave the question of the system open, and then refuse the permission. |
+| C8 | test | e2e | `tests/e2e/phone.e2e.ts` | `find-nearby-device: an iPhone that refuses the local network says so and opens the settings of Dukto once` | In the page of a phone, with a simulated native side |
+| C8 | gap | e2e |  |  | See which page iOS opens on a real iPhone. |
+| C9 | test | rust | `src-tauri/src/discovery/mdns_ios.rs` | `devices_come_back_when_the_person_allows_the_local_network` | Runs on macOS, with a simulated refusal |
+| C9 | test | rust | `src-tauri/src/discovery/mdns_ios.rs` | `the_warning_leaves_without_any_device_on_the_network` | Runs on macOS, with a simulated refusal |
+| C9 | test | rust | `src-tauri/src/discovery/mdns_ios.rs` | `this_device_is_announced_when_the_person_allows_the_local_network` | Runs on macOS, with a simulated refusal |
+| C9 | test | e2e | `tests/e2e/phone.e2e.ts` | `find-nearby-device: an iPhone that refuses the local network says so and opens the settings of Dukto once` | In the page of a phone, with a simulated native side |
+| C9 | gap | e2e |  |  | Allow the local network in Settings on a real iPhone and come back. |
+| C10 | test | e2e | `tests/e2e/phone.e2e.ts` | `find-nearby-device: the message about the local network only takes the place of an empty list` | In the page of a phone, with a simulated native side |
 
 ## reorder-devices
 

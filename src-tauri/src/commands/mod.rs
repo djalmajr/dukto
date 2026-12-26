@@ -107,6 +107,22 @@ pub async fn open_notification_settings(app_handle: tauri::AppHandle) -> Result<
     return crate::platform::ios_screens::open_notification_settings(&app_handle).await;
 }
 
+/// Opens the page of Dukto in the settings of the system.
+#[cfg(target_os = "ios")]
+#[tauri::command]
+pub async fn open_app_settings(app_handle: tauri::AppHandle) -> Result<(), String> {
+    crate::platform::ios_screens::open_app_settings(&app_handle).await
+}
+
+/// Whether iOS keeps Dukto out of the local network. `local-network:denied` says when it changes.
+#[cfg(target_os = "ios")]
+#[tauri::command]
+pub fn local_network_denied(state: State<'_, AppState>) -> bool {
+    state
+        .local_network_denied
+        .load(std::sync::atomic::Ordering::Acquire)
+}
+
 #[derive(Clone, Serialize)]
 pub struct DestinationSelectionEvent {
     path: Option<String>,

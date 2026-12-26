@@ -5,6 +5,16 @@ export async function getPeers(): Promise<PeerInfo[]> {
   return invoke<PeerInfo[]>("get_peers");
 }
 
+/** Only iOS has the command. */
+export async function getLocalNetworkDenied(): Promise<boolean> {
+  return invoke<boolean>("local_network_denied");
+}
+
+/** Opens the page of Dukto in the settings of the system. Only iOS has the command. */
+export async function openAppSettings(): Promise<void> {
+  return invoke("open_app_settings");
+}
+
 export interface DeviceIdentity {
   device_id: string;
   display_name: string;

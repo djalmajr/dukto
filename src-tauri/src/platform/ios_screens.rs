@@ -9,7 +9,7 @@ fn files_app_url(folder: &Path) -> Option<String> {
 }
 
 #[cfg(target_os = "ios")]
-pub use ios::{open_folder, open_notification_settings};
+pub use ios::{open_app_settings, open_folder, open_notification_settings};
 
 #[cfg(target_os = "ios")]
 mod ios {
@@ -32,11 +32,20 @@ mod ios {
     pub async fn open_notification_settings(app: &AppHandle) -> Result<(), String> {
         open(app, || {
             notification_settings_url()
-                // SAFETY: UIKit sets this constant when it loads, on every iOS version.
-                .unwrap_or(unsafe { UIApplicationOpenSettingsURLString })
+                .unwrap_or_else(app_settings_url)
                 .to_string()
         })
         .await
+    }
+
+    /// The page of Dukto in Settings, which has the Local Network switch.
+    pub async fn open_app_settings(app: &AppHandle) -> Result<(), String> {
+        open(app, || app_settings_url().to_string()).await
+    }
+
+    fn app_settings_url() -> &'static NSString {
+        // SAFETY: UIKit sets this constant when it loads, on every iOS version.
+        unsafe { UIApplicationOpenSettingsURLString }
     }
 
     /// The constant exists since iOS 15.4. Linking to it would stop Dukto from opening on an older
