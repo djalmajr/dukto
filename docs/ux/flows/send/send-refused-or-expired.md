@@ -30,3 +30,4 @@ The sender knows that no file was delivered and can repeat or dismiss.
 - **C2** No answer for 60 seconds has the same result as a refusal.
 - **C3** Try again sends the same files to the same device, in an open box that replaces the failed one.
 - **C4** A failed transfer has a red border and red text with enough contrast.
+- **C5** The second half of a double tap on Dismiss does nothing to the transfer that takes its place.

@@ -49,7 +49,7 @@ See [how to read this map](README.md).
 | C3 | test | e2e | `tests/e2e/transfer-boxes.e2e.ts` | `collapse-a-device: the header says what happens, and only the person opens it` |  |
 | C4 | test | e2e | `tests/e2e/transfer-boxes.e2e.ts` | `collapse-a-device: the card opens when files are added, to show Send` |  |
 | C4 | test | e2e | `tests/e2e/internet.e2e.ts` | `collapse-a-device: the internet card opens for new files and stays collapsed without its connection` | Over the internet |
-| C4 | gap | e2e |  |  | Drop a file on a collapsed card. |
+| C4 | test | e2e | `tests/e2e/transfer-boxes.e2e.ts` | `collapse-a-device: the card opens when files are dropped on it, to show Send` | With the event of the system, not a real drag |
 | C5 | test | e2e | `tests/e2e/transfer-boxes.e2e.ts` | `collapse-a-device: the header says what happens, and only the person opens it` |  |
 | C5 | test | e2e | `tests/e2e/transfer-boxes.e2e.ts` | `collapse-a-device: the arrow takes the focus, does not reorder, and starts again without transfers` | Starting again |
 | C6 | test | e2e | `tests/e2e/transfer-boxes.e2e.ts` | `collapse-a-device: the arrow takes the focus, does not reorder, and starts again without transfers` | The focus and the arrow keys |

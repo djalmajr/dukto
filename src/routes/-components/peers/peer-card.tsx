@@ -67,6 +67,8 @@ export interface TransferSlot {
   currentItemName?: string;
   itemNames?: string[];
   items?: TransferItemSlot[];
+  /** More items may still come, so their number is not the total. */
+  itemsPartial?: boolean;
   retryable?: boolean;
 }
 
@@ -545,6 +547,7 @@ function PeerCard(props: PeerCardProps) {
   return (
     <div
       ref={card}
+      data-device-card
       data-peer-id={props.dropTargetEnabled === false ? undefined : props.peer.device_id}
       class="relative shrink-0 overflow-hidden rounded-xl border shadow-card transition-colors"
       classList={{

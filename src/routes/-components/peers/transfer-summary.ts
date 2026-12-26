@@ -10,7 +10,8 @@ export function transferText(slot: TransferSlot): string {
   if (slot.status === "waiting_approval") return t("waitingForApproval");
   if (slot.status === "active" && slot.silent) return t("noAnswer");
   const items = slot.items ?? [];
-  const count = items.length;
+  // Until the list is whole, its length would be a wrong total and change with each item.
+  const count = slot.itemsPartial ? 0 : items.length;
   const noun = items.some((item) => item.kind === "Directory") ? "Items" : "Files";
   if (slot.status === "active") {
     if (count === 0) return t(sends ? "sending" : "receiving");
@@ -21,7 +22,8 @@ export function transferText(slot: TransferSlot): string {
     return t(`all${noun}${sends ? "Sent" : "Received"}`, { count });
   }
   const done = items.filter((item) => item.completed).length;
-  if (done === 0) return t("failed");
+  // With every item done, only the end of the transfer failed, and "2 of 2" would look like a success.
+  if (count === 0 || done === 0 || done === count) return t("failed");
   return t(`some${noun}${sends ? "Sent" : "Received"}`, { count, done });
 }
 

@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { type Screen, expect } from "e2e";
 import type { TauriFixtures } from "e2e-tauri";
 import { pressTab, test } from "./fixtures.ts";
@@ -42,16 +45,29 @@ function transfer(tauri: Tauri, id: string, items: Item[]) {
     speed_bps: 2 * MB,
     percent: total > 0 ? (sent / total) * 100 : 0,
   });
+  const request = async () => {
+    await tauri.emit("transfer:incoming", {
+      transfer_id: id,
+      sender_device_id: peer.device_id,
+      sender: peer,
+      item_count: items.length,
+      total_size: total,
+    });
+    await tauri.emit("transfer:accepted", id);
+  };
   return {
+    /** Accepts a request without a list, whose items come one by one with `begin`. */
+    receiveWithoutList: async () => {
+      await request();
+      await tauri.emit("transfer:progress", at(0));
+    },
+    begin: (name: string, sent: number) =>
+      tauri.emit("transfer:progress", {
+        ...at(sent),
+        items: descriptors.filter((item) => item.name === name),
+      }),
     receive: async () => {
-      await tauri.emit("transfer:incoming", {
-        transfer_id: id,
-        sender_device_id: peer.device_id,
-        sender: peer,
-        item_count: items.length,
-        total_size: total,
-      });
-      await tauri.emit("transfer:accepted", id);
+      await request();
       await tauri.emit("transfer:progress", { ...at(0), items: descriptors });
     },
     send: async () => {
@@ -305,6 +321,88 @@ test("send-with-the-keyboard: the focus goes to the summary of a transfer that e
   await expect(summaryOfOne).toBeFocused();
 });
 
+test("accept-a-transfer: a list that comes one item at a time is counted once it is whole", async ({
+  app,
+  screen,
+  tauri,
+}) => {
+  await openWithPeer(app, tauri, screen);
+  const whole = transfer(tauri, "whole", files("a.jpg", "b.jpg", "c.jpg"));
+  await whole.receiveWithoutList();
+  await expect.poll(() => boxes(tauri)).toEqual(["whole | ↓ Receiving... | open"]);
+  // What a screen reader hears.
+  await tauri.evalJs(`(() => {
+    const title = document.querySelector("[data-transfer-id=whole] output");
+    window.e2eHeard = [];
+    new MutationObserver(() => {
+      if (window.e2eHeard.at(-1) !== title.innerText) window.e2eHeard.push(title.innerText);
+    }).observe(title, { characterData: true, childList: true, subtree: true });
+    return true;
+  })()`);
+  await whole.begin("a.jpg", 0);
+  await whole.progress(2 * MB, "a.jpg", 2 * MB, true);
+  await whole.begin("b.jpg", 2 * MB);
+  await expect
+    .poll(() => content(tauri, "whole"))
+    .toMatchObject({ items: ["a.jpg 2.0 MB 100 ✓", "b.jpg Waiting 0"] });
+  expect(await boxes(tauri)).toEqual(["whole | ↓ Receiving... | open"]);
+  await screen.getByRole("button", arrow).press("Enter");
+  await expect.poll(() => summary(tauri)).toEqual(["↓ Receiving... · 33%", "↓ Receiving..."]);
+  await screen.getByRole("button", arrow).press("Enter");
+  expect(await tauri.evalJs("window.e2eHeard")).toEqual([]);
+  await whole.begin("c.jpg", 4 * MB);
+  await expect.poll(() => boxes(tauri)).toEqual(["whole | ↓ Receiving 3 files | open"]);
+
+  const lost = transfer(tauri, "lost", files("d.jpg", "e.jpg", "f.jpg"));
+  await lost.receiveWithoutList();
+  await lost.begin("d.jpg", 0);
+  await lost.progress(2 * MB, "d.jpg", 2 * MB, true);
+  await lost.begin("e.jpg", 2 * MB);
+  await lost.receiveFailed();
+  await expect.poll(() => boxes(tauri)).toContain("lost | ↓ Failed | open");
+  expect(await content(tauri, "lost")).toMatchObject({
+    items: ["d.jpg 2.0 MB 100 ✓", "e.jpg Not received 0"],
+  });
+});
+
+test("stop-or-lose-a-receive: a failed box opens although the system kept the release of the mouse", async ({
+  app,
+  screen,
+  tauri,
+}) => {
+  await openWithPeer(app, tauri, screen);
+  const one = transfer(tauri, "one", files("a.jpg"));
+  await one.receive();
+  await screen.getByRole("button", "Receiving 1 file").press("Enter");
+  await expect.poll(() => boxes(tauri)).toEqual(["one | ↓ Receiving 1 file | closed"]);
+  // With an ID of its own, because the browser moves the real mouse, without a button, by itself.
+  const mouse = (selector: string, type: string, buttons: number) =>
+    tauri.evalJs(`(() => {
+      document.querySelector(${JSON.stringify(selector)}).dispatchEvent(new PointerEvent(
+        ${JSON.stringify(type)}, { bubbles: true, buttons: ${buttons}, pointerId: 8, pointerType: "mouse" }));
+      return true;
+    })()`);
+
+  // On the card, nothing opens until the mouse moves without a button.
+  await waitForNextTap(tauri); // The request was a dialog, which has just closed.
+  await mouse("[data-transfer-toggle]", "pointerdown", 1);
+  await one.receiveFailed();
+  await expect.poll(() => boxes(tauri)).toEqual(["one | ↓ Failed | closed"]);
+  await waitForNextTap(tauri);
+  expect(await boxes(tauri)).toEqual(["one | ↓ Failed | closed"]);
+  await mouse("header", "pointermove", 0);
+  await expect.poll(() => boxes(tauri)).toEqual(["one | ↓ Failed | open"]);
+
+  // The title bar moves the window, and does not hold the boxes at all.
+  const two = transfer(tauri, "two", files("b.jpg"));
+  await two.receive();
+  await screen.getByRole("button", "Receiving 1 file, b.jpg").press("Enter");
+  await waitForNextTap(tauri);
+  await mouse("header", "pointerdown", 1);
+  await two.receiveFailed();
+  await expect.poll(() => boxes(tauri)).toContain("two | ↓ Failed | open");
+});
+
 test("open-the-received-files: Open folder is in the box, which says when it fails", async ({
   app,
   screen,
@@ -382,6 +480,45 @@ test("cancel-a-send: a transfer that ends under the finger does not turn the tap
   await waitForNextTap(tauri);
   await screen.getByRole("button", "Dismiss: 1 file received, older.jpg").tap();
   await expect.poll(() => boxes(tauri)).toEqual(["newer | ↓ 1 file received | closed"]);
+});
+
+test("send-refused-or-expired: a double tap on Dismiss does not act on the box that takes its place", async ({
+  app,
+  screen,
+  tauri,
+}) => {
+  await openWithPeer(app, tauri, screen);
+  for (const id of ["one", "two"]) {
+    const failed = transfer(tauri, id, files(`${id}.jpg`));
+    await failed.receive();
+    await failed.receiveFailed();
+  }
+  await expect.poll(() => boxes(tauri)).toEqual(["two | ↓ Failed | open", "one | ↓ Failed | open"]);
+  await waitForNextTap(tauri);
+
+  // Two taps of the engine can be too far apart, so the page creates them at one point.
+  const under = await tauri.evalJs(`(() => {
+    const { x, y, width, height } = document
+      .querySelector("[data-transfer-id=two] [data-transfer-dismiss]").getBoundingClientRect();
+    const at = { clientX: x + width / 2, clientY: y + height / 2 };
+    const target = () => document.elementFromPoint(at.clientX, at.clientY);
+    const tap = () => {
+      for (const type of ["pointerdown", "pointerup", "click"])
+        target().dispatchEvent(new PointerEvent(type,
+          { ...at, bubbles: true, cancelable: true, detail: 1, pointerId: 7, pointerType: "touch" }));
+    };
+    tap();
+    const next = target().closest("[data-transfer-id]")?.dataset.transferId;
+    const button = target().closest("button")?.innerText;
+    tap();
+    return [next, button];
+  })()`);
+  expect(under).toEqual(["one", "Dismiss"]);
+
+  await expect.poll(() => boxes(tauri)).toEqual(["one | ↓ Failed | open"]);
+  await waitForNextTap(tauri);
+  await screen.getByRole("button", "Dismiss").tap();
+  await expect.poll(() => boxes(tauri)).toEqual([]);
 });
 
 test("send-refused-or-expired: Try again puts an open box on top in place of the failed one", async ({
@@ -532,4 +669,40 @@ test("collapse-a-device: the card opens when files are added, to show Send", asy
 
   await expect(screen.getByRole("button", "Send")).toBeVisible();
   await expect.poll(() => boxes(tauri)).toEqual(["one | ↑ Waiting for confirmation... | open"]);
+});
+
+test("collapse-a-device: the card opens when files are dropped on it, to show Send", async ({
+  app,
+  receiver,
+  screen,
+  tauri,
+}) => {
+  const directory = mkdtempSync(path.join(tmpdir(), "dukto-e2e-"));
+  try {
+    const file = path.join(directory, "dropped.txt");
+    writeFileSync(file, "test");
+    await app.open();
+    await receiver.offer(["notes.txt"]);
+    await tauri.emit("transfer:send-started", {
+      transfer_id: "one",
+      peer_device_id: "test-receiver",
+    });
+    await screen.getByRole("button", "Transfers with Test receiver (test)").press("Enter");
+    await expect.poll(() => boxes(tauri)).toEqual([]);
+    await expect(screen.getByRole("button", "Send")).toBeHidden();
+
+    // The event of the system, in the pixels that it uses: those of the page on macOS.
+    const position = await tauri.evalJs(`(() => {
+      const card = document.querySelector("[data-peer-id=test-receiver]").getBoundingClientRect();
+      const scale = navigator.platform.startsWith("Mac") ? 1 : window.devicePixelRatio;
+      return { x: (card.left + card.width / 2) * scale, y: (card.top + card.height / 2) * scale };
+    })()`);
+    await tauri.emit("tauri://drag-drop", { paths: [file], position });
+
+    await expect(screen.getByRole("button", "Send")).toBeVisible();
+    await expect(screen.getByRole("button", "Remove dropped.txt")).toBeVisible();
+    await expect.poll(() => boxes(tauri)).toEqual(["one | ↑ Waiting for confirmation... | open"]);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 });

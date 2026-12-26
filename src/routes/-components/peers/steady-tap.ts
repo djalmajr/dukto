@@ -9,37 +9,50 @@ const ON_ITS_WAY_MS = 300;
  */
 export function createSteadyTap(page: EventTarget, now = () => performance.now()) {
   const [pressing, setPressing] = createSignal(false);
+  /** The pointers that are down on a card. */
+  const down = new Set<number>();
   let control: Element | null = null;
   let pressedAt = Number.NEGATIVE_INFINITY;
   let changedAt = Number.NEGATIVE_INFINITY;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const controlOf = (event: Event) => (event.target as Element | null)?.closest?.("button") ?? null;
+  const closest = (event: Event, selector: string) =>
+    (event.target as Element | null)?.closest?.(selector) ?? null;
+  const on = (type: string, listener: (event: PointerEvent) => void) =>
+    page.addEventListener(type, listener as EventListener, true);
+  /** The system took the release, for example when it moved the window. No click comes. */
+  const lose = (event: PointerEvent) => {
+    if (event.pointerType === "touch" || !down.delete(event.pointerId)) return;
+    if (down.size === 0) setPressing(false);
+  };
 
-  page.addEventListener(
-    "pointerdown",
-    (event) => {
-      clearTimeout(timer);
-      control = controlOf(event);
-      pressedAt = event.timeStamp;
-      setPressing(true);
-    },
-    true,
-  );
+  on("pointerdown", (event) => {
+    control = closest(event, "button");
+    pressedAt = event.timeStamp;
+    lose(event);
+    // Another button of the mouse can open a menu of the system, which keeps the release.
+    if (event.button !== 0 || !closest(event, "[data-device-card]")) return;
+    clearTimeout(timer);
+    down.add(event.pointerId);
+    setPressing(true);
+  });
+  on("pointermove", (event) => {
+    if (event.buttons === 0) lose(event);
+  });
   for (const type of ["pointerup", "pointercancel"])
-    page.addEventListener(
-      type,
-      () => {
-        clearTimeout(timer);
-        // With a finger, the click comes after the release.
-        timer = setTimeout(() => setPressing(false), ON_ITS_WAY_MS);
-      },
-      true,
-    );
+    on(type, (event) => {
+      if (!down.delete(event.pointerId) || down.size > 0) return;
+      // With a finger, the click comes after the release.
+      timer = setTimeout(() => setPressing(false), ON_ITS_WAY_MS);
+    });
 
   return {
-    /** A pointer is down, or its click may still come. Nothing should move by itself. */
+    /** A pointer is down on a card, or its click may still come. Nothing should move by itself. */
     pressing,
-    /** The buttons or the places of the boxes changed without the person asking for it. */
+    /**
+     * The buttons or the places of the boxes changed: a transfer began, ended, or left. It also
+     * counts when the person did it, with Dismiss, Send, or Try again, so that the second half of a
+     * double tap does not act on the box that took the place of the first.
+     */
     changed() {
       changedAt = now();
     },
@@ -47,7 +60,7 @@ export function createSteadyTap(page: EventTarget, now = () => performance.now()
     misses(event: MouseEvent): boolean {
       // From the keyboard or a screen reader.
       if (event.detail === 0) return false;
-      if (controlOf(event) !== control) return true;
+      if (closest(event, "button") !== control) return true;
       return pressedAt >= changedAt && pressedAt - changedAt < ON_ITS_WAY_MS;
     },
   };

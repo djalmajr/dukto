@@ -113,6 +113,11 @@ const cases: Case[] = [
     ],
   },
   {
+    title: "Failed after the last item",
+    slots: [{ ...sent("1"), status: "error", errorMsg: "connection lost", retryable: true }],
+  },
+  { title: "List not whole", slots: [{ ...receiving("1"), itemsPartial: true }] },
+  {
     title: "Folder, long name, and many items",
     slots: [
       slot("1", {

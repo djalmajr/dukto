@@ -40,3 +40,4 @@ The files are in the destination folder with the same content.
 - **C10** The second half of a double tap on Accept does nothing to what was behind the dialog, and a tap after that works the first time.
 - **C11** The transfer that ended last stays open, and the ones that finished before it collapse, except those that the person changed.
 - **C12** Dismiss all is offered when two or more finished, and leaves the transfers that run or failed.
+- **C13** The title gives the number of files only when the whole list is known, and is announced once.

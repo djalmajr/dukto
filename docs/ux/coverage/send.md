@@ -104,6 +104,7 @@ See [how to read this map](README.md).
 | C3 | test | e2e | `tests/e2e/transfer-boxes.e2e.ts` | `send-refused-or-expired: Try again puts an open box on top in place of the failed one` | The box |
 | C4 | test | contract | `src/routes/-components/peers/peer-card-hostname-contract.test.ts` | `uses the high-contrast error token for inline transfer failures` |  |
 | C4 | gap | e2e |  |  | Measure the contrast of the failed state in both themes. |
+| C5 | test | e2e | `tests/e2e/transfer-boxes.e2e.ts` | `send-refused-or-expired: a double tap on Dismiss does not act on the box that takes its place` | With events that the page creates |
 
 ## send-without-network
 

@@ -100,6 +100,31 @@ test("the title keeps the plain text without a count to give", () => {
   );
 });
 
+test("a list that is not whole gives no count", () => {
+  const items = [done("a"), item("b")];
+  const partial = { items, itemsPartial: true };
+  expect(transferTitle(slot(partial))).toBe("↓ Receiving...");
+  expect(transferTitle(slot({ ...partial, status: "error" }))).toBe("↓ Failed");
+  expect(transferTitle(slot({ ...partial, status: "complete" }))).toBe("↓ Received");
+  expect(cardSummary([slot(partial)])?.text).toBe("↓ Receiving...");
+  expect(transferTitle(slot({ items, itemsPartial: false }))).toBe("↓ Receiving 2 files");
+});
+
+test("a failure after the last item says that it failed, in both directions", () => {
+  const items = [done("a"), done("b")];
+  const failure = { status: "error", items } as const;
+  const both = () => [
+    transferTitle(slot({ ...failure, direction: "send" })),
+    transferTitle(slot(failure)),
+  ];
+  expect(both()).toEqual(["↑ Failed", "↓ Failed"]);
+  expect(cardSummary([slot(failure)])?.text).toBe("1 transfer failed");
+  changeLanguage("pt");
+  expect(both()).toEqual(["↑ Falhou", "↓ Falhou"]);
+  changeLanguage("es");
+  expect(both()).toEqual(["↑ Fallido", "↓ Fallido"]);
+});
+
 test("an item reaches 100% only with its end, and an empty one starts at 0", () => {
   expect(itemPercent(item("a", { bytes_sent: 60 }))).toBe(60);
   expect(itemPercent(item("a", { bytes_sent: 999, bytes_total: 1000 }))).toBe(99);
