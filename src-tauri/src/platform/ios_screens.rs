@@ -2,9 +2,10 @@
 
 use std::path::Path;
 
-/// The address of a folder in the Files app: a file URL with another scheme.
+/// The address of a folder in the Files app: a file URL with another scheme. It has no slash at the
+/// end: without it the Files app always opened inside the folder, and with it not always.
 fn files_app_url(folder: &Path) -> Option<String> {
-    let url = reqwest::Url::from_directory_path(folder).ok()?;
+    let url = reqwest::Url::from_file_path(folder).ok()?;
     Some(url.as_str().replacen("file:", "shareddocuments:", 1))
 }
 
@@ -105,14 +106,14 @@ mod tests {
         for (folder, address) in [
             (
                 "/var/mobile/Containers/Data/Application/1A/Documents",
-                "shareddocuments:///var/mobile/Containers/Data/Application/1A/Documents/",
+                "shareddocuments:///var/mobile/Containers/Data/Application/1A/Documents",
             ),
             (
                 "/private/Meus Arquivos/São #1?50%",
-                "shareddocuments:///private/Meus%20Arquivos/S%C3%A3o%20%231%3F50%25/",
+                "shareddocuments:///private/Meus%20Arquivos/S%C3%A3o%20%231%3F50%25",
             ),
             // Only the scheme changes, wherever else the text appears.
-            ("/file:/a", "shareddocuments:///file:/a/"),
+            ("/file:/a/", "shareddocuments:///file:/a"),
         ] {
             assert_eq!(files_app_url(Path::new(folder)).as_deref(), Some(address));
         }

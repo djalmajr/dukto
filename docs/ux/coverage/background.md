@@ -85,10 +85,10 @@ See [how to read this map](README.md).
 | C4 | test | unit | `src/helpers/notification-permission.test.ts` | `turning it on without permission reports it as blocked and stays off` |  |
 | C5 | test | unit | `src/stores/notification-permission.test.ts` | `a phone reads the permission when the app returns to the foreground` |  |
 | C5 | test | e2e | `tests/e2e/phone.e2e.ts` | `allow-notifications-on-a-phone: the button opens the system settings, and the switch follows the answer` | In the page of a phone, with a simulated native side |
-| C5 | gap | e2e |  |  | @@A5@@ |
+| C5 | gap | e2e |  |  | Checked by hand on an Android 13 emulator, with and without the permission, and on the iOS 27 simulator without it. Repeat the return with the permission on a physical iPhone. |
 | C6 | test | e2e | `tests/e2e/phone.e2e.ts` | `allow-notifications-on-a-phone: the button opens the system settings, and the switch follows the answer` | In the page of a phone, with a simulated native side |
 | C6 | test | contract | `scripts/configure-android.test.mjs` | `opens the destination folder and the notification settings of the system` | Android |
-| C6 | gap | e2e |  |  | @@A6@@ |
+| C6 | gap | e2e |  |  | Checked by hand on an Android 13 emulator, also with a double tap. The iOS 27 simulator stopped at the first page of the system settings. Repeat it on a physical iPhone. |
 | C7 | test | unit | `src/routes/-components/settings/setting-toggle.test.ts` | `a screen that does not open shows the failure, and the button stays for another try` |  |
 | C7 | test | e2e | `tests/e2e/phone.e2e.ts` | `allow-notifications-on-a-phone: the button opens the system settings, and the switch follows the answer` | In the page of a phone, with a simulated native side |
 
