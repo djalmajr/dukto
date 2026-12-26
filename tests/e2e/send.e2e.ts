@@ -14,13 +14,13 @@ test("send-without-network: the card says when the other device goes silent and 
   await app.open();
   await receiver.receive(400 * 1024 * 1024);
   const state = screen.getByRole("status");
-  await expect(state).toHaveText("↑ Sending...", { timeout: 15_000 });
+  await expect(state).toHaveText("↑ Sending 1 file", { timeout: 15_000 });
 
   receiver.pause();
   await expect(state).toHaveText("↑ No answer from the other device...", { timeout: 25_000 });
 
   receiver.resume();
-  await expect(state).toHaveText("↑ Sending...", { timeout: 25_000 });
-  await screen.getByRole("button", "Cancel transfer").tap();
+  await expect(state).toHaveText("↑ Sending 1 file", { timeout: 25_000 });
+  await screen.getByRole("button", "Cancel").tap();
   await expect(state).toBeHidden();
 });

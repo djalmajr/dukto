@@ -36,6 +36,12 @@ describe("small text is readable", () => {
       ["muted-foreground", "background"],
       ["muted-foreground", "card"],
       ["foreground", "background"],
+      // The box of a transfer has the muted surface, and a collapsed card has its state on the card.
+      ["foreground", "muted"],
+      ["success-foreground", "muted"],
+      ["success-foreground", "card"],
+      ["error-foreground", "muted"],
+      ["error-foreground", "card"],
     ])(`${theme}: %s on %s`, (text, surface) => {
       const values = tokens(selector);
       const [low, high] = [text, surface]

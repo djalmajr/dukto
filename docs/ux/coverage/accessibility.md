@@ -13,6 +13,7 @@ See [how to read this map](README.md).
 | C2 | test | contract | `src/routes/-components/peers/peer-card-hostname-contract.test.ts` | `activates file actions by pointer or keyboard without forwarding the gesture to the host` |  |
 | C2 | gap | e2e |  |  | Open, move, choose, and close with keys only. |
 | C3 | test | e2e | `tests/e2e/keyboard.e2e.ts` | `send-with-the-keyboard: the focus stays in the card when the used button leaves it` | Not Try again, or a card that leaves with its last transfer |
+| C3 | test | e2e | `tests/e2e/transfer-boxes.e2e.ts` | `send-with-the-keyboard: the focus goes to the summary of a transfer that ends, which stays open` | When a transfer ends |
 | C4 | test | e2e | `tests/e2e/keyboard.e2e.ts` | `send-with-the-keyboard: each device announces only its own chosen files` | Only the files |
 | C4 | gap | e2e |  |  | Read the announcement of each state of a send. |
 | C5 | gap | e2e |  |  | Read each state as text in the accessibility tree. |

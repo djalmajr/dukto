@@ -10,8 +10,7 @@ import { pickDestinationDirectory } from "~/helpers/destination-directory";
 import { createDialogRoute } from "~/helpers/dialog-route";
 import { changeLanguage, language, t } from "~/helpers/i18n";
 import { openNotificationSettings } from "~/helpers/notification-settings";
-import { openDestinationDirectory } from "~/helpers/open-destination-directory";
-import { createOpenOnce } from "~/helpers/open-once";
+import { createOpenDestination } from "~/helpers/open-destination-directory";
 import { pageLanguage } from "~/helpers/page-language";
 import SettingsModal from "~/routes/-components/settings/settings-modal";
 import UpdateAvailableDialog from "~/routes/-components/settings/update-available-dialog";
@@ -119,10 +118,7 @@ function RootLayout() {
     updateDisplayName(updated.display_name);
   }
 
-  // On a phone the folder covers the page, and a second tap would open it twice.
-  const openDestination = isMobile
-    ? createOpenOnce(openDestinationDirectory)
-    : openDestinationDirectory;
+  const openDestination = createOpenDestination(currentPlatform);
 
   async function handleOpenDestination() {
     try {

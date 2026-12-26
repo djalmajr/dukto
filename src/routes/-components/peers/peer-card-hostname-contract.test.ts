@@ -88,20 +88,20 @@ describe("PeerCard unavailable action contract", () => {
 describe("PeerCard expanded presentation contract", () => {
   test("renders every selected item with independent progress for both directions", () => {
     expect(peerCardSource).toContain("items?: TransferItemSlot[]");
-    expect(peerCardSource).toContain("Boolean(props.slot.items?.length)");
+    expect(peerCardSource).toContain("when={props.slot.items?.length}");
     expect(peerCardSource).toContain("item.item_id");
     expect(peerCardSource).toContain("item.name");
     expect(peerCardSource).toContain("item.bytes_sent");
     expect(peerCardSource).toContain("item.bytes_total");
-    expect(peerCardSource).toContain("itemPercent(item)");
+    expect(peerCardSource).toContain("aria-valuenow={itemPercent(props.item)}");
     expect(peerCardSource).toContain('role="progressbar"');
-    expect(peerCardSource).toContain("max-h-52 space-y-3 overflow-y-auto");
-    expect(peerCardSource).toContain("when={isActive() && !showItems()}");
+    expect(peerCardSource).toContain("max-h-52 space-y-2.5 overflow-y-auto");
     expect(peerCardSource).toContain(
       'when={!props.slot.items?.length && props.slot.direction === "receive" && isActive()}',
     );
     // Mutation captured: dropping the item list leaves only aggregate progress and hides selected entries.
-    expect(peerCardSource).toContain("<For each={props.slot.items}>");
+    // By position: each step of the progress is another object, and would build its row again.
+    expect(peerCardSource).toContain("<Index each={props.slot.items}>");
   });
 
   test("keeps the gray header square against expanded content", () => {
