@@ -80,6 +80,7 @@ jobs:
         if: runner.os == 'macOS'
         # Hosted macOS cannot resolve even its own mDNS announcement. These LAN
         # integration tests still run on Linux/Windows and on the local macOS lab.
+        # The iOS discovery tests also run on macOS in pull requests to main.
         run: >-
           cargo test --manifest-path src-tauri/Cargo.toml --no-default-features --features cli --locked --
           --skip discovery::mdns::tests::raw_mdns_register_and_browse
@@ -88,10 +89,7 @@ jobs:
           --skip discovery::mdns::tests::discovers_peer_arriving_after_thirty_seconds
           --skip discovery::mdns::tests::does_not_discover_self_via_broadcast
           --skip discovery::mdns::tests::browse_refresh_rediscovers_restarted_peer_before_removal
-          --skip discovery::mdns_ios::tests::stale_entry_does_not_hide_other_devices
-          --skip discovery::mdns_ios::tests::device_behind_a_stale_entry_is_found_when_it_returns
-          --skip discovery::mdns_ios::tests::device_is_removed_when_it_leaves_and_found_when_it_returns
-          --skip discovery::mdns_ios::tests::discovery_recovers_after_the_system_closes_its_connections
+          --skip discovery::mdns_ios::tests
           --skip tests::a_search_ends_at_once_with_many_devices_on_the_network
       - run: bun test --isolate
       - name: Prepare Apple notarization key

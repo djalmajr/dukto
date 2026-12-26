@@ -31,6 +31,8 @@ const EVENT_LOOP_POLL_INTERVAL: Duration = Duration::from_millis(200);
 const RESTART_DELAY: Duration = Duration::from_secs(1);
 /// iOS refuses a new browse at once and says nothing when it allows one.
 const REFUSAL_WAIT: Duration = Duration::from_secs(2);
+/// The first refusal can belong to the browse that makes iOS ask, before the person answers.
+const REFUSALS_TO_WARN: u32 = 2;
 
 struct PendingRemoval {
     fullname: String,
@@ -385,6 +387,8 @@ struct Browser {
     started_active: bool,
     /// iOS refused the last browse. The person may not have answered the question yet.
     refused: bool,
+    /// Refusals in a row of browses that started with the app active.
+    active_refusals: u32,
     /// The person did not allow the local network.
     denied: bool,
     resolving: HashMap<ServiceInstance, Operation<ResolvedService>>,
@@ -408,6 +412,7 @@ impl Browser {
             started_at: Instant::now(),
             started_active: false,
             refused: false,
+            active_refusals: 0,
             denied: false,
             resolving: HashMap::new(),
         };
@@ -417,6 +422,9 @@ impl Browser {
 
     fn start(&mut self) -> Result<(), DnsSdError> {
         self.started_active = (self.app_is_active)();
+        if !self.started_active {
+            self.active_refusals = 0;
+        }
         match dns_sd::browse(&self.regtype) {
             Ok(browse) => {
                 self.browse = Some(browse);
@@ -440,7 +448,8 @@ impl Browser {
     /// Settings, so the browse is repeated until iOS accepts one.
     ///
     /// iOS may also refuse while its question is still open. The question makes the app inactive,
-    /// so only a browse that started with the app active says what the person chose.
+    /// so only a browse that started with the app active says what the person chose. The browse that
+    /// opens the question can start before it, so one refusal is not enough.
     fn refused(&mut self) {
         if !std::mem::replace(&mut self.refused, true) {
             tracing::info!(
@@ -449,6 +458,9 @@ impl Browser {
             );
         }
         if self.started_active {
+            self.active_refusals = self.active_refusals.saturating_add(1);
+        }
+        if self.active_refusals >= REFUSALS_TO_WARN {
             self.set_denied(true);
         }
         self.stop();
@@ -456,6 +468,7 @@ impl Browser {
 
     fn allowed(&mut self) {
         self.refused = false;
+        self.active_refusals = 0;
         self.set_denied(false);
     }
 
@@ -894,7 +907,7 @@ mod tests {
 
         DENIAL.set(Some(Denial::AtStart));
         close_connection(&browser.browse);
-        poll_for(&mut browser, RESTART_DELAY * 2);
+        poll_for(&mut browser, RESTART_DELAY * 3);
         assert_eq!(permission_events(&mut events), [true]);
         assert!(browser.state.lock().unwrap().active_services.is_empty());
         DENIAL.set(None);
@@ -921,13 +934,14 @@ mod tests {
         }
     }
 
-    /// The system asks, and iOS refuses the browse until the person answers.
-    fn answer_the_question(test: &str, denial: Denial, allows: bool) {
+    /// The system asks, and iOS refuses the browse until the person answers. The first browse starts
+    /// with the app active or not, and the question is open from then on.
+    fn answer_the_question(test: &str, denial: Denial, starts_active: bool, allows: bool) {
         let regtype = regtype(test);
         let (laptop, _) = start_on_another_thread("laptop", &regtype);
         wait_until_listed("laptop", &regtype);
         let (event_tx, mut events) = broadcast::channel(64);
-        let active = Arc::new(AtomicBool::new(false));
+        let active = Arc::new(AtomicBool::new(starts_active));
         let app_is_active = {
             let active = active.clone();
             move || active.load(Ordering::Acquire)
@@ -935,6 +949,7 @@ mod tests {
 
         DENIAL.set(Some(denial));
         let mut browser = Browser::new(regtype, "phone".into(), event_tx, app_is_active).unwrap();
+        active.store(false, Ordering::Release);
         poll_for(&mut browser, RESTART_DELAY * 3);
         assert!(browser.refused);
         assert!(permission_events(&mut events).is_empty());
@@ -943,6 +958,15 @@ mod tests {
             DENIAL.set(None);
         }
         active.store(true, Ordering::Release);
+        if !allows {
+            let deadline = Instant::now() + WAIT;
+            while !(browser.started_active && browser.browse.is_none()) {
+                assert!(Instant::now() < deadline, "the refusal was not seen");
+                browser.poll(Duration::from_millis(20));
+            }
+            // The refusals from before the answer do not count.
+            assert!(permission_events(&mut events).is_empty());
+        }
         poll_for(&mut browser, RESTART_DELAY * 2 + REFUSAL_WAIT);
         let expected = if allows { vec![] } else { vec![true] };
         assert_eq!(permission_events(&mut events), expected);
@@ -954,11 +978,74 @@ mod tests {
     #[test]
     fn the_open_question_of_the_system_is_not_a_refusal() {
         std::thread::scope(|scope| {
-            scope.spawn(|| answer_the_question("l", Denial::AtStart, false));
-            scope.spawn(|| answer_the_question("m", Denial::InReply, false));
-            scope.spawn(|| answer_the_question("n", Denial::AtStart, true));
-            scope.spawn(|| answer_the_question("o", Denial::InReply, true));
+            scope.spawn(|| answer_the_question("l", Denial::AtStart, false, false));
+            scope.spawn(|| answer_the_question("m", Denial::InReply, false, false));
+            scope.spawn(|| answer_the_question("n", Denial::AtStart, false, true));
+            scope.spawn(|| answer_the_question("o", Denial::InReply, false, true));
         });
+    }
+
+    #[test]
+    fn a_search_that_opens_the_question_says_nothing_when_the_person_allows() {
+        std::thread::scope(|scope| {
+            scope.spawn(|| answer_the_question("r", Denial::AtStart, true, true));
+            scope.spawn(|| answer_the_question("s", Denial::InReply, true, true));
+        });
+    }
+
+    #[test]
+    fn a_search_that_opens_the_question_leads_to_the_warning_when_the_person_refuses() {
+        std::thread::scope(|scope| {
+            scope.spawn(|| answer_the_question("t", Denial::AtStart, true, false));
+            scope.spawn(|| answer_the_question("u", Denial::InReply, true, false));
+        });
+    }
+
+    #[test]
+    fn with_the_app_active_the_second_refusal_in_a_row_shows_the_warning() {
+        for (test, denial) in [("v", Denial::AtStart), ("w", Denial::InReply)] {
+            let regtype = regtype(test);
+            let (laptop, _) = start_on_another_thread("laptop", &regtype);
+            wait_until_listed("laptop", &regtype);
+            let (event_tx, mut events) = broadcast::channel(64);
+            DENIAL.set(Some(denial));
+            let mut browser = Browser::new(regtype, "phone".into(), event_tx, || true).unwrap();
+            let deadline = Instant::now() + WAIT;
+            while !browser.refused {
+                assert!(Instant::now() < deadline, "the refusal was not seen");
+                browser.poll(Duration::from_millis(20));
+            }
+            poll_for(&mut browser, RESTART_DELAY / 2);
+            assert!(permission_events(&mut events).is_empty());
+            poll_for(&mut browser, RESTART_DELAY);
+            assert_eq!(permission_events(&mut events), [true]);
+            DENIAL.set(None);
+            laptop.shutdown();
+        }
+    }
+
+    #[test]
+    fn an_accepted_search_starts_the_count_of_refusals_again() {
+        let (event_tx, mut events) = broadcast::channel(64);
+        DENIAL.set(Some(Denial::AtStart));
+        let mut browser = Browser::new(regtype("x"), "phone".into(), event_tx, || true).unwrap();
+        assert!(browser.refused);
+
+        DENIAL.set(None);
+        poll_for(&mut browser, RESTART_DELAY * 2 + REFUSAL_WAIT);
+        assert!(browser.browse.is_some() && !browser.refused);
+
+        DENIAL.set(Some(Denial::AtStart));
+        close_connection(&browser.browse);
+        let deadline = Instant::now() + WAIT;
+        while !browser.refused {
+            assert!(Instant::now() < deadline, "the refusal was not seen");
+            browser.poll(Duration::from_millis(20));
+        }
+        assert!(permission_events(&mut events).is_empty());
+        poll_for(&mut browser, RESTART_DELAY * 3 / 2);
+        assert_eq!(permission_events(&mut events), [true]);
+        DENIAL.set(None);
     }
 
     #[test]
