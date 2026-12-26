@@ -231,6 +231,61 @@ describe("Android project configuration", () => {
     expect(plugin).toContain("pageIsDark = invoke.parseArgs(SetThemeArgs::class.java).dark");
   });
 
+  test("opens the destination folder and the notification settings of the system", async () => {
+    expect(configure().ok).toBe(true);
+    const kotlin = (file) => readFile(path.join(main, "java/app/dukto", file), "utf8");
+    const command = (source, name) =>
+      source.match(new RegExp(`@Command\\n  fun ${name}\\([\\s\\S]*?\\n  \\}\\n`))?.[0];
+
+    const destination = await kotlin("DestinationPlugin.kt");
+    const folder = command(destination, "openDirectory");
+    expect(folder).toContain(
+      "setDataAndType(externalStorageUri(directory), DocumentsContract.Document.MIME_TYPE_DIR)",
+    );
+    // The list of downloads replaces only the Download folder.
+    expect(folder).toMatch(
+      /if \(directory != downloads\.canonicalFile\) throw error\s+current\.startActivity\(Intent\(DownloadManager\.ACTION_VIEW_DOWNLOADS\)\)/,
+    );
+
+    // Nothing here runs Kotlin, so the two formats of the address are fixed as they are written.
+    const conversion = (name) =>
+      destination.match(new RegExp(`private fun ${name}\\([\\s\\S]*?\\n  \\}\\n`))?.[0];
+    const address = conversion("externalStorageUri");
+    expect(address).toContain(
+      "val primary = Environment.getExternalStorageDirectory().canonicalFile",
+    );
+    expect(address).toMatch(
+      /if \(directory\.startsWith\(primary\)\) \{\s+"primary:\$\{directory\.toRelativeString\(primary\)\}"\s+\} else \{/,
+    );
+    expect(address).toContain(
+      'val parts = directory.path.removePrefix("/storage/").split("/", limit = 2)',
+    );
+    expect(address).toMatch(
+      /if \(!directory\.startsWith\("\/storage\/"\) \|\| parts\[0\] == "emulated"\) \{\s+throw /,
+    );
+    expect(address).toMatch(
+      /\}\s+"\$\{parts\[0\]\}:\$\{parts\.getOrNull\(1\)\.orEmpty\(\)\}"\s+\}/,
+    );
+    expect(address).toContain("buildDocumentUri(EXTERNAL_STORAGE_AUTHORITY, documentId)");
+    // The way there, from the folder that the person picks to the path in Settings.
+    const chosen = conversion("resolveExternalStoragePath");
+    expect(chosen).toMatch(
+      /if \(volume\.equals\("primary", ignoreCase = true\)\) \{\s+Environment\.getExternalStorageDirectory\(\)\s+\} else \{\s+File\("\/storage", volume\)\s+\}/,
+    );
+    expect(chosen).toContain("if (relativePath.isEmpty()) root else File(root, relativePath)");
+
+    const settings = command(await kotlin("BackgroundPlugin.kt"), "openNotificationSettings");
+    expect(settings).toContain("Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)");
+    expect(settings).toContain("putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)");
+
+    for (const source of [folder, settings]) {
+      // The activity of the constructor may be gone.
+      expect(source).toContain("PluginManager.activity ?: throw");
+      expect(source).not.toMatch(/[^.\w]activity\.startActivity/);
+      expect(source).toContain("invoke.reject(");
+    }
+  });
+
   test("no comment of an Android resource has two hyphens, which stops the build", async () => {
     const resources = path.join(repository, "src-tauri/android/res");
     const files = (await readdir(resources, { recursive: true })).filter((file) =>

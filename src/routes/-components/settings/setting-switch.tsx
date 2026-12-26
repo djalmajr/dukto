@@ -1,4 +1,5 @@
 import { Show } from "solid-js";
+import { Button } from "~/components/ui/button";
 import { Switch, SwitchControl, SwitchDescription, SwitchLabel } from "~/components/ui/switch";
 import { t } from "~/helpers/i18n";
 
@@ -12,6 +13,8 @@ interface SettingSwitchProps {
   checked: boolean | undefined;
   messageKey: string | null;
   pending: boolean;
+  /** Opens the notification settings of the system. Only given while they are what blocks. */
+  onOpenSystemSettings?: () => void;
   onChange: (enabled: boolean) => void;
 }
 
@@ -34,6 +37,13 @@ export function SettingSwitch(props: SettingSwitchProps) {
       </Switch>
       <Show when={props.messageKey}>
         {(key) => <output class="block text-xs text-error-foreground">{t(key())}</output>}
+      </Show>
+      <Show when={props.onOpenSystemSettings}>
+        {(open) => (
+          <Button variant="outline" class="w-full" onClick={() => open()()}>
+            {t("openSystemSettings")}
+          </Button>
+        )}
       </Show>
     </div>
   );

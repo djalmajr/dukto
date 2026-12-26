@@ -32,6 +32,7 @@
   "notifications": "Notifications",
   "notificationsDescription": "Incoming requests and finished transfers.",
   "notificationsBlocked": "Allow notifications for Dukto in the system settings.",
+  "openSystemSettings": "Open settings",
   "keepReceiving": "Keep receiving when the window is closed",
   "keepReceivingMac": "Dukto stays in the menu bar after you close the window.",
   "keepReceivingWindows": "Dukto stays in the system tray after you close the window.",

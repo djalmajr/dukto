@@ -116,6 +116,8 @@ mod app_runner {
             commands::set_notifications,
             commands::notification_permission,
             commands::request_notification_permission,
+            #[cfg(any(target_os = "android", target_os = "ios"))]
+            commands::open_notification_settings,
             commands::resolve_file_metadata,
             commands::send_to_peer,
             commands::cancel_transfer,
@@ -151,6 +153,8 @@ mod app_runner {
             commands::set_notifications,
             commands::notification_permission,
             commands::request_notification_permission,
+            #[cfg(any(target_os = "android", target_os = "ios"))]
+            commands::open_notification_settings,
             commands::resolve_file_metadata,
             commands::send_to_peer,
             commands::cancel_transfer,

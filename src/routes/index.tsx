@@ -4,7 +4,7 @@ import { Show, createEffect, createMemo, createSignal, untrack } from "solid-js"
 import ErrorDisplay from "~/components/error-display";
 import { t } from "~/helpers/i18n";
 import { nativeErrorKey } from "~/helpers/native-error";
-import { openDestinationDirectory } from "~/helpers/open-destination-directory";
+import { createOpenDestination } from "~/helpers/open-destination-directory";
 import {
   pickSendItems,
   supportsFolderSelection,
@@ -43,6 +43,7 @@ function HomePage() {
       return "unknown";
     }
   })();
+  const openDestination = createOpenDestination(currentPlatform);
   const selection = createHostSelection(resolveFileMetadata);
   const [error, setError] = createSignal<string | null>(null);
   const [failedAnswer, setFailedAnswer] = createSignal<{ name: string; reason: string } | null>(
@@ -210,7 +211,7 @@ function HomePage() {
             onAbortTransfer={(id) => abortTransfer(id)}
             onDismissTransfer={(id) => dismissPeerTransfer(id)}
             onRetryTransfer={(peer, id) => void handleRetry(peer, id)}
-            onOpenFolder={openDestinationDirectory}
+            onOpenFolder={openDestination}
           />
           <IncomingRequestDialog
             request={incomingData()}

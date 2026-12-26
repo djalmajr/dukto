@@ -111,7 +111,7 @@ export interface PeerCardProps {
   onDismissTransfer?: (transferId: string) => void;
   onRetryTransfer?: (transferId: string) => void;
   /** Opens the folder with the received files. Fails when it cannot. */
-  onOpenFolder?: () => Promise<void>;
+  onOpenFolder?: () => Promise<unknown>;
 }
 
 function PeerIdentity(props: {
@@ -253,7 +253,7 @@ function TransferRow(props: {
   onAbort?: () => void;
   onDismiss?: () => void;
   onRetry?: () => void;
-  onOpenFolder?: () => Promise<void>;
+  onOpenFolder?: () => Promise<unknown>;
 }) {
   const isWaiting = () => props.slot.status === "waiting_approval";
   const isActive = () => props.slot.status === "active";

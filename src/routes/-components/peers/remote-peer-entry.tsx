@@ -66,7 +66,7 @@ interface RemotePeerEntryProps {
   getTransfers?: (peerId: string) => TransferSlot[] | undefined;
   onAbortTransfer?: (transferId: string) => void;
   onDismissTransfer?: (transferId: string) => void;
-  onOpenFolder?: () => Promise<void>;
+  onOpenFolder?: () => Promise<unknown>;
 }
 
 function RemotePeerEntry(props: RemotePeerEntryProps) {

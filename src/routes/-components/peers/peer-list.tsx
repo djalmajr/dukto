@@ -25,7 +25,7 @@ interface PeerListProps {
   onAbortTransfer?: (transferId: string) => void;
   onDismissTransfer?: (transferId: string) => void;
   onRetryTransfer?: (peer: PeerInfo, transferId: string) => void;
-  onOpenFolder?: () => Promise<void>;
+  onOpenFolder?: () => Promise<unknown>;
 }
 
 function PeerList(props: PeerListProps) {

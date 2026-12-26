@@ -12,6 +12,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
+import android.provider.Settings
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
@@ -24,6 +25,7 @@ import app.tauri.plugin.Channel
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
+import app.tauri.plugin.PluginManager
 
 @InvokeArg
 class ResponseHandlerArgs {
@@ -184,6 +186,22 @@ class BackgroundPlugin(private val activity: Activity) : Plugin(activity) {
     val args = invoke.parseArgs(TransferArgs::class.java)
     release(wakeLocks.remove(args.transferId))
     invoke.resolve()
+  }
+
+  /** The person allows notifications there after Android stops asking. */
+  @Command
+  fun openNotificationSettings(invoke: Invoke) {
+    try {
+      // Not the activity of the constructor, which Android may have replaced.
+      val current = PluginManager.activity ?: throw IllegalStateException("Dukto has no screen")
+      current.startActivity(
+        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+          .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
+      )
+      invoke.resolve()
+    } catch (error: Exception) {
+      invoke.reject(error.message ?: "Could not open the notification settings")
+    }
   }
 
   /** Tauri ends the process together with its last activity, so nothing can receive after this. */

@@ -44,6 +44,12 @@ describe("remote peer entry contract", () => {
     expect(rootSource).toContain('currentPlatform === "android" || currentPlatform === "ios"');
     expect(rootSource).toContain("{(isMac || isMobile) && addInternetPeerButton()}");
     expect(rootSource).toContain("{!isMac && !isMobile && addInternetPeerButton()}");
+    // Mutation captured: leaving phones out hides the only way to the received files.
+    expect(rootSource).toContain("{(isMac || isMobile) && openDestinationButton()}");
+    expect(rootSource).toContain("{!isMac && !isMobile && openDestinationButton()}");
+    expect(rootSource.indexOf("{(isMac || isMobile) && openDestinationButton()}")).toBeLessThan(
+      rootSource.indexOf("{(isMac || isMobile) && addInternetPeerButton()}"),
+    );
     expect(rootSource.indexOf("{(isMac || isMobile) && addInternetPeerButton()}")).toBeLessThan(
       rootSource.indexOf('<CarbonSettings aria-hidden="true" />'),
     );

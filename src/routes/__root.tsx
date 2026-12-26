@@ -9,7 +9,8 @@ import WindowControls from "~/components/window-controls";
 import { pickDestinationDirectory } from "~/helpers/destination-directory";
 import { createDialogRoute } from "~/helpers/dialog-route";
 import { changeLanguage, language, t } from "~/helpers/i18n";
-import { openDestinationDirectory } from "~/helpers/open-destination-directory";
+import { openNotificationSettings } from "~/helpers/notification-settings";
+import { createOpenDestination } from "~/helpers/open-destination-directory";
 import { pageLanguage } from "~/helpers/page-language";
 import SettingsModal from "~/routes/-components/settings/settings-modal";
 import UpdateAvailableDialog from "~/routes/-components/settings/update-available-dialog";
@@ -117,9 +118,11 @@ function RootLayout() {
     updateDisplayName(updated.display_name);
   }
 
+  const openDestination = createOpenDestination(currentPlatform);
+
   async function handleOpenDestination() {
     try {
-      await openDestinationDirectory();
+      await openDestination();
     } catch {
       setDestinationOpenFailed(true);
       clearTimeout(destinationOpenTimer);
@@ -186,7 +189,7 @@ function RootLayout() {
             </p>
           </div>
         </Show>
-        {isMac && !isMobile && openDestinationButton()}
+        {(isMac || isMobile) && openDestinationButton()}
         {(isMac || isMobile) && addInternetPeerButton()}
         <Button
           variant="ghost"
@@ -240,6 +243,7 @@ function RootLayout() {
         onCheckForUpdates={() => appUpdates.checkForUpdates(false)}
         onChangeNotifications={notificationPermission.change}
         onChangeRunInBackground={notificationPermission.changeBackground}
+        onOpenNotificationSettings={openNotificationSettings}
         onClose={() => void dialog.show(undefined)}
       />
       <UpdateAvailableDialog />

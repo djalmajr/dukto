@@ -32,6 +32,7 @@
   "notifications": "Notificações",
   "notificationsDescription": "Pedidos recebidos e transferências concluídas.",
   "notificationsBlocked": "Permita as notificações do Dukto nas configurações do sistema.",
+  "openSystemSettings": "Abrir configurações",
   "keepReceiving": "Continuar recebendo com a janela fechada",
   "keepReceivingMac": "O Dukto fica na barra de menus depois que você fecha a janela.",
   "keepReceivingWindows": "O Dukto fica na bandeja do sistema depois que você fecha a janela.",

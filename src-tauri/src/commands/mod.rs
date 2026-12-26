@@ -9,6 +9,7 @@ use std::sync::Arc;
 use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
 use tauri::{Emitter, State};
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 use tauri_plugin_shell::ShellExt;
 
 use crate::crypto::noise::handshake_initiator;
@@ -52,21 +53,58 @@ pub fn set_destination_dir(state: State<'_, AppState>, path: String) -> Result<(
     Ok(())
 }
 
+/// The folder saved in Settings, which may have been moved or deleted since then.
+fn existing_destination(state: &AppState) -> Result<String, String> {
+    let destination_dir = state.get_settings().destination_dir;
+    if !std::path::Path::new(&destination_dir).is_dir() {
+        return Err("destination directory does not exist".to_owned());
+    }
+    Ok(destination_dir)
+}
+
 // The replacement is another plugin, with its own permissions on each system.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 #[allow(deprecated)]
 #[tauri::command]
 pub fn open_destination_directory(
     app_handle: tauri::AppHandle,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let destination_dir = state.get_settings().destination_dir;
-    if !std::path::Path::new(&destination_dir).is_dir() {
-        return Err("destination directory does not exist".to_owned());
-    }
     app_handle
         .shell()
-        .open(destination_dir, None)
+        .open(existing_destination(&state)?, None)
         .map_err(|error| error.to_string())
+}
+
+#[cfg(target_os = "android")]
+#[tauri::command]
+pub async fn open_destination_directory(
+    state: State<'_, AppState>,
+    destination: State<'_, crate::platform::android_destination::AndroidDestination<tauri::Wry>>,
+) -> Result<(), String> {
+    destination
+        .open_directory(existing_destination(&state)?)
+        .await
+}
+
+#[cfg(target_os = "ios")]
+#[tauri::command]
+pub async fn open_destination_directory(
+    app_handle: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    let folder = existing_destination(&state)?;
+    crate::platform::ios_screens::open_folder(&app_handle, folder.as_ref()).await
+}
+
+/// Opens the notification settings of Dukto in the system.
+#[cfg(any(target_os = "android", target_os = "ios"))]
+#[tauri::command]
+pub async fn open_notification_settings(app_handle: tauri::AppHandle) -> Result<(), String> {
+    #[cfg(target_os = "android")]
+    return crate::platform::android_background::open_notification_settings(&app_handle).await;
+    #[cfg(target_os = "ios")]
+    return crate::platform::ios_screens::open_notification_settings(&app_handle).await;
 }
 
 #[derive(Clone, Serialize)]
@@ -917,6 +955,38 @@ mod tests {
             std::env::temp_dir().join(format!("duto-cmd-test-{}-{}", suffix, uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn only_a_saved_folder_that_still_exists_is_opened() {
+        let data_dir = temp_dir("open-destination");
+        let folder = data_dir.join("Received files");
+        std::fs::create_dir(&folder).unwrap();
+        let path = folder.to_string_lossy().into_owned();
+        let device = DeviceIdentity {
+            device_id: "id".into(),
+            display_name: "Phone".into(),
+            hostname: "phone".into(),
+            platform: "android".into(),
+        };
+        let state = AppState::new(device, data_dir.clone());
+        state
+            .update_settings(|settings| settings.destination_dir = path.clone())
+            .unwrap();
+        assert_eq!(existing_destination(&state), Ok(path));
+
+        std::fs::remove_dir(&folder).unwrap();
+        let missing = existing_destination(&state);
+        // A file in its place is not a folder to open.
+        std::fs::write(&folder, "").unwrap();
+        let file = existing_destination(&state);
+        std::fs::remove_dir_all(&data_dir).unwrap();
+        for answer in [missing, file] {
+            assert_eq!(
+                answer,
+                Err("destination directory does not exist".to_owned())
+            );
+        }
     }
 
     #[tokio::test]

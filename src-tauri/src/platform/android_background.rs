@@ -48,6 +48,8 @@ pub(crate) enum Call {
     ReleaseWakeLock {
         transfer_id: String,
     },
+    #[cfg(target_os = "android")]
+    OpenNotificationSettings,
 }
 
 /// Queue a call without waiting for it.
@@ -160,7 +162,9 @@ impl<R: Runtime> Drop for TransferWakeLock<R> {
 }
 
 #[cfg(target_os = "android")]
-pub use android::{handle_run_event, init, set_language, set_run_in_background};
+pub use android::{
+    handle_run_event, init, open_notification_settings, set_language, set_run_in_background,
+};
 
 #[cfg(target_os = "android")]
 mod android {
@@ -235,6 +239,7 @@ mod android {
             Call::ReleaseWakeLock { transfer_id } => {
                 ("releaseWakeLock", json!({ "transferId": transfer_id }))
             }
+            Call::OpenNotificationSettings => ("openNotificationSettings", json!({})),
         };
         Job {
             command,
@@ -314,6 +319,10 @@ mod android {
             request(app, Call::StopService),
         )
         .await
+    }
+
+    pub async fn open_notification_settings<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
+        request(app, Call::OpenNotificationSettings).await
     }
 
     /// Save the language and update the fixed notification.

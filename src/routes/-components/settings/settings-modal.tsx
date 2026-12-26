@@ -17,6 +17,7 @@ import { supportsDestinationSelection } from "~/helpers/destination-directory";
 import { t } from "~/helpers/i18n";
 import { nativeErrorKey } from "~/helpers/native-error";
 import type { NotificationChange } from "~/helpers/notification-permission";
+import { createOpenOnce } from "~/helpers/open-once";
 import { openPrivacyPolicy } from "~/helpers/privacy-policy";
 import {
   SettingSwitch,
@@ -24,6 +25,7 @@ import {
   settingTitleClass,
 } from "~/routes/-components/settings/setting-switch";
 import {
+  BLOCKED_KEY,
   type SettingToggle,
   createSettingToggle,
 } from "~/routes/-components/settings/setting-toggle";
@@ -65,6 +67,8 @@ interface SettingsModalProps {
   onChangeNotifications: (enabled: boolean) => Promise<NotificationChange>;
   /** Resolves to `blocked` when Android does not allow the notification it needs. */
   onChangeRunInBackground: (enabled: boolean) => Promise<NotificationChange>;
+  /** Opens the notification settings of Dukto in the system. Only phones have them. */
+  onOpenNotificationSettings: () => Promise<void>;
   onClose: () => void;
 }
 
@@ -91,20 +95,37 @@ function SettingsModal(props: SettingsModalProps) {
   createEffect(on(() => props.destinationDir, showFolderName));
   onCleanup(() => destinationSize.disconnect());
 
-  const blockedKey = (change: NotificationChange) =>
-    change === "blocked" ? "notificationsBlocked" : null;
+  const blockedKey = (change: NotificationChange) => (change === "blocked" ? BLOCKED_KEY : null);
   const notificationsToggle = createSettingToggle(async (enabled) =>
     blockedKey(await props.onChangeNotifications(enabled)),
   );
   const backgroundToggle = createSettingToggle(async (enabled) =>
     blockedKey(await props.onChangeRunInBackground(enabled)),
   );
+  /** Whether only the settings of the system can allow the change. */
+  const needsSystemSettings = (toggle: SettingToggle) =>
+    toggle.blocked() && !toggle.pending() && !props.notificationsAllowed;
   const visibleMessageKey = (toggle: SettingToggle) => {
     if (toggle.pending()) return null;
-    const key = toggle.messageKey() ?? (props.notificationsReadFailed ? "operationFailed" : null);
     // The user may allow notifications in the system settings and come back.
-    return key === "notificationsBlocked" && props.notificationsAllowed ? null : key;
+    const key = toggle.blocked() && props.notificationsAllowed ? null : toggle.messageKey();
+    return key ?? (props.notificationsReadFailed ? "operationFailed" : null);
   };
+  const openNotificationSettings = createOpenOnce(() => props.onOpenNotificationSettings());
+  const systemSettingsAction = (toggle: SettingToggle, other: SettingToggle) =>
+    needsSystemSettings(toggle)
+      ? () => void toggle.leaveToAllow(openNotificationSettings, [other])
+      : undefined;
+  createEffect(
+    on(
+      () => props.notificationsAllowed,
+      (allowed) => {
+        // Closing Settings gives up the change. The other switch needs nothing, because its choice
+        // is saved even while the system blocks it.
+        if (allowed && props.open) void backgroundToggle.allowed();
+      },
+    ),
+  );
   const backgroundMessageKey = () => {
     if (backgroundToggle.pending()) return null;
     return (
@@ -137,8 +158,8 @@ function SettingsModal(props: SettingsModalProps) {
         setDisplayNameError(null);
         setDestinationError(null);
         setPrivacyError(false);
-        notificationsToggle.clearMessage();
-        backgroundToggle.clearMessage();
+        notificationsToggle.reset();
+        backgroundToggle.reset();
       },
     ),
   );
@@ -335,6 +356,7 @@ function SettingsModal(props: SettingsModalProps) {
               checked={props.notifications}
               messageKey={visibleMessageKey(notificationsToggle)}
               pending={notificationsToggle.pending()}
+              onOpenSystemSettings={systemSettingsAction(notificationsToggle, backgroundToggle)}
               onChange={(enabled) => void notificationsToggle.change(enabled)}
             />
             <Show
@@ -352,6 +374,7 @@ function SettingsModal(props: SettingsModalProps) {
                 checked={props.runInBackground}
                 messageKey={backgroundMessageKey()}
                 pending={backgroundToggle.pending()}
+                onOpenSystemSettings={systemSettingsAction(backgroundToggle, notificationsToggle)}
                 onChange={(enabled) => void backgroundToggle.change(enabled)}
               />
             </Show>
