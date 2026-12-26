@@ -29,8 +29,14 @@ export function createSteadyTap(page: EventTarget, now = () => performance.now()
     control = closest(event, "button");
     pressedAt = event.timeStamp;
     lose(event);
+    // The first finger on the screen: the release of any finger before it was lost.
+    const lost = event.pointerType === "touch" && event.isPrimary && down.size > 0;
+    if (lost) down.clear();
     // Another button of the mouse can open a menu of the system, which keeps the release.
-    if (event.button !== 0 || !closest(event, "[data-device-card]")) return;
+    if (event.button !== 0 || !closest(event, "[data-device-card]")) {
+      if (lost) setPressing(false);
+      return;
+    }
     clearTimeout(timer);
     down.add(event.pointerId);
     setPressing(true);

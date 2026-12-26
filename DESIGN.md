@@ -92,7 +92,7 @@ The whole summary is a button that opens and collapses the box, with an arrow on
 - Every transfer starts open. When one finishes, it stays open and the ones that finished before it collapse, except those that the person opened or collapsed and the one with the keyboard focus.
 - A running or failed transfer collapses only by hand. A collapsed one that fails opens, so that the person sees the error.
 - Completed transfers stay until the person dismisses them. Dismiss all is below the boxes when two or more finished, and removes only those.
-- Progress never builds a box again or takes its focus, its scroll position, or its state. Nothing opens or collapses by itself while a pointer is down on a card. A tap does nothing when another button is now under it, or when it starts in the first 300 milliseconds after a transfer begins, ends, or leaves on any card. This also applies after Dismiss, Send, or Try again, so that a double tap cannot act on two boxes. The keyboard and screen readers are not affected.
+- Progress never builds a box again or takes its focus, its scroll position, or its state. Nothing opens or collapses by itself while a pointer is down on a card, unless the finger scrolls the page. A tap does nothing when another button is now under it, or when it starts in the first 300 milliseconds after a transfer begins, ends, or leaves on any card. This also applies after Dismiss, Send, or Try again, so that a double tap cannot act on two boxes. The keyboard and screen readers are not affected.
 
 ## Collapsed device card
 

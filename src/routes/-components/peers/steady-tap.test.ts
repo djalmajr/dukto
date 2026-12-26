@@ -110,7 +110,11 @@ test("a press outside the cards or with another button of the mouse holds nothin
 
 test("a finger holds the boxes until it leaves, however it moves", async () => {
   const page = createPage();
-  const finger = (pointerId: number) => ({ pointerType: "touch", pointerId });
+  const finger = (pointerId: number) => ({
+    isPrimary: pointerId === 1,
+    pointerType: "touch",
+    pointerId,
+  });
   page.down(cancel, 5_000, finger(1));
   page.send("pointermove", 5_100, finger(1));
   page.down(null, 5_200, { ...finger(2), onCard: false });
@@ -121,6 +125,21 @@ test("a finger holds the boxes until it leaves, however it moves", async () => {
   page.send("pointercancel", 5_400, finger(1));
   expect(page.tap.pressing()).toBe(true);
   await settle();
+  expect(page.tap.pressing()).toBe(false);
+});
+
+test("a finger whose release never comes is let go by the next tap", async () => {
+  const page = createPage();
+  const finger = (pointerId: number) => ({ isPrimary: true, pointerType: "touch", pointerId });
+  page.down(cancel, 5_000, finger(1));
+  page.down(cancel, 6_000, finger(2));
+  expect(page.tap.pressing()).toBe(true);
+  page.up(6_040, finger(2));
+  await settle();
+  expect(page.tap.pressing()).toBe(false);
+
+  page.down(cancel, 7_000, finger(3));
+  page.down(null, 8_000, { ...finger(4), onCard: false });
   expect(page.tap.pressing()).toBe(false);
 });
 
