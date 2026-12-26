@@ -351,7 +351,8 @@ async fn discover(duration: Duration, wanted: Option<&str>) -> Result<Vec<PeerIn
                         && peer.addresses.iter().any(|address| address.is_ipv4());
                     peers.insert(peer.device_id.clone(), peer);
                     if found {
-                        stop_search(daemon, events);
+                        // The device is known, so a search that ended by itself is not an error.
+                        let _ = stop_search(daemon, events);
                         return Ok(peers.into_values().collect());
                     }
                 }
@@ -359,18 +360,20 @@ async fn discover(duration: Duration, wanted: Option<&str>) -> Result<Vec<PeerIn
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
-    stop_search(daemon, events);
+    stop_search(daemon, events)?;
     Ok(peers.into_values().collect())
 }
 
-/// Ends the search. The peers are already known, so a slow end is not an error.
-fn stop_search(daemon: mdns_sd::ServiceDaemon, events: mdns_sd::Receiver<mdns_sd::ServiceEvent>) {
+/// Ends the search. A slow end is not an error, but a search that had already ended by itself is.
+fn stop_search(
+    daemon: mdns_sd::ServiceDaemon,
+    events: mdns_sd::Receiver<mdns_sd::ServiceEvent>,
+) -> Result<(), mdns_sd::Error> {
     // The daemon waits for room in this queue, and many devices fill it. Without a reader, the
     // daemon would never get to the shutdown. Dropping the queue would log an error per event.
     std::thread::spawn(move || events.iter().for_each(drop));
-    if let Ok(status) = daemon.shutdown() {
-        let _ = status.recv_timeout(Duration::from_secs(2));
-    }
+    let _ = daemon.shutdown()?.recv_timeout(Duration::from_secs(2));
+    Ok(())
 }
 
 #[cfg(test)]
@@ -406,7 +409,7 @@ mod tests {
         std::thread::sleep(Duration::from_millis(500));
 
         let start = Instant::now();
-        stop_search(daemon, events);
+        stop_search(daemon, events).unwrap();
 
         assert!(start.elapsed() < Duration::from_secs(1));
         advertiser.shutdown().ok();
