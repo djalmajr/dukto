@@ -151,7 +151,7 @@ See [how to read this map](README.md).
 | C2 | test | e2e | `tests/e2e/phone.e2e.ts` | `open-the-received-files: on a phone, a double tap opens the folder once and a failure shows a message` | In the page of a phone, with a simulated native side |
 | C4 | test | e2e | `tests/e2e/phone.e2e.ts` | `open-the-received-files: the header of a phone has the button and fits in 320 pixels` | In the page of a phone, with a simulated native side |
 | C5 | test | contract | `scripts/configure-android.test.mjs` | `opens the destination folder and the notification settings of the system` |  |
-| C5 | gap | e2e |  |  | @@C5@@ |
+| C5 | gap | e2e |  |  | Checked by hand on an Android 13 emulator with the Download folder and another folder. Repeat it with a memory card. |
 | C6 | test | e2e | `tests/e2e/phone.e2e.ts` | `open-the-received-files: on a phone, a double tap opens the folder once and a failure shows a message` | In the page of a phone, with a simulated native side |
 | C6 | test | unit | `src/helpers/open-once.test.ts` | `a double tap opens one screen, before and after the system answers` |  |
 | C6 | test | unit | `src/helpers/open-once.test.ts` | `a tap that arrives while the page is leaving opens nothing, however slow the phone` |  |
