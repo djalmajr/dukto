@@ -41,7 +41,7 @@ test("accept-a-transfer: the file is saved only after Accept", async ({
   await answer(tauri, request, "Accept");
 
   await expect(request).toBeHidden();
-  await expect(screen.getByText("Received", { exact: false })).toBeVisible({ timeout: 15_000 });
+  await expect(screen.getByRole("status")).toHaveText("↓ 1 file received", { timeout: 15_000 });
   await expectSent(sending);
   expect(readdirSync(destination).sort()).toEqual([...before, name].sort());
   expect(readFileSync(path.join(destination, name)).equals(content)).toBe(true);
@@ -127,7 +127,7 @@ test("reject-a-transfer: Reject saves nothing and tells the sender", async ({
   await expect(request).toBeHidden();
   await expectRejected(sending);
   expect(readdirSync(destination)).toEqual(before);
-  await expect(screen.getByText("Received", { exact: false })).toHaveCount(0);
+  await expect(screen.getByText("received", { exact: false })).toHaveCount(0);
 });
 
 test("answer-several-requests: each file follows the answer given to its own request", async ({
@@ -354,7 +354,7 @@ test("keep-both-files-with-the-same-name: the card shows the name that the file 
     await expect(request).toBeVisible({ timeout: 15_000 });
     await answer(tauri, request, "Accept");
     await expectSent(sending);
-    // The text of the card, because the progress bar has the same name.
+    // The text of the card, because its progress has the same name.
     await expect(screen.getByText(saved, { exact: true }).first()).toBeVisible();
     expect(readFileSync(path.join(destination, saved)).equals(content)).toBe(true);
   }
@@ -399,7 +399,7 @@ test("stop-or-lose-a-receive: the speed leaves when the bytes stop coming", asyn
   await expect(speed).toBeVisible();
 
   await expect(speed).toBeHidden({ timeout: 10_000 });
-  await expect(screen.getByText("Receiving...", { exact: false })).toBeVisible();
+  await expect(screen.getByRole("status")).toHaveText("↓ Receiving...");
 
   await transfer.progress(2_000_000);
   await expect(speed).toBeVisible();
@@ -415,13 +415,13 @@ test("stop-or-lose-a-receive: the card says when the other device goes silent an
   const sending = send(`${randomUUID()}.bin`, Buffer.alloc(400 * 1024 * 1024));
   await answer(tauri, screen.getByRole("dialog", "Incoming transfer"), "Accept");
   const state = screen.getByRole("status");
-  await expect(state).toHaveText("↓ Receiving...");
+  await expect(state).toHaveText("↓ Receiving 1 file");
 
   sending.pause();
   await expect(state).toHaveText("↓ No answer from the other device...", { timeout: 25_000 });
 
   sending.resume();
-  await expect(state).toHaveText("↓ Receiving...", { timeout: 25_000 });
-  await screen.getByRole("button", "Cancel transfer").tap();
+  await expect(state).toHaveText("↓ Receiving 1 file", { timeout: 25_000 });
+  await screen.getByRole("button", "Cancel").tap();
   await sending.result;
 });

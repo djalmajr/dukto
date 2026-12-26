@@ -1,6 +1,7 @@
 # Dukto 0.3.1
 
 - Read the QR code of an internet invitation on any screen. On many computers, its squares were too small to read.
+- See each transfer in its own box, with its files and its actions, and collapse the boxes or the whole card of a device. A received transfer has a button that opens the folder.
 - See "The other device disconnected." when the person there ends an internet connection, if that device also has this version. Before, it looked like a lost connection.
 - On a phone, open the folder with the received files from the header of Dukto.
 - On a phone that does not allow notifications, go from Settings to the notification settings of the system. When you return with them allowed, the option that you tried goes on.
@@ -10,6 +11,7 @@
 - Fixed: cancelling at the very end of a transfer showed a failure on the other device.
 - Fixed: cancelling or quitting during a transfer could leave a hidden, incomplete file in the destination folder.
 - Fixed: the second tap of a double tap could press a button behind a dialog that had just closed.
+- Fixed: on the command line, `send --peer` and `peers` could stop with "timed out waiting on a channel" when many devices were on the network.
 - Command line: a request to receive files now waits 60 seconds for your answer, as in the app. Before, it waited 5 minutes.
 
 ## Downloads

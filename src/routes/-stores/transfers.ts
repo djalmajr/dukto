@@ -75,6 +75,8 @@ export interface ActiveTransfer {
   current_item_name?: string;
   item_names?: string[];
   items?: TransferItemState[];
+  /** How many files and empty folders the request announced, which the items add up to. */
+  item_count?: number;
   /** Selected files of an outgoing transfer, kept until it completes or is dismissed. */
   files?: FileMetadataInfo[];
 }
@@ -114,6 +116,15 @@ function canRetry(transfer?: ActiveTransfer) {
   );
 }
 
+/**
+ * Whether more items may still come. A sender knows all of them from the start. A receiver gets them
+ * one by one when the header has no list: from an older version, or with hundreds of items.
+ */
+function hasPartialItems({ direction, items, item_count }: ActiveTransfer) {
+  if (direction === "send" || !items?.length) return false;
+  return items.reduce((sum, item) => sum + item.item_count, 0) !== item_count;
+}
+
 function toTransferSlot(transfer: ActiveTransfer): TransferSlot {
   return {
     id: transfer.transfer_id,
@@ -135,6 +146,7 @@ function toTransferSlot(transfer: ActiveTransfer): TransferSlot {
     currentItemName: transfer.current_item_name,
     itemNames: transfer.item_names,
     items: transfer.items,
+    itemsPartial: hasPartialItems(transfer),
     retryable: canRetry(transfer),
   };
 }
@@ -287,6 +299,7 @@ function startOrMergeReceiveTransfer(request: IncomingRequest) {
     percent: prev?.percent ?? 0,
     bytes_sent: prev?.bytes_sent ?? 0,
     bytes_total: prev && prev.bytes_total > 0 ? prev.bytes_total : request.total_size,
+    item_count: request.item_count,
     speed_bps: prev?.speed_bps,
     silent: prev?.silent,
     error: prev?.error,
@@ -401,6 +414,7 @@ listen<TransferProgress>("transfer:progress", (event) => {
         percent: 0,
         bytes_sent: 0,
         bytes_total: request?.total_size ?? 0,
+        item_count: request?.item_count,
       }),
       status: prev?.direction === "send" ? "sending" : (prev?.status ?? "receiving"),
       percent: progress.percent,
@@ -502,6 +516,7 @@ listen<{ transfer_id: string; error: string }>("transfer:receive-error", (event)
       percent: 0,
       bytes_sent: 0,
       bytes_total: request.total_size,
+      item_count: request.item_count,
       error: event.payload.error,
       completed_at: Date.now(),
     };
@@ -537,6 +552,7 @@ listen<{ transfer_id: string; items_received: number; bytes_received: number }>(
         percent: 100,
         bytes_sent: event.payload.bytes_received,
         bytes_total: request.total_size,
+        item_count: request.item_count,
         items: completeItems(undefined),
         completed_at: Date.now(),
       };

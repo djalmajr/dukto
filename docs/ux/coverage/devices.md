@@ -36,3 +36,23 @@ See [how to read this map](README.md).
 | C5 | gap | unit |  |  | Make set_peer_order fail and check the message and the order. |
 | C6 | test | unit | `src/utils/hold-to-drag.test.ts` | `a finger that slides scrolls the list and starts no drag` | The rule only |
 | C6 | gap | e2e |  |  | Checked by hand on an Android 16 emulator and an iPhone simulator with 12 devices, because the end-to-end runner has no finger. |
+
+## collapse-a-device
+
+[Collapse the card of a device](../flows/devices/collapse-a-device.md)
+
+| Criterion | State | Layer | File | Test | Note |
+| --- | --- | --- | --- | --- | --- |
+| C1 | test | e2e | `tests/e2e/transfer-boxes.e2e.ts` | `collapse-a-device: the header says what happens, and only the person opens it` |  |
+| C2 | test | e2e | `tests/e2e/transfer-boxes.e2e.ts` | `collapse-a-device: the header says what happens, and only the person opens it` |  |
+| C2 | test | unit | `src/routes/-components/peers/transfer-summary.test.ts` | `a collapsed card gives a failure first, and the bar of what still runs` |  |
+| C3 | test | e2e | `tests/e2e/transfer-boxes.e2e.ts` | `collapse-a-device: the header says what happens, and only the person opens it` |  |
+| C4 | test | e2e | `tests/e2e/transfer-boxes.e2e.ts` | `collapse-a-device: the card opens when files are added, to show Send` |  |
+| C4 | test | e2e | `tests/e2e/internet.e2e.ts` | `collapse-a-device: the internet card opens for new files and stays collapsed without its connection` | Over the internet |
+| C4 | test | e2e | `tests/e2e/transfer-boxes.e2e.ts` | `collapse-a-device: the card opens when files are dropped on it, to show Send` | With the event of the system, not a real drag |
+| C5 | test | e2e | `tests/e2e/transfer-boxes.e2e.ts` | `collapse-a-device: the header says what happens, and only the person opens it` |  |
+| C5 | test | e2e | `tests/e2e/transfer-boxes.e2e.ts` | `collapse-a-device: the arrow takes the focus, does not reorder, and starts again without transfers` | Starting again |
+| C6 | test | e2e | `tests/e2e/transfer-boxes.e2e.ts` | `collapse-a-device: the arrow takes the focus, does not reorder, and starts again without transfers` | The focus and the arrow keys |
+| C6 | gap | e2e |  |  | Hold the arrow with a finger and drag. The end-to-end runner has no finger. |
+| C7 | test | e2e | `tests/e2e/internet.e2e.ts` | `collapse-a-device: the internet card opens for new files and stays collapsed without its connection` |  |
+| C8 | test | e2e | `tests/e2e/transfer-boxes.e2e.ts` | `collapse-a-device: the header says what happens, and only the person opens it` | The text, not a real screen reader |

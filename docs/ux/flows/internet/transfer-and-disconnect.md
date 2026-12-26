@@ -15,7 +15,7 @@ Exchange several files and then end the connection.
 ## Steps
 
 1. On the internet card, **add a file and select Send** → the other person gets a request.
-2. **Accept on the other device** → the transfer ends with "Sent" and the card stays.
+2. **Accept on the other device** → the transfer ends with "1 file sent" and the card stays.
 3. **Send a file in the other direction** → it works in the same connection.
 4. **Reject one transfer** → the card stays.
 5. In the title bar, **select Add device over the internet** → the dialog says that a device is already connected over the internet.

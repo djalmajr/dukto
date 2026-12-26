@@ -25,6 +25,7 @@ interface PeerListProps {
   onAbortTransfer?: (transferId: string) => void;
   onDismissTransfer?: (transferId: string) => void;
   onRetryTransfer?: (peer: PeerInfo, transferId: string) => void;
+  onOpenFolder?: () => Promise<unknown>;
 }
 
 function PeerList(props: PeerListProps) {
@@ -71,6 +72,7 @@ function PeerList(props: PeerListProps) {
         getTransfers={props.getTransfers}
         onAbortTransfer={props.onAbortTransfer}
         onDismissTransfer={props.onDismissTransfer}
+        onOpenFolder={props.onOpenFolder}
       />
       <Show
         when={peerEntries().length > 0 || remotePeerConnected()}
@@ -156,6 +158,7 @@ function PeerList(props: PeerListProps) {
                     onAbortTransfer={(id) => props.onAbortTransfer?.(id)}
                     onDismissTransfer={(id) => props.onDismissTransfer?.(id)}
                     onRetryTransfer={retryTransfer()}
+                    onOpenFolder={props.onOpenFolder}
                   />
                 )}
               </Show>

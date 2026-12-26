@@ -15,7 +15,7 @@ Desktop and phones share the same components and colors but not the same sizes. 
 | Menu items | 30 pixels high, 168-pixel menu | 44 pixels high, 236-pixel menu |
 | Dialogs | Centered, 12-pixel radius | Bottom sheet with a drag handle |
 
-The dismiss, stop, and close buttons stay 28 pixels on touch layouts and extend their touch area to 44 pixels without changing the visible size.
+The icon buttons that close a dialog or a message stay 28 pixels on touch layouts and extend their touch area to 44 pixels without changing the visible size.
 
 Buttons have two main styles. The primary button is the main action of a screen or dialog, and there is at most one. Outlined buttons cover everything else and use the card surface. In a pair, the outlined button comes first and both share the available width.
 
@@ -47,7 +47,7 @@ The Android system bars follow the theme of the page, not the one of the system:
 - A host header uses 14-pixel padding, a 40-pixel platform tile, a 22-pixel glyph, and a 12-pixel gap.
 - Use bundled Inter with the included SIL Open Font License. Host names are 14/20 semibold; hostnames and file details are 12/16 and muted.
 - Long names must not widen the window or permanently hide actions.
-- Use shared semantic theme tokens for light and dark modes. Small colored text uses the `error-foreground` and `success-foreground` tokens, which keep at least 4.5:1 contrast on cards; do not use `destructive` for text. `muted-foreground` keeps the same contrast on muted surfaces.
+- Use shared semantic theme tokens for light and dark modes. Small colored text uses the `error-foreground` and `success-foreground` tokens, which keep at least 4.5:1 contrast on cards and on muted surfaces; do not use `destructive` for text. `muted-foreground` keeps the same contrast on muted surfaces.
 - When no device is available, center the illustration, a short title, and one line of help.
 
 The prototype's peers and files are examples. The product shows discovered peers and actual selected items.
@@ -64,25 +64,51 @@ Drops target the host card under the pointer. Highlight that card with the drop 
 
 The entire host header is the drag surface, including the icon, device name, hostname, and surrounding blank area. The ellipsis remains an interactive control with its own action.
 
-Show a preview of the host card under the pointer and reorder the list as the preview moves. Commit the new order on drop. Escape or pointer cancellation restores the prior order. Clicking a host header focuses it and shows a subtle background highlight, without a heavy outline. Keyboard Up and Down reorder that host and preserve its focus; keep transfer rows and drafts attached to stable host IDs.
+Show a preview of the host card under the pointer and reorder the list as the preview moves. Commit the new order on drop. Escape or pointer cancellation restores the prior order. Clicking a host header focuses it and shows a subtle background highlight, without a heavy outline. Keyboard Up and Down reorder that host and preserve its focus; keep transfer boxes and drafts attached to stable host IDs.
 
-## Transfer preview and progress
+## Transfer preview
 
 - Expanded content sits below the host header without a divider, with 14-pixel padding.
 - The selected files are a bordered list headed by the item count and total size. It is at most 208 pixels high and scrolls independently.
 - File and folder icons are 16 pixels.
 - Cancel and Send share the width of the card with an 8-pixel gap.
 - File removal is always visible.
-- Show separate progress, rate, and cancellation controls for each transfer.
-- When the other device goes silent, replace the state and the rate with a text that it does not answer, and go back when it returns. Use the signal of the connection, not the bytes, because a device that writes a file to the disk also stops the bytes.
-- Keep send and receive states distinguishable by color and text: blue bars for sending, green for receiving. An active transfer keeps the neutral card border; a failed one uses a red border.
-- While waiting for confirmation, show the total size and a pulsing bar, without the item list.
-- Keep completed outgoing transfers visible until the user dismisses them. Show the names of sent files and folders beneath the transfer status, without exposing their full paths; long lists scroll within the card.
-- Show one progress row for every selected top-level file or folder in both directions, with its platform icon, name, transferred and total bytes, percentage, and progress bar. Keep same-named items independent by their stable transfer item IDs.
-- While receiving, show the current file or folder name beneath the transfer status. Update it when the next item starts, including empty files, and do not expose its full path.
-- Keep the per-item list visible after completion until the transfer is manually dismissed. Waiting items start at 0%, and empty items reach 100% only after an explicit completion event.
-- A failed outgoing transfer offers an outlined Try again button while the device is available. It sends the same items again and replaces the failed entry. The items stay selected until the transfer completes or the user dismisses it.
-- Do not remove visible keyboard focus from interactive controls.
+
+## Transfer boxes
+
+Each transfer is a box in the card of its device, with its summary, its files, and its actions. The newest is on top, and a change of state never changes the place of a box.
+
+- A box uses the muted surface, an 8-pixel radius, and 12-pixel padding. Boxes are 8 pixels apart.
+- **Summary:** a 14-pixel title with the arrow of the direction and the count, such as "Receiving 3 files", "2 files received", or "1 of 2 files sent". Below it, in 12 pixels, are the bytes and the speed, the total size, or the reason of a failure. Say "items" when one of them is a folder. The title is the plain state, such as "Receiving..." or "Failed", while the list of items is missing or not whole, and after a failure in which no item or every item had finished. A device that receives can get the list one item at a time, and the screen reader hears one change when it is whole. The title is green after a success and red after a failure.
+- **Separator:** a line from edge to edge below the summary. While the transfer runs, the 4-pixel bar of the total takes its place: blue for sending, green for receiving. While it waits for confirmation, the bar pulses and there is no list.
+- **Files:** one line for each selected top-level file or folder, with its icon, its name, and its state on the right: "Waiting", the percentage, or the size with a check mark. After a failure, the ones that did not finish say "Not sent" or "Not received". There is no bar for each item, but each one keeps its progress for screen readers. Keep same-named items independent by their stable transfer item IDs, and finish an empty item only after an explicit completion event. The list is at most 208 pixels high and scrolls inside the box. Never show the full path.
+- **Actions:** outlined buttons with text and no icon, which share the width with an 8-pixel gap. A transfer that waits or runs has Cancel. One that was sent has Dismiss, and one that was received also has Open folder. A failed one has Dismiss and, while the device is available, Try again, which sends the same items and replaces the failed box. When the folder cannot be opened, the box says so.
+- When a card has more than one transfer, or chosen files, the accessible name of each button also says which transfer it is about.
+- When the other device goes silent, replace the state and the speed with a text that it does not answer, and go back when it returns. Use the signal of the connection, not the bytes, because a device that writes a file to the disk also stops the bytes.
+- An active transfer keeps the neutral card border. A failed one uses a red border.
+
+The whole summary is a button that opens and collapses the box, with an arrow on the right. A collapsed box shows only the summary, without the separator. The bar of a running transfer stays at the bottom edge, and the reason of a failure is cut to one line.
+
+- Every transfer starts open. When one finishes, it stays open and the ones that finished before it collapse, except those that the person opened or collapsed and the one with the keyboard focus.
+- A running or failed transfer collapses only by hand. A collapsed one that fails opens, so that the person sees the error.
+- Completed transfers stay until the person dismisses them. Dismiss all is below the boxes when two or more finished, and removes only those.
+- Progress never builds a box again or takes its focus, its scroll position, or its state. Nothing opens or collapses by itself while a pointer is down on a card, unless the finger scrolls the page. A tap does nothing when another button is now under it, or when it starts in the first 300 milliseconds after a transfer begins, ends, or leaves on any card. This also applies after Dismiss, Send, or Try again, so that a double tap cannot act on two boxes. The keyboard and screen readers are not affected.
+
+## Collapsed device card
+
+A card with transfers has an arrow to the left of the ellipsis, which does not move. On touch layouts the centers of the two icons are 36 pixels apart: the icon sits at the right of its 44-pixel touch area. The arrow does not drag or reorder the card.
+
+A collapsed card shows only its header, and a summary takes the place of the hostname. It can take two lines on a narrow phone. The first of these that applies is shown:
+
+1. how many transfers failed, in red;
+2. the transfer that runs with its percentage, or how many run with the percentage of all their bytes;
+3. the transfer that finished, or how many did, in green.
+
+While something runs, the bar of the total is at the bottom edge of the card: blue for sending, green for receiving, and the primary color for both.
+
+A card starts open and only the person collapses it. It stays collapsed when transfers arrive, end, or fail, and when it loses its internet connection. It opens by itself only when the person adds files, to show Send. Without transfers, it starts again. Opening it shows each box as it was.
+
+A screen reader hears each change of the state once, without the bytes, the speed, and the percentage. The focus never gets lost: from a button that leaves, it goes to the summary of its box; after Dismiss or Dismiss all, to the ellipsis; when the card collapses, to its arrow. Do not remove the visible focus from interactive controls.
 
 ## Dialog behavior
 
