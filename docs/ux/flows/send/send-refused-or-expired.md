@@ -18,7 +18,7 @@ Understand why the files were not sent and what to do next.
 1. **Send a file and wait while the other person selects Reject** → the card shows "Failed" and "Transfer rejected or expired."
 2. **Select Try again** → the same file waits for confirmation again.
 3. **Do nothing on the other device for 60 seconds** → the same message returns.
-4. **Select Dismiss transfer** → the card has no transfer.
+4. **Select Dismiss** → the card has no transfer.
 
 ## Expected result
 
@@ -28,5 +28,5 @@ The sender knows that no file was delivered and can repeat or dismiss.
 
 - **C1** A refusal shows "Failed" with "Transfer rejected or expired."
 - **C2** No answer for 60 seconds has the same result as a refusal.
-- **C3** Try again sends the same files to the same device.
+- **C3** Try again sends the same files to the same device, in an open box that replaces the failed one.
 - **C4** A failed transfer has a red border and red text with enough contrast.
