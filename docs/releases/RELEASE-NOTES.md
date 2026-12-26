@@ -8,6 +8,7 @@
 - Fixed: cancelling at the very end of a transfer showed a failure on the other device.
 - Fixed: cancelling or quitting during a transfer could leave a hidden, incomplete file in the destination folder.
 - Fixed: the second tap of a double tap could press a button behind a dialog that had just closed.
+- Fixed: on the command line, `send --peer` and `peers` could stop with "timed out waiting on a channel" when many devices were on the network.
 - Command line: a request to receive files now waits 60 seconds for your answer, as in the app. Before, it waited 5 minutes.
 
 ## Downloads
