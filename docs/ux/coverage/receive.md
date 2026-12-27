@@ -155,7 +155,7 @@ See [how to read this map](README.md).
 | Criterion | State | Layer | File | Test | Note |
 | --- | --- | --- | --- | --- | --- |
 | C1 | test | unit | `src/helpers/open-destination-directory.test.ts` | `asks the backend to open the configured destination` | Only the call |
-| C1 | gap | e2e |  |  | Check the command and its effect in the real app. |
+| C1 | gap | e2e |  |  | Check the command and its effect in the real app. Checked by hand on Linux (Hyprland). |
 | C2 | test | rust | `src-tauri/src/commands/mod.rs` | `only_a_saved_folder_that_still_exists_is_opened` | Only the refusal |
 | C2 | test | e2e | `tests/e2e/phone.e2e.ts` | `open-the-received-files: on a phone, a double tap opens the folder once and a failure shows a message` | In the page of a phone, with a simulated native side |
 | C4 | test | e2e | `tests/e2e/phone.e2e.ts` | `open-the-received-files: the header of a phone has the button and fits in 320 pixels` | In the page of a phone, with a simulated native side |
@@ -167,4 +167,4 @@ See [how to read this map](README.md).
 | C7 | test | e2e | `tests/e2e/transfer-boxes.e2e.ts` | `open-the-received-files: Open folder is in the box, which says when it fails` | With an answer that the test plants, so no file manager opens |
 | C7 | test | unit | `src/helpers/open-destination-directory.test.ts` | `a phone opens the folder once on a double tap, and a computer opens it on every click` | Only the calls |
 | C7 | test | e2e | `tests/e2e/phone.e2e.ts` | `open-the-received-files: on a phone, a double tap on Open folder of a box opens it once, and the box says when it fails` | In the page of a phone, with a simulated native side |
-| C7 | gap | e2e |  |  | Checked by hand on an Android 13 phone and an iPhone 13, also with a double tap. Repeat it on an iPhone after a restart. |
+| C7 | gap | e2e |  |  | Checked by hand on Linux (Hyprland), and on an Android 13 phone and an iPhone 13, also with a double tap. Repeat it on an iPhone after a restart. |

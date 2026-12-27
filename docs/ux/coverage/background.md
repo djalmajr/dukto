@@ -29,7 +29,7 @@ See [how to read this map](README.md).
 | C2 | gap | e2e |  |  | Hide and minimize the window, then use the menu. |
 | C3 | test | rust | `src-tauri/src/discovery/mdns.rs` | `explicit_shutdown_announces_peer_removal` | The announcement; skipped on CI |
 | C3 | gap | e2e |  |  | Quit from the menu and check the process. |
-| C4 | gap | e2e |  |  | Start the app twice on Windows and Linux. Done by hand on Windows 11. |
+| C4 | gap | e2e |  |  | Start the app twice on Windows and Linux. Done by hand on both. |
 
 ## close-the-window-and-quit
 
