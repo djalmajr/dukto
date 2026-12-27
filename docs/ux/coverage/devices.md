@@ -28,14 +28,14 @@ See [how to read this map](README.md).
 | C7 | test | e2e | `tests/e2e/phone.e2e.ts` | `find-nearby-device: an iPhone that refuses the local network says so and opens the settings of Dukto once` | In the page of a phone, with a simulated native side |
 | C7 | test | e2e | `tests/e2e/phone.e2e.ts` | `find-nearby-device: no other system shows the message about the local network` | In the page of a phone, with a simulated native side |
 | C7 | test | e2e | `tests/e2e/phone.e2e.ts` | `find-nearby-device: the message about the local network fits in a small iPhone` | In the page of a phone, with a simulated native side |
-| C7 | gap | e2e |  |  | On a real iPhone, leave the question of the system open, and then refuse the permission. |
+| C7 | gap | e2e |  |  | Checked by hand on an iPhone 13: no message while the question of the system was open, and the message after the refusal. |
 | C8 | test | e2e | `tests/e2e/phone.e2e.ts` | `find-nearby-device: an iPhone that refuses the local network says so and opens the settings of Dukto once` | In the page of a phone, with a simulated native side |
-| C8 | gap | e2e |  |  | See which page iOS opens on a real iPhone. |
+| C8 | gap | e2e |  |  | Checked by hand on an iPhone 13: a double tap opened Settings once. The page was not recorded. |
 | C9 | test | rust | `src-tauri/src/discovery/mdns_ios.rs` | `devices_come_back_when_the_person_allows_the_local_network` | Runs on macOS, with a simulated refusal |
 | C9 | test | rust | `src-tauri/src/discovery/mdns_ios.rs` | `the_warning_leaves_without_any_device_on_the_network` | Runs on macOS, with a simulated refusal |
 | C9 | test | rust | `src-tauri/src/discovery/mdns_ios.rs` | `this_device_is_announced_when_the_person_allows_the_local_network` | Runs on macOS, with a simulated refusal |
 | C9 | test | e2e | `tests/e2e/phone.e2e.ts` | `find-nearby-device: an iPhone that refuses the local network says so and opens the settings of Dukto once` | In the page of a phone, with a simulated native side |
-| C9 | gap | e2e |  |  | Allow the local network in Settings on a real iPhone and come back. |
+| C9 | gap | e2e |  |  | Checked by hand on an iPhone 13: the permission was turned on in Settings, and the devices were back on return. |
 | C10 | test | e2e | `tests/e2e/phone.e2e.ts` | `find-nearby-device: the message about the local network only takes the place of an empty list` | In the page of a phone, with a simulated native side |
 
 ## reorder-devices
