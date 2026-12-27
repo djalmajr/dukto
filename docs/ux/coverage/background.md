@@ -85,10 +85,10 @@ See [how to read this map](README.md).
 | C4 | test | unit | `src/helpers/notification-permission.test.ts` | `turning it on without permission reports it as blocked and stays off` |  |
 | C5 | test | unit | `src/stores/notification-permission.test.ts` | `a phone reads the permission when the app returns to the foreground` |  |
 | C5 | test | e2e | `tests/e2e/phone.e2e.ts` | `allow-notifications-on-a-phone: the button opens the system settings, and the switch follows the answer` | In the page of a phone, with a simulated native side |
-| C5 | gap | e2e |  |  | Checked by hand on an Android 13 emulator, with and without the permission, and on the iOS 27 simulator without it. Repeat the return with the permission on a physical iPhone. |
+| C5 | gap | e2e |  |  | Checked by hand with and without the permission on an Android 13 emulator and an iPhone 13, and with it on an Android 13 phone. |
 | C6 | test | e2e | `tests/e2e/phone.e2e.ts` | `allow-notifications-on-a-phone: the button opens the system settings, and the switch follows the answer` | In the page of a phone, with a simulated native side |
 | C6 | test | contract | `scripts/configure-android.test.mjs` | `opens the destination folder and the notification settings of the system` | Android |
-| C6 | gap | e2e |  |  | Checked by hand on an Android 13 emulator, also with a double tap. The iOS 27 simulator stopped at the first page of the system settings. Repeat it on a physical iPhone. |
+| C6 | gap | e2e |  |  | Checked by hand on an Android 13 phone, also with a double tap, and on an iPhone 13. Both opened the notification page of Dukto. |
 | C7 | test | unit | `src/routes/-components/settings/setting-toggle.test.ts` | `a screen that does not open shows the failure, and the button stays for another try` |  |
 | C7 | test | e2e | `tests/e2e/phone.e2e.ts` | `allow-notifications-on-a-phone: the button opens the system settings, and the switch follows the answer` | In the page of a phone, with a simulated native side |
 
@@ -102,7 +102,7 @@ See [how to read this map](README.md).
 | C1 | test | unit | `src/helpers/notification-permission.test.ts` | `on Android it stays off and unsaved when the user does not allow notifications` |  |
 | C2 | test | unit | `src/helpers/notification-permission.test.ts` | `turning it off on Android does not read or ask for the permission` |  |
 | C3 | gap | e2e |  |  | Checked by hand on an emulator. The end-to-end runner does not support phones. |
-| C4 | gap | e2e |  |  | Checked by hand on an emulator with the screen off. Repeat it on a physical phone, where the maker may save battery in its own way. |
+| C4 | gap | e2e |  |  | Checked by hand on an emulator with the screen off. On an Android 13 phone, a transfer that was already accepted ended with the phone locked, and a request created its notification with another app on the screen. That phone was charging: repeat it on battery, and answer on the notification. |
 | C5 | test | rust | `src-tauri/src/transfer/server.rs` | `notification_answers_reach_only_their_own_request` |  |
 | C5 | test | rust | `src-tauri/src/transfer/server.rs` | `only_the_first_answer_counts` |  |
 | C6 | test | tear | `tests/races/requests.tear.ts` | `incoming requests are answered once and leave the screen when they end` | With a simulated native side |
@@ -113,7 +113,7 @@ See [how to read this map](README.md).
 | C8 | test | unit | `src/routes/-components/settings/setting-toggle.test.ts` | `either button serves every switch that the person tried, and no other` |  |
 | C8 | test | e2e | `tests/e2e/phone.e2e.ts` | `receive-in-background-on-android: with both options blocked, either button turns on both` | In the page of a phone, with a simulated native side |
 | C8 | test | e2e | `tests/e2e/phone.e2e.ts` | `receive-in-background-on-android: closing Settings, or not using the button, leaves the option off` | In the page of a phone, with a simulated native side |
-| C8 | gap | e2e |  |  | Checked by hand on an Android 13 emulator: refused twice, back without and with the permission, and with Settings closed. |
+| C8 | gap | e2e |  |  | Checked by hand on an Android 13 emulator: refused twice, back without and with the permission, with Settings closed, and with both options blocked, using either button. |
 
 ## keep-dukto-open-on-iphone
 
