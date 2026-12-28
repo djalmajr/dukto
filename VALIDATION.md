@@ -19,11 +19,29 @@ Check each one first and record the version. A missing precondition makes the it
 ## Test layers
 
 - unit: `bun run test`
-- integration: manual: the CI jobs `validate` and `Desktop` run the `cargo test` commands in `.github/workflows/ci.yml`: on Linux for a pull request to a release, and also on Windows and macOS for one to `main` that is ready for review
+- integration: manual: the CI jobs `validate` and `Desktop` run the `cargo test` commands in `.github/workflows/ci.yml`: on Linux for a pull request to a release that can affect them, and also on Windows and macOS for one to `main` that is ready for review
 - contract: n/a: the app publishes no API for other projects. The Rust tests of the transfer header check compatibility with older versions.
 - e2e: `bun run test:e2e` on macOS or Linux, on a computer with a screen. It covers a few flows so far. The [coverage map](docs/ux/coverage/README.md) lists the criteria that still need a test, and people follow the [manual UI tests](docs/guides/manual-ui-tests.md) for them.
 - mutation: n/a: the project has no mutation tool. `bun run test:tear` replays the failures of 20 planted defects.
 - design: manual: compare the changed screens with `DESIGN.md` in both themes, on desktop and touch sizes
+
+## When to run what
+
+- **A pull request to a release branch** needs what the change affects, and the review:
+  - Always: `bun run lint`, `bun run test`, `bun run ux:audit`, `bun run test:tear`, and the compilation of the app. They take about a minute, except the compilation, which CI does.
+  - Native tests: the tests of the changed module and of the code that uses it, run by name on your computer. CI runs all of them on Linux, unless `scripts/affected-checks.mjs` finds that no changed file can reach them.
+  - Tests of the app: `bun run test:e2e <file>` for each file of `tests/e2e` that covers the changed screen.
+- **The end of the release** needs everything, once, on the final content: all the items below. The signal is the pull request of the release to `main` leaving draft. Only this run allows the merge to `main`, the tag, and the publication. In a draft, GitHub shows the skipped jobs as green, so confirm that the run of the final commit exists.
+- **A pull request to `main` without a release branch** also needs everything.
+- **If the last run fails,** run only the failed test on the merges of the release, half of them at a time, until you find the change that broke it.
+
+These changes always need every test, also before the end of the release: dependencies and lockfiles, the workflows in `.github`, the build configuration, and the code that the tests share.
+
+Approximate times: `validate` 7 minutes and `Desktop` on Linux 9 minutes, and about 5 minutes of each are native tests. All the tests of the app take several minutes on a computer with a screen.
+
+These tests depend on time, ports, or the network, so run them again at the end of the release: `src-tauri/src/discovery`, `src-tauri/src/internet`, `src-tauri/src/transfer`, and `tests/e2e`.
+
+No automatic test covers these parts. A person checks them on real devices before the publication: the transfers between different systems, a phone on a mobile network, the notifications and permissions of each system, the camera that reads an invitation, and the installed packages.
 
 ## Items
 

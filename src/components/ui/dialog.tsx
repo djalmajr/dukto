@@ -38,10 +38,11 @@ type DialogContentProps<T extends ValidComponent = "div"> =
 
 /**
  * On phones every dialog is a sheet that rises from the bottom edge. The surface continues behind
- * the on-screen keyboard, with its content above it.
+ * the on-screen keyboard, with its content above it. Only an open sheet has the animation: Kobalte
+ * keeps a closed one on the page until its animation ends, also when it has not been drawn yet.
  */
 const sheetClass =
-  "touch:inset-x-0 touch:top-auto touch:bottom-0 touch:mx-auto touch:w-full touch:max-w-[640px] touch:translate-x-0 touch:translate-y-0 touch:gap-5 touch:rounded-b-none touch:rounded-t-[20px] touch:border-x-0 touch:border-b-0 touch:pt-2.5 touch:pb-[max(1.5rem,calc(0.5rem+env(safe-area-inset-bottom)),calc(1rem+var(--keyboard-inset,0px)))] touch:scroll-pb-[calc(1rem+var(--keyboard-inset,0px))] touch:max-h-[calc(100dvh-env(safe-area-inset-top)-1rem)] touch:motion-safe:animate-[sheet-in_0.25s_ease-out]";
+  "touch:inset-x-0 touch:top-auto touch:bottom-0 touch:mx-auto touch:w-full touch:max-w-[640px] touch:translate-x-0 touch:translate-y-0 touch:gap-5 touch:rounded-b-none touch:rounded-t-[20px] touch:border-x-0 touch:border-b-0 touch:pt-2.5 touch:pb-[max(1.5rem,calc(0.5rem+env(safe-area-inset-bottom)),calc(1rem+var(--keyboard-inset,0px)))] touch:scroll-pb-[calc(1rem+var(--keyboard-inset,0px))] touch:max-h-[calc(100dvh-env(safe-area-inset-top)-1rem)] touch:motion-safe:data-expanded:animate-[sheet-in_0.25s_ease-out]";
 
 const DISMISS_DISTANCE = 72;
 

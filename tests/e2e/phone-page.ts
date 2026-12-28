@@ -123,6 +123,8 @@ async function installPhone({
   });
   Object.assign(window, { phone });
   const html = await (await fetch("/index.html")).text();
+  // Without a step of its own, going back to close a dialog can open the file above.
+  page.history.pushState(null, "", "/");
   page.document.open();
   page.document.write(html);
   page.document.close();
