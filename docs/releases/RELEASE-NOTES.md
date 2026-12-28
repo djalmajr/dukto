@@ -8,6 +8,8 @@
 - On an iPhone or iPad that does not let Dukto use the local network, the empty list says so and has a button that opens the settings. When you return with Local Network on, your devices appear.
 - On Android, read the time, the battery, and the navigation buttons when Dukto and the phone use different themes. With the System theme, Dukto also changes at once with the phone.
 - Fixed: on Android, an internet connection could stay at "Connecting…" forever, from an invitation created or opened there.
+- Fixed: on a slow mobile network, Dukto could give up on an internet connection after a few seconds and lose the invitation. It now waits up to 30 seconds for each step.
+- Fixed: after an internet connection failed halfway, the device that created the invitation could refuse every other one until Dukto opened again.
 - Fixed: on Android, Dukto could close by itself when it took more than 10 seconds to open.
 - Fixed: on Windows for ARM processors, the installer could fail when Dukto was open.
 - Fixed: cancelling at the very end of a transfer showed a failure on the other device.

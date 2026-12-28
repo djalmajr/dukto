@@ -25,8 +25,9 @@ const MAX_HTTP_RESPONSE_BYTES: usize = 20 * 1024;
 const RENDEZVOUS_URL_ENV: &str = "DUKTO_RENDEZVOUS_URL";
 const DISABLE_OPERATED_SERVICES_ENV: &str = "DUKTO_DISABLE_OPERATED_SERVICES";
 const OFFICIAL_RENDEZVOUS_URL: &str = "https://rendezvous.djalmajr.dev/v1";
-const RENDEZVOUS_CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
-const RENDEZVOUS_REQUEST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+/// A phone on a mobile network was measured taking up to ten seconds to reach any address.
+const RENDEZVOUS_CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(20);
+const RENDEZVOUS_REQUEST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum RendezvousError {
@@ -910,36 +911,78 @@ mod tests {
         server.await.unwrap();
     }
 
-    #[tokio::test]
-    async fn android_client_times_out_on_a_hanging_server() {
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let address = listener.local_addr().unwrap();
-        let server = tokio::spawn(async move {
-            let (mut stream, _) = listener.accept().await.unwrap();
-            let _ = read_http_request(&mut stream).await;
-            tokio::time::sleep(std::time::Duration::from_secs(30)).await;
-            let _ = stream
-                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
-                .await;
-        });
-        let client =
-            HttpRendezvousTransport::build_android_client().expect("android client builds");
-        let started = std::time::Instant::now();
-        let error = tokio::time::timeout(
-            std::time::Duration::from_secs(60),
-            client.get(format!("http://{address}/v1")).send(),
-        )
-        .await
-        .expect("request must not outlive the test bound")
-        .expect_err("hanging server must time out");
-        let elapsed = started.elapsed();
-        assert!(error.is_timeout(), "expected a timeout, got {error:?}");
-        assert!(
-            elapsed >= std::time::Duration::from_secs(9),
-            "timed out early: {elapsed:?}"
-        );
-        // The spawned server is left sleeping; the test runtime drops it.
-        drop(server);
+    /// Sends one request to a server that waits `delay` and then writes `answer`, with the clock of
+    /// the test moving by itself once the request arrived. The clock belongs to a runtime of its
+    /// own, because it cannot stop twice. Returns the result and how long it took.
+    fn ask_slow_server(
+        client: reqwest::Client,
+        scheme: &str,
+        delay: std::time::Duration,
+        answer: &'static [u8],
+    ) -> (reqwest::Result<reqwest::Response>, std::time::Duration) {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        runtime.block_on(async {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let address = listener.local_addr().unwrap();
+            tokio::spawn(async move {
+                let (mut stream, _) = listener.accept().await.unwrap();
+                let _ = tokio::io::AsyncReadExt::read(&mut stream, &mut [0; 1024]).await;
+                tokio::time::pause();
+                tokio::time::sleep(delay).await;
+                let _ = stream.write_all(answer).await;
+            });
+            let started = tokio::time::Instant::now();
+            let result = client.get(format!("{scheme}://{address}/v1")).send().await;
+            (result, started.elapsed())
+        })
+    }
+
+    fn clients() -> [reqwest::Client; 2] {
+        [
+            HttpRendezvousTransport::build_client().expect("client builds"),
+            HttpRendezvousTransport::build_android_client().expect("android client builds"),
+        ]
+    }
+
+    const EMPTY_ANSWER: &[u8] =
+        b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+
+    #[test]
+    fn a_server_that_takes_twelve_seconds_still_answers() {
+        for client in clients() {
+            let delay = std::time::Duration::from_secs(12);
+            let (result, _) = ask_slow_server(client, "http", delay, EMPTY_ANSWER);
+            assert_eq!(result.unwrap().status(), reqwest::StatusCode::OK);
+        }
+    }
+
+    #[test]
+    fn every_client_gives_up_on_a_hanging_server() {
+        for client in clients() {
+            let delay = std::time::Duration::from_secs(300);
+            let (result, elapsed) = ask_slow_server(client, "http", delay, EMPTY_ANSWER);
+            let error = result.expect_err("hanging server must time out");
+            assert!(error.is_timeout(), "expected a timeout, got {error:?}");
+            assert!(
+                (25..=35).contains(&elapsed.as_secs()),
+                "wrong limit: {elapsed:?}"
+            );
+        }
+    }
+
+    /// The limit to connect includes the TLS handshake, which this server never finishes.
+    #[test]
+    fn a_connection_that_takes_twelve_seconds_is_not_given_up() {
+        for client in clients() {
+            let delay = std::time::Duration::from_secs(12);
+            let (result, elapsed) = ask_slow_server(client, "https", delay, b"not TLS");
+            let error = result.expect_err("the server does not speak TLS");
+            assert!(!error.is_timeout(), "gave up too early: {error:?}");
+            assert!(elapsed.as_secs() >= 12, "too early: {elapsed:?}");
+        }
     }
 
     async fn http_fixture(
