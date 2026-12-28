@@ -55,26 +55,31 @@ test("change-the-device-name: the button that closes a sheet has the size of the
   tauri,
 }) => {
   for (const platform of ["android", "ios"] as const) {
-    await app.open();
-    await openPhone(tauri, { platform, width: 320 });
-    await expect.poll(() => buttons(tauri, "Settings")).toBe(1);
-    await press(tauri, "Settings");
-    await expect.poll(() => buttons(tauri, "Close")).toBe(1);
-    const close = await onPhone(
-      tauri,
-      `(() => {
-        const button = phone.button("Close")[0];
-        const page = button.ownerDocument;
-        const size = (element) => page.defaultView.getComputedStyle(element).width;
-        const title = page.querySelector("[role=dialog] h2").getBoundingClientRect();
-        return {
-          button: size(button),
-          icon: size(button.querySelector("svg")),
-          overTitle: button.getBoundingClientRect().left < title.right,
-        };
-      })()`,
-    );
-    expect(close).toEqual({ button: "44px", icon: "28px", overTitle: false });
+    for (const opener of ["Settings", "Add device over the internet"]) {
+      await app.open();
+      await openPhone(tauri, { platform, width: 320 });
+      await expect.poll(() => buttons(tauri, opener)).toBe(1);
+      await press(tauri, opener);
+      await expect.poll(() => buttons(tauri, "Close")).toBe(1);
+      const close = await onPhone(
+        tauri,
+        `(() => {
+          const button = phone.button("Close")[0];
+          const page = button.ownerDocument;
+          const width = (element) => page.defaultView.getComputedStyle(element).width;
+          const box = button.getBoundingClientRect();
+          const covers = [...page.querySelectorAll("[role=dialog] h2, [role=dialog] h2 + p")]
+            .flatMap((text) => {
+              const range = page.createRange();
+              range.selectNodeContents(text);
+              return [...range.getClientRects()];
+            })
+            .some((line) => line.right > box.left && line.bottom > box.top && line.top < box.bottom);
+          return { button: width(button), icon: width(button.querySelector("svg")), covers };
+        })()`,
+      );
+      expect(close).toEqual({ button: "44px", icon: "28px", covers: false });
+    }
   }
 });
 
