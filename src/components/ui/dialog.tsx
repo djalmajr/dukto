@@ -150,8 +150,9 @@ const DialogContent = <T extends ValidComponent = "div">(
               aria-label={t("close")}
               as={Button}
               variant="ghost"
-              size="icon-sm"
-              class="absolute right-5 top-5 text-muted-foreground touch:top-[35px]"
+              size="icon"
+              // The glyph fills half of its box, so the box is larger to match the other icons.
+              class="absolute right-5 top-5 text-muted-foreground touch:right-3 touch:top-[27px] touch:[&_svg]:size-7"
             >
               <CarbonClose aria-hidden="true" />
             </DialogPrimitive.CloseButton>
