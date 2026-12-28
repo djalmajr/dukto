@@ -720,7 +720,8 @@ function RemotePeerEntry(props: RemotePeerEntryProps) {
           />
         )}
       </Show>
-      <Toast open={invitationToast() !== null}>
+      {/* Both use the same place, and the error matters more. */}
+      <Toast open={invitationToast() !== null && error() === null}>
         {invitationToast() ? t(invitationToast() as InvitationToast) : null}
       </Toast>
       <Toast open={Boolean(error())}>{localizedError()}</Toast>

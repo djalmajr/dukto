@@ -259,6 +259,15 @@ test("transfer-and-disconnect: an earlier error does not cover the disconnection
 
   await expect(screen.getByText("The other device disconnected.")).toBeVisible();
   await expect(failure).toBeHidden();
+
+  // A new error, while the notice is still there, replaces it.
+  await answerWith(tauri, "create_internet_invite", { error: "rendezvous request failed" });
+  await openDialog(screen);
+  await screen.getByRole("button", "Create invite").press("Enter");
+  await expect(failure).toBeVisible();
+  expect(
+    await tauri.evalJs("document.querySelectorAll('[data-live-announcer] output').length"),
+  ).toBe(1);
 });
 
 test("transfer-and-disconnect: the dialog offers an invitation when the other person disconnects", async ({
