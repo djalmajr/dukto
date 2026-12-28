@@ -61,7 +61,12 @@ futures-util = "0.3"
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls-no-provider", "stream"] }
 dukto-admission = { path = "../crates/dukto-admission" }
 
+[target.'cfg(target_os = "android")'.dependencies]
+webpki-root-certs = "=1.0.6"
+
 [dev-dependencies]
+webpki-root-certs = "=1.0.6"
+tokio-rustls = { version = "=0.26.5", default-features = false, features = ["ring", "tls12"] }
 iroh = { version = "1.2", default-features = false, features = ["test-utils", "tls-ring"] }
 tauri = { version = "2.12", features = ["test"] }
 tear-pbt = { git = "https://github.com/anomalyco/tear", tag = "v0.4.0" }
