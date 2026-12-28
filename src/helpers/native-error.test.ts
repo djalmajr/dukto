@@ -4,7 +4,6 @@ import { nativeErrorKey } from "./native-error";
 test("native failures map to actionable translation keys", () => {
   for (const [error, key] of [
     ["connection lost", "connectionLost"],
-    ["disconnected by the other device", "peerDisconnected"],
     ["internet invitation can no longer be used", "invitationSpent"],
     ["rendezvous request failed", "operationFailed"],
     ["Connection reset by peer (os error 54)", "connectionLost"],

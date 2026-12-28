@@ -58,7 +58,11 @@ type PendingAction =
   | "share"
   | null;
 
-type InvitationToast = "invitationLinkCopied" | "invitationQrCopied" | "invitationQrShared";
+type InvitationToast =
+  | "invitationLinkCopied"
+  | "invitationQrCopied"
+  | "invitationQrShared"
+  | "peerDisconnected";
 
 interface RemotePeerEntryProps {
   onConnectedChange?: (connected: boolean) => void;
@@ -224,7 +228,8 @@ function RemotePeerEntry(props: RemotePeerEntryProps) {
         setInvitation("");
         if (disconnected) {
           if (peer) forgetTransfers(peer.device_id);
-          setError("disconnected by the other device");
+          // The other person chose this, so it is a passing notice. An error would stay on the page.
+          showInvitationToast("peerDisconnected");
         }
         if (payload.status.state === "failed") setError("connection lost");
         return;

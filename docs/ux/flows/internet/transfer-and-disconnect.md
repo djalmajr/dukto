@@ -34,6 +34,6 @@ The files arrived and no connection is left.
 - **C5** A device that is also on the local network appears once.
 - **C6** Two sends at the same moment, one from each side, both end with a clear result.
 - **C7** With a device connected, the internet dialog says so and offers no new invitation.
-- **C8** After Disconnect, the other device says that the person disconnected and not that the connection was lost.
+- **C8** After Disconnect, the other device says that the person disconnected and not that the connection was lost. The notice leaves by itself after 3.5 seconds.
 - **C9** While a transfer waits or runs, Add files, Add folders, and Add photos and videos are disabled, and Disconnect works.
 - **C10** When the card leaves, the keyboard focus stays on the page or in the open dialog.

@@ -240,6 +240,8 @@ test("transfer-and-disconnect: the card leaves when the other person disconnects
   await expect(screen.getByText("No devices found")).toBeVisible();
   expect(await announced(tauri, message)).toBe(true);
   await expect.poll(() => focused(tauri)).toBe("MAIN");
+  // A passing notice: it leaves by itself, with nothing pressed.
+  await expect(screen.getByText(message)).toBeHidden({ timeout: 8_000 });
 });
 
 test("transfer-and-disconnect: the dialog offers an invitation when the other person disconnects", async ({
