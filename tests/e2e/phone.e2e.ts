@@ -50,6 +50,34 @@ test.afterEach(async ({ app }) => {
   await app.clearState();
 });
 
+test("change-the-device-name: the button that closes a sheet has the size of the other phone buttons", async ({
+  app,
+  tauri,
+}) => {
+  for (const platform of ["android", "ios"] as const) {
+    await app.open();
+    await openPhone(tauri, { platform, width: 320 });
+    await expect.poll(() => buttons(tauri, "Settings")).toBe(1);
+    await press(tauri, "Settings");
+    await expect.poll(() => buttons(tauri, "Close")).toBe(1);
+    const close = await onPhone(
+      tauri,
+      `(() => {
+        const button = phone.button("Close")[0];
+        const page = button.ownerDocument;
+        const size = (element) => page.defaultView.getComputedStyle(element).width;
+        const title = page.querySelector("[role=dialog] h2").getBoundingClientRect();
+        return {
+          button: size(button),
+          icon: size(button.querySelector("svg")),
+          overTitle: button.getBoundingClientRect().left < title.right,
+        };
+      })()`,
+    );
+    expect(close).toEqual({ button: "44px", icon: "28px", overTitle: false });
+  }
+});
+
 test("open-the-received-files: the header of a phone has the button and fits in 320 pixels", async ({
   app,
   tauri,

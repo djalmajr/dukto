@@ -15,7 +15,7 @@ Desktop and phones share the same components and colors but not the same sizes. 
 | Menu items | 30 pixels high, 168-pixel menu | 44 pixels high, 236-pixel menu |
 | Dialogs | Centered, 12-pixel radius | Bottom sheet with a drag handle |
 
-The icon buttons that close a dialog or a message stay 28 pixels on touch layouts and extend their touch area to 44 pixels without changing the visible size.
+The button that closes a sheet is 44 pixels with a 28-pixel icon, because the close glyph fills only half of its box. The one that closes a message stays 28 pixels on touch layouts and extends its touch area to 44 pixels without changing the visible size.
 
 Buttons have two main styles. The primary button is the main action of a screen or dialog, and there is at most one. Outlined buttons cover everything else and use the card surface. In a pair, the outlined button comes first and both share the available width.
 
