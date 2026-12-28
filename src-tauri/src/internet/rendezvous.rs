@@ -911,29 +911,33 @@ mod tests {
         server.await.unwrap();
     }
 
-    /// Asks a server that starts to answer after `delay`, with the clock of the test moving by
-    /// itself once the request arrived. Returns the answer and how long it took.
-    async fn ask_slow_server(
+    /// Sends one request to a server that waits `delay` and then writes `answer`, with the clock of
+    /// the test moving by itself once the request arrived. The clock belongs to a runtime of its
+    /// own, because it cannot stop twice. Returns the result and how long it took.
+    fn ask_slow_server(
         client: reqwest::Client,
+        scheme: &str,
         delay: std::time::Duration,
+        answer: &'static [u8],
     ) -> (reqwest::Result<reqwest::Response>, std::time::Duration) {
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let address = listener.local_addr().unwrap();
-        let server = tokio::spawn(async move {
-            let (mut stream, _) = listener.accept().await.unwrap();
-            let _ = read_http_request(&mut stream).await;
-            tokio::time::pause();
-            tokio::time::sleep(delay).await;
-            tokio::time::resume();
-            let _ = stream
-                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
-                .await;
-        });
-        let started = tokio::time::Instant::now();
-        let answer = client.get(format!("http://{address}/v1")).send().await;
-        let elapsed = started.elapsed();
-        server.abort();
-        (answer, elapsed)
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        runtime.block_on(async {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let address = listener.local_addr().unwrap();
+            tokio::spawn(async move {
+                let (mut stream, _) = listener.accept().await.unwrap();
+                let _ = tokio::io::AsyncReadExt::read(&mut stream, &mut [0; 1024]).await;
+                tokio::time::pause();
+                tokio::time::sleep(delay).await;
+                let _ = stream.write_all(answer).await;
+            });
+            let started = tokio::time::Instant::now();
+            let result = client.get(format!("{scheme}://{address}/v1")).send().await;
+            (result, started.elapsed())
+        })
     }
 
     fn clients() -> [reqwest::Client; 2] {
@@ -943,20 +947,24 @@ mod tests {
         ]
     }
 
-    #[tokio::test]
-    async fn a_server_that_takes_twelve_seconds_still_answers() {
+    const EMPTY_ANSWER: &[u8] =
+        b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+
+    #[test]
+    fn a_server_that_takes_twelve_seconds_still_answers() {
         for client in clients() {
-            let (answer, _) = ask_slow_server(client, std::time::Duration::from_secs(12)).await;
-            assert_eq!(answer.unwrap().status(), reqwest::StatusCode::OK);
+            let delay = std::time::Duration::from_secs(12);
+            let (result, _) = ask_slow_server(client, "http", delay, EMPTY_ANSWER);
+            assert_eq!(result.unwrap().status(), reqwest::StatusCode::OK);
         }
     }
 
-    #[tokio::test]
-    async fn every_client_gives_up_on_a_hanging_server() {
+    #[test]
+    fn every_client_gives_up_on_a_hanging_server() {
         for client in clients() {
-            let (answer, elapsed) =
-                ask_slow_server(client, std::time::Duration::from_secs(300)).await;
-            let error = answer.expect_err("hanging server must time out");
+            let delay = std::time::Duration::from_secs(300);
+            let (result, elapsed) = ask_slow_server(client, "http", delay, EMPTY_ANSWER);
+            let error = result.expect_err("hanging server must time out");
             assert!(error.is_timeout(), "expected a timeout, got {error:?}");
             assert!(
                 (25..=35).contains(&elapsed.as_secs()),
@@ -965,26 +973,15 @@ mod tests {
         }
     }
 
-    /// The limit to connect includes the TLS handshake.
-    #[tokio::test]
-    async fn a_connection_that_takes_twelve_seconds_is_not_given_up() {
+    /// The limit to connect includes the TLS handshake, which this server never finishes.
+    #[test]
+    fn a_connection_that_takes_twelve_seconds_is_not_given_up() {
         for client in clients() {
-            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-            let address = listener.local_addr().unwrap();
-            let server = tokio::spawn(async move {
-                let (mut stream, _) = listener.accept().await.unwrap();
-                let _ = tokio::io::AsyncReadExt::read(&mut stream, &mut [0; 1]).await;
-                tokio::time::pause();
-                tokio::time::sleep(std::time::Duration::from_secs(12)).await;
-                tokio::time::resume();
-            });
-            let error = client
-                .get(format!("https://{address}/v1"))
-                .send()
-                .await
-                .expect_err("the server closes the connection");
+            let delay = std::time::Duration::from_secs(12);
+            let (result, elapsed) = ask_slow_server(client, "https", delay, b"not TLS");
+            let error = result.expect_err("the server does not speak TLS");
             assert!(!error.is_timeout(), "gave up too early: {error:?}");
-            server.await.unwrap();
+            assert!(elapsed.as_secs() >= 12, "too early: {elapsed:?}");
         }
     }
 
