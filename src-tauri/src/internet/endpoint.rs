@@ -3,15 +3,16 @@ use std::{fmt, net::SocketAddr, time::Duration};
 #[cfg(test)]
 use iroh::tls::CaTlsConfig;
 use iroh::{
-    endpoint::presets, Endpoint, EndpointAddr, EndpointId, RelayMap, RelayMode, RelayUrl,
-    SecretKey, TransportAddr,
+    endpoint::{presets, Incoming},
+    Endpoint, EndpointAddr, EndpointId, RelayMap, RelayMode, RelayUrl, SecretKey, TransportAddr,
 };
 use thiserror::Error;
 use tokio::time::timeout;
 
 use crate::internet::{channel::IrohAuthenticatedChannel, pairing::DUKTO_INTERNET_ALPN};
 
-const DEFAULT_HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
+/// A phone on a mobile network was measured taking up to ten seconds to reach any address.
+const DEFAULT_HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(60);
 const MAX_CONNECT_ATTEMPTS: usize = 8;
 const MAX_CONFIGURED_RELAYS: usize = 8;
@@ -384,10 +385,21 @@ impl InternetEndpoint {
 
     pub async fn accept(&self) -> Result<IrohAuthenticatedChannel, InternetEndpointError> {
         let incoming = self
-            .endpoint
-            .accept()
+            .next_incoming()
             .await
             .ok_or(InternetEndpointError::Closed)?;
+        self.finish_incoming(incoming).await
+    }
+
+    /// The next device that tries to connect, or `None` when the endpoint is closed.
+    pub(crate) async fn next_incoming(&self) -> Option<Incoming> {
+        self.endpoint.accept().await
+    }
+
+    pub(crate) async fn finish_incoming(
+        &self,
+        incoming: Incoming,
+    ) -> Result<IrohAuthenticatedChannel, InternetEndpointError> {
         let connection = timeout(self.handshake_timeout, incoming)
             .await
             .map_err(|_| InternetEndpointError::HandshakeTimeout)?
@@ -575,6 +587,25 @@ mod tests {
         );
 
         accepting.await.expect("server task");
+        client.close().await;
+    }
+
+    #[tokio::test]
+    async fn a_device_that_takes_twelve_seconds_to_answer_still_connects() {
+        let config =
+            || InternetEndpointConfig::default().with_bind_addr("127.0.0.1:0".parse().unwrap());
+        let server = InternetEndpoint::bind(config()).await.unwrap();
+        let client = InternetEndpoint::bind(config()).await.unwrap();
+        let (address, id) = (server.address(), server.endpoint_id());
+        let answer = async {
+            let incoming = server.next_incoming().await.unwrap();
+            tokio::time::sleep(Duration::from_secs(12)).await;
+            server.finish_incoming(incoming).await
+        };
+        let (accepted, connected) = tokio::join!(answer, client.connect_verified(address, id));
+        assert!(connected.is_ok(), "{:?}", connected.err());
+        assert!(accepted.is_ok(), "{:?}", accepted.err());
+        server.close().await;
         client.close().await;
     }
 

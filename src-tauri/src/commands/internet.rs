@@ -522,8 +522,8 @@ fn monitor_internet_session<R: tauri::Runtime>(
     });
 }
 
-fn ensure_accept_loop(
-    app_handle: tauri::AppHandle,
+fn ensure_accept_loop<R: tauri::Runtime>(
+    app_handle: tauri::AppHandle<R>,
     registry: Arc<RemoteSessionRegistry>,
     endpoint: InternetEndpoint,
 ) {
@@ -531,15 +531,21 @@ fn ensure_accept_loop(
         return;
     }
     tauri::async_runtime::spawn(async move {
-        loop {
-            let channel = match endpoint.accept().await {
-                Ok(channel) => channel,
-                Err(_) => break,
-            };
+        // Only a closed endpoint ends this loop. A device that fails, or takes long, to connect
+        // must not stop the next one.
+        while let Some(incoming) = endpoint.next_incoming().await {
             let handle = app_handle.clone();
             let registry = Arc::clone(&registry);
-            let endpoint_id = endpoint.endpoint_id().to_string();
+            let endpoint = endpoint.clone();
             tauri::async_runtime::spawn(async move {
+                let channel = match endpoint.finish_incoming(incoming).await {
+                    Ok(channel) => channel,
+                    Err(error) => {
+                        tracing::warn!(%error, "Incoming internet connection failed");
+                        return;
+                    }
+                };
+                let endpoint_id = endpoint.endpoint_id().to_string();
                 let result = unix_now().map_err(|_| "internet session clock is invalid".to_owned());
                 let result = match result {
                     Ok(now_unix) => {
@@ -954,7 +960,7 @@ mod tests {
     use super::{
         accept_one_internet_session, cancel_invite_in_registry, confirm_pairing_code_in_registry,
         connect_internet_session_in_registry, consume_error, create_invite_in_registry,
-        create_share_view, import_invite_in_registry, monitor_internet_session,
+        create_share_view, ensure_accept_loop, import_invite_in_registry, monitor_internet_session,
         send_to_internet_session, start_ready_internet_session, transfer_keeps_session_ready,
         InternetInviteView, SPENT_INVITATION,
     };
@@ -1723,6 +1729,114 @@ mod tests {
             create_invite_in_registry(owner_registry, &endpoint_id, addresses, NOW).unwrap();
         let encoded = invite.to_canonical_json().unwrap();
         import_invite_in_registry(joiner_registry, encoded, NOW + 1).unwrap()
+    }
+
+    /// A device that created an invitation, and one that uses it after `before` had its turn.
+    async fn joins_after<F: std::future::Future<Output = T>, T>(
+        before: impl FnOnce(iroh::EndpointAddr) -> F,
+    ) {
+        let owner_endpoint = InternetEndpoint::bind(
+            InternetEndpointConfig::default().with_bind_addr("127.0.0.1:0".parse().unwrap()),
+        )
+        .await
+        .unwrap();
+        let joiner_endpoint = loopback_endpoint().await;
+        let root = test_dir("internet-accept");
+        let app = mock_builder()
+            .build(mock_context(noop_assets()))
+            .expect("failed to build the mock app");
+        app.manage(AppState::new(test_device("owner"), root.clone()));
+        let owner_registry = Arc::clone(&app.state::<AppState>().remote_sessions);
+        ensure_accept_loop(
+            app.handle().clone(),
+            Arc::clone(&owner_registry),
+            owner_endpoint.clone(),
+        );
+        let still_there = before(owner_endpoint.address()).await;
+
+        let joiner_registry = RemoteSessionRegistry::default();
+        let addresses = owner_endpoint
+            .address()
+            .addrs
+            .iter()
+            .map(ToString::to_string)
+            .collect();
+        // The loop reads the clock of the computer.
+        let now = super::unix_now().unwrap();
+        let endpoint_id = owner_endpoint.endpoint_id().to_string();
+        let (_, invite) =
+            create_invite_in_registry(&owner_registry, &endpoint_id, addresses, now).unwrap();
+        let encoded = invite.to_canonical_json().unwrap();
+        let imported = import_invite_in_registry(&joiner_registry, encoded, now).unwrap();
+        let joined = connect_internet_session_in_registry(
+            &joiner_registry,
+            &joiner_endpoint,
+            &test_device("joiner"),
+            &imported.session_id,
+            now,
+        )
+        .await;
+
+        assert!(joined.is_ok(), "{:?}", joined.err());
+        drop(still_there);
+        owner_endpoint.close().await;
+        joiner_endpoint.close().await;
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    async fn stranger() -> iroh::Endpoint {
+        iroh::Endpoint::builder(iroh::endpoint::presets::Minimal)
+            .clear_relay_transports()
+            .bind()
+            .await
+            .unwrap()
+    }
+
+    /// Mutation captured: leaving the loop after a failed connection made every later invitation of
+    /// the app useless until it opened again.
+    #[tokio::test]
+    async fn a_connection_that_fails_does_not_stop_the_next_one() {
+        joins_after(|owner| async move {
+            let stranger = stranger().await;
+            assert!(stranger.connect(owner, b"another-protocol").await.is_err());
+            stranger.close().await;
+        })
+        .await;
+    }
+
+    /// Mutation captured: finishing each connection inside the loop makes the next device wait for
+    /// one that stopped halfway.
+    #[tokio::test]
+    async fn a_connection_that_stalls_does_not_hold_the_next_one() {
+        joins_after(|owner| async move {
+            let stranger = stranger().await;
+            let target = *owner.ip_addrs().next().unwrap();
+            // Everything reaches the owner, and none of the answers comes back.
+            let one_way = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+            let through = one_way.local_addr().unwrap();
+            let (arrived, mut first) = mpsc::unbounded_channel();
+            let carrying = tokio::spawn(async move {
+                let mut packet = [0; 2048];
+                while let Ok((size, from)) = one_way.recv_from(&mut packet).await {
+                    if from != target {
+                        one_way.send_to(&packet[..size], target).await.unwrap();
+                        let _ = arrived.send(());
+                    }
+                }
+            });
+            let address =
+                iroh::EndpointAddr::from_parts(owner.id, [iroh::TransportAddr::Ip(through)]);
+            let connecting = tokio::spawn(async move {
+                let _ = stranger
+                    .connect(address, crate::internet::pairing::DUKTO_INTERNET_ALPN)
+                    .await;
+            });
+            first.recv().await.unwrap();
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            assert!(!connecting.is_finished());
+            (carrying, connecting)
+        })
+        .await;
     }
 
     #[tokio::test]
