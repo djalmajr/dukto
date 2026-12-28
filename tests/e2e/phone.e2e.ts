@@ -83,6 +83,32 @@ test("change-the-device-name: the button that closes a sheet has the size of the
   }
 });
 
+test("change-the-device-name: a sheet closes at once, even before the phone draws it", async ({
+  app,
+  tauri,
+}) => {
+  for (const opener of ["Settings", "Add device over the internet"]) {
+    await app.open();
+    await openPhone(tauri, { platform: "android" });
+    await expect.poll(() => buttons(tauri, opener)).toBe(1);
+    // As in a page that is not being drawn: the sheet is there, and its animation does not start.
+    await onPhone(
+      tauri,
+      `(() => {
+        const page = phone.button(${JSON.stringify(opener)})[0].ownerDocument;
+        const style = page.createElement("style");
+        style.textContent = "[role=dialog] { animation-delay: 3600s !important; }";
+        page.head.append(style);
+        return true;
+      })()`,
+    );
+    await press(tauri, opener);
+    await expect.poll(() => buttons(tauri, "Close")).toBe(1);
+    await press(tauri, "Close");
+    await expect.poll(() => buttons(tauri, "Close")).toBe(0);
+  }
+});
+
 test("open-the-received-files: the header of a phone has the button and fits in 320 pixels", async ({
   app,
   tauri,
