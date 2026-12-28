@@ -168,3 +168,5 @@ See [how to read this map](README.md).
 | C7 | test | unit | `src/helpers/open-destination-directory.test.ts` | `a phone opens the folder once on a double tap, and a computer opens it on every click` | Only the calls |
 | C7 | test | e2e | `tests/e2e/phone.e2e.ts` | `open-the-received-files: on a phone, a double tap on Open folder of a box opens it once, and the box says when it fails` | In the page of a phone, with a simulated native side |
 | C7 | gap | e2e |  |  | Checked by hand on Linux (Hyprland), and on an Android 13 phone and an iPhone 13, also with a double tap. Repeat it on an iPhone after a restart. |
+| C8 | test | e2e | `tests/e2e/internet.e2e.ts` | `open-the-received-files: a message appears just below the title bar, with or without a dialog` |  |
+| C8 | test | e2e | `tests/e2e/phone.e2e.ts` | `open-the-received-files: on a phone, a message appears just below the header, with or without a sheet` | In the page of a phone, with a simulated native side |

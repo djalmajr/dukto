@@ -116,7 +116,7 @@ A screen reader hears each change of the state once, without the bytes, the spee
 
 On desktop, Settings, updates, and the internet-peer dialog each occupy 80% of the available window width, with no component-specific maximum-width cap. Incoming transfer requests are 360 pixels wide.
 
-On Android and iOS every dialog is a sheet attached to the bottom edge, with 20-pixel top corners. Dragging the handle down closes it, except for incoming requests. The sheet stays above the on-screen keyboard and the system navigation area, and opening it does not focus a text field. On every platform, a screen reader also gets the toasts while a dialog is open: keep their live region on the page and out of what the dialog hides. Messages move to the top of the screen while a sheet is open so that they do not cover its actions.
+On Android and iOS every dialog is a sheet attached to the bottom edge, with 20-pixel top corners. Dragging the handle down closes it, except for incoming requests. The sheet stays above the on-screen keyboard and the system navigation area, and opening it does not focus a text field. On every platform, a screen reader also gets the toasts while a dialog is open: keep their live region on the page and out of what the dialog hides. Every toast appears 12 pixels below the title bar, or the header of a phone, with or without a dialog open. It never appears at the bottom, where it would cover the actions of a sheet and look like a different kind of message.
 
 All app dialogs use the same neutral black, 40%-opacity overlay with a subtle blur in both light and dark themes. Do not override the overlay per dialog.
 

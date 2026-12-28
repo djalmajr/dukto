@@ -140,6 +140,42 @@ test("open-the-received-files: on a phone, a double tap opens the folder once an
   expect(await calls(tauri)).toHaveLength(2);
 });
 
+test("open-the-received-files: on a phone, a message appears just below the header, with or without a sheet", async ({
+  app,
+  tauri,
+}) => {
+  const failed = "Could not complete the operation. Try again.";
+  /** The distance from the header to the message, which cannot reach the sides of the screen. */
+  const message = () =>
+    onPhone(
+      tauri,
+      `(() => {
+        const page = phone.button("Settings")[0]?.ownerDocument;
+        const shown = page?.querySelector("[data-live-announcer] output");
+        if (!shown) return null;
+        const { top, left, right } = shown.getBoundingClientRect();
+        const { bottom } = page.querySelector("header").getBoundingClientRect();
+        return { gap: top - bottom, inside: left >= 16 && right <= 304 };
+      })()`,
+    );
+  for (const platform of ["android", "ios"] as const) {
+    await app.open();
+    await openPhone(tauri, { platform, width: 320 });
+    await expect.poll(() => buttons(tauri, "Add device over the internet")).toBe(1);
+    await onPhone(tauri, `(phone.failing = "open_destination_directory", true)`);
+    await press(tauri, "Open destination folder");
+    await expect.poll(message).toEqual({ gap: 12, inside: true });
+    await expect.poll(message, { timeout: 10_000 }).toBe(null);
+
+    await onPhone(tauri, `(phone.failing = "create_internet_invite", true)`);
+    await press(tauri, "Add device over the internet");
+    await expect.poll(() => buttons(tauri, "Create invite")).toBe(1);
+    await press(tauri, "Create invite");
+    await expect.poll(() => shows(tauri, failed)).toBe(true);
+    expect(await message()).toEqual({ gap: 12, inside: true });
+  }
+});
+
 test("open-the-received-files: on a phone, a double tap on Open folder of a box opens it once, and the box says when it fails", async ({
   app,
   tauri,

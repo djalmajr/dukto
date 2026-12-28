@@ -3,6 +3,7 @@
 - Read the QR code of an internet invitation on any screen. On many computers, its squares were too small to read.
 - See each transfer in its own box, with its files and its actions, and collapse the boxes or the whole card of a device. A received transfer has a button that opens the folder.
 - See "The other device disconnected." when the person there ends an internet connection, if that device also has this version. Before, it looked like a lost connection.
+- Find every message in the same place, just below the header. Before, some appeared at the bottom of the window.
 - On a phone, open the folder with the received files from the header of Dukto.
 - On a phone that does not allow notifications, go from Settings to the notification settings of the system. When you return with them allowed, the option that you tried goes on.
 - On an iPhone or iPad that does not let Dukto use the local network, the empty list says so and has a button that opens the settings. When you return with Local Network on, your devices appear.

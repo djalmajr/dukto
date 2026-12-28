@@ -30,3 +30,4 @@ The file manager shows the received files.
 - **C5** On Android, the button opens the folder chosen in Settings, in the internal storage or on a memory card.
 - **C6** On a phone, a double tap opens the folder once.
 - **C7** Open folder is in the box of each received transfer, which says when the folder cannot be opened.
+- **C8** Every passing message of Dukto appears just below the title bar, or the header of a phone, with or without a dialog open.

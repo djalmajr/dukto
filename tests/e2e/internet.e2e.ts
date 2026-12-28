@@ -270,6 +270,28 @@ test("transfer-and-disconnect: an earlier error does not cover the disconnection
   ).toBe(1);
 });
 
+test("open-the-received-files: a message appears just below the title bar, with or without a dialog", async ({
+  screen,
+  tauri,
+}) => {
+  const gap = () =>
+    tauri.evalJs(`(() => {
+      const shown = document.querySelector("[data-live-announcer] output");
+      if (!shown) return null;
+      const header = document.querySelector("header").getBoundingClientRect();
+      return shown.getBoundingClientRect().top - header.bottom;
+    })()`);
+  await connect(tauri, screen);
+  await update(tauri, "disconnected");
+  await expect.poll(gap).toBe(12);
+
+  await answerWith(tauri, "create_internet_invite", { error: "rendezvous request failed" });
+  await openDialog(screen);
+  await screen.getByRole("button", "Create invite").press("Enter");
+  await expect(screen.getByText("Could not complete the operation. Try again.")).toBeVisible();
+  expect(await gap()).toBe(12);
+});
+
 test("transfer-and-disconnect: the dialog offers an invitation when the other person disconnects", async ({
   screen,
   tauri,
