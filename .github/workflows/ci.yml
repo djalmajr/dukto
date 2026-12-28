@@ -1,8 +1,12 @@
 name: CI
 
-# A pull request to a release branch runs `validate` and the desktop tests on
-# Linux. The other systems run when the pull request of the release to `main`
-# is ready for review. That is the last test, so a push to `main` runs nothing.
+# A pull request to a release branch runs lint, the tests in TypeScript, and the
+# compilation on Linux. The native tests run too, unless no changed file can
+# reach them (`scripts/affected-checks.mjs`).
+# Everything, on every system, runs once: when the pull request to `main` is
+# ready for review. A draft to `main` runs nothing, and its skipped jobs look
+# green, so check that the run of the final commit exists before merging.
+# That is the last test, so a push to `main` runs nothing.
 # `edited` covers a pull request that changes its target branch.
 on:
   pull_request:
@@ -18,9 +22,22 @@ concurrency:
 
 jobs:
   validate:
+    if: github.base_ref != 'main' || !github.event.pull_request.draft
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - &affected
+        name: Find out whether the change needs the native tests
+        id: affected
+        shell: bash
+        run: |
+          if [ "$BASE" = main ]; then echo "native=true"; else
+            git diff --name-only --no-renames HEAD^1 HEAD | node scripts/affected-checks.mjs
+          fi | tee -a "$GITHUB_OUTPUT"
+        env:
+          BASE: ${{ github.base_ref }}
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.0
@@ -42,15 +59,20 @@ jobs:
       - name: Refuse unused code in the command-line tool
         run: cargo rustc --manifest-path src-tauri/Cargo.toml --no-default-features --features cli --lib --profile check --locked -- -D unused
       - run: cargo test --manifest-path src-tauri/Cargo.toml --no-default-features --features cli --locked
+        if: steps.affected.outputs.native != 'false'
       - run: cargo build --manifest-path src-tauri/Cargo.toml --no-default-features --features cli --bin dukto-cli --locked
+        if: steps.affected.outputs.native != 'false'
       - run: node scripts/test-cli.mjs
+        if: steps.affected.outputs.native != 'false'
       - name: Test the invitation server and the authorization that it shares
+        if: steps.affected.outputs.native != 'false'
         run: |
           cargo test --manifest-path crates/dukto-admission/Cargo.toml --locked
           cargo test --manifest-path services/dukto-gateway/Cargo.toml --locked
 
   desktop-platforms:
     name: Desktop (${{ matrix.os }})
+    if: github.base_ref != 'main' || !github.event.pull_request.draft
     strategy:
       fail-fast: false
       matrix:
@@ -61,6 +83,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - *affected
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.0
@@ -77,6 +102,7 @@ jobs:
         if: runner.os == 'Linux'
         run: cargo rustc --manifest-path src-tauri/Cargo.toml --features desktop --lib --profile check --locked -- -D unused
       - name: Test desktop core and transports without hosted-runner multicast discovery
+        if: steps.affected.outputs.native != 'false'
         run: >-
           cargo test --manifest-path src-tauri/Cargo.toml --features desktop --locked --
           --skip discovery::mdns::tests::raw_mdns_register_and_browse
