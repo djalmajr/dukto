@@ -10,6 +10,7 @@ interface ToastProps {
 /**
  * The live region is always on the page, because a screen reader may ignore one that arrives with
  * its text. A dialog hides everything outside it, except an element with `data-live-announcer`.
+ * It always appears just below the header, which is 45 pixels high and 60 on a phone.
  */
 function Toast(props: ToastProps) {
   return (
@@ -17,7 +18,7 @@ function Toast(props: ToastProps) {
       <div
         aria-live="polite"
         data-live-announcer="true"
-        class="pointer-events-none fixed inset-x-4 bottom-[calc(1.5rem+env(safe-area-inset-bottom))] z-[60] flex justify-center touch:in-[body:has([role=dialog])]:top-[calc(4.5rem+env(safe-area-inset-top))] touch:in-[body:has([role=dialog])]:bottom-auto"
+        class="pointer-events-none fixed inset-x-4 top-[calc(45px+0.75rem+env(safe-area-inset-top))] z-[60] flex justify-center touch:top-[calc(60px+0.75rem+env(safe-area-inset-top))]"
       >
         <Show when={props.open}>
           <output class="max-w-sm rounded-lg bg-foreground px-3.5 py-2.5 text-xs font-medium text-background shadow-popover">
