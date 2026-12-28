@@ -228,7 +228,9 @@ function RemotePeerEntry(props: RemotePeerEntryProps) {
         setInvitation("");
         if (disconnected) {
           if (peer) forgetTransfers(peer.device_id);
-          // The other person chose this, so it is a passing notice. An error would stay on the page.
+          // The other person chose this, so it is a passing notice. An error would stay on the page,
+          // and an earlier one would cover the notice.
+          setError(null);
           showInvitationToast("peerDisconnected");
         }
         if (payload.status.state === "failed") setError("connection lost");
