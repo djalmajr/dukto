@@ -131,3 +131,4 @@ See [how to read this map](README.md).
 | C2 | test | e2e | `tests/e2e/internet.e2e.ts` | `lose-the-internet-connection: the card with a transfer stays and the message says why` | A finished transfer |
 | C2 | gap | e2e |  |  | Emit the failed state during a transfer and find its row. |
 | C3 | gap | e2e |  |  | Create an invitation after the failed state. |
+| C4 | test | rust | `src-tauri/src/internet/endpoint.rs` | `a_connection_through_the_relay_outlives_a_network_that_is_silent_for_35_seconds` | Through a relay, with a connection that ends without a word |

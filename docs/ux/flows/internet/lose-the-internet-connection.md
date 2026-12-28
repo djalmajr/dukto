@@ -26,3 +26,4 @@ The person knows that the transfer did not end and can start a new invitation.
 - **C1** The card leaves and "Connection lost." is shown.
 - **C2** The interrupted transfer stays visible as failed.
 - **C3** A new invitation works after a failure.
+- **C4** A network that returns within 90 seconds does not end the connection, and the transfer continues.

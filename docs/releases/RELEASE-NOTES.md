@@ -10,6 +10,7 @@
 - On Android, read the time, the battery, and the navigation buttons when Dukto and the phone use different themes. With the System theme, Dukto also changes at once with the phone.
 - Fixed: on Android, an internet connection could stay at "Connecting…" forever, from an invitation created or opened there.
 - Fixed: on a slow mobile network, Dukto could give up on an internet connection after a few seconds and lose the invitation. It now waits up to 30 seconds for each step.
+- Fixed: an internet transfer could stop with "Connection lost" when a phone changed between mobile networks or had a weak signal. It now waits up to 90 seconds for the network to return, when both devices have this version.
 - Fixed: after an internet connection failed halfway, the device that created the invitation could refuse every other one until Dukto opened again.
 - Fixed: on Android, Dukto could close by itself when it took more than 10 seconds to open.
 - Fixed: on Windows for ARM processors, the installer could fail when Dukto was open.
