@@ -210,7 +210,7 @@ describe("ephemeral invitation sharing contract", () => {
     expect(entrySource).toContain('new ClipboardItem({ "image/png": blob })');
     expect(entrySource).toContain('t("shareInvitationQrCode")');
     expect(entrySource).toContain("<Toast");
-    expect(entrySource).toContain("open={invitationToast() !== null}");
+    expect(entrySource).toContain("open={invitationToast() !== null && error() === null}");
     expect(entrySource).toContain("open={Boolean(error())}");
     expect(entrySource).not.toContain('<p role="alert">');
     expect(entrySource).not.toContain("error={localizedError()}");

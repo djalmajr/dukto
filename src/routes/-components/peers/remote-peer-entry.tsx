@@ -58,7 +58,11 @@ type PendingAction =
   | "share"
   | null;
 
-type InvitationToast = "invitationLinkCopied" | "invitationQrCopied" | "invitationQrShared";
+type InvitationToast =
+  | "invitationLinkCopied"
+  | "invitationQrCopied"
+  | "invitationQrShared"
+  | "peerDisconnected";
 
 interface RemotePeerEntryProps {
   onConnectedChange?: (connected: boolean) => void;
@@ -224,7 +228,10 @@ function RemotePeerEntry(props: RemotePeerEntryProps) {
         setInvitation("");
         if (disconnected) {
           if (peer) forgetTransfers(peer.device_id);
-          setError("disconnected by the other device");
+          // The other person chose this, so it is a passing notice. An error would stay on the page,
+          // and an earlier one would cover the notice.
+          setError(null);
+          showInvitationToast("peerDisconnected");
         }
         if (payload.status.state === "failed") setError("connection lost");
         return;
@@ -713,7 +720,8 @@ function RemotePeerEntry(props: RemotePeerEntryProps) {
           />
         )}
       </Show>
-      <Toast open={invitationToast() !== null}>
+      {/* Both use the same place, and the error matters more. */}
+      <Toast open={invitationToast() !== null && error() === null}>
         {invitationToast() ? t(invitationToast() as InvitationToast) : null}
       </Toast>
       <Toast open={Boolean(error())}>{localizedError()}</Toast>
