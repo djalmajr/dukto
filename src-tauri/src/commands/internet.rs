@@ -32,6 +32,8 @@ use crate::transfer::server::TransferServer;
 use crate::transfer::silence::SilenceWatch;
 
 const INVITE_TTL_SECS: u64 = 5 * 60;
+/// Connections of devices that did not prove yet that they have an invitation.
+const MAX_PENDING_CONNECTIONS: usize = 16;
 const MAX_RENDEZVOUS_ENVELOPE_BYTES: usize = 16 * 1024;
 /// The invitation was used, has expired, or was cancelled, so trying it again cannot work. The
 /// interface looks for this text.
@@ -533,7 +535,12 @@ fn ensure_accept_loop<R: tauri::Runtime>(
     tauri::async_runtime::spawn(async move {
         // Only a closed endpoint ends this loop. A device that fails, or takes long, to connect
         // must not stop the next one.
+        let pending = Arc::new(tokio::sync::Semaphore::new(MAX_PENDING_CONNECTIONS));
         while let Some(incoming) = endpoint.next_incoming().await {
+            let Ok(permit) = Arc::clone(&pending).try_acquire_owned() else {
+                incoming.refuse();
+                continue;
+            };
             let handle = app_handle.clone();
             let registry = Arc::clone(&registry);
             let endpoint = endpoint.clone();
@@ -561,6 +568,7 @@ fn ensure_accept_loop<R: tauri::Runtime>(
                     }
                     Err(error) => Err(error),
                 };
+                drop(permit);
                 match result {
                     Ok(view) => {
                         let _ = handle.emit("internet:session-updated", &view);
@@ -962,7 +970,7 @@ mod tests {
         connect_internet_session_in_registry, consume_error, create_invite_in_registry,
         create_share_view, ensure_accept_loop, import_invite_in_registry, monitor_internet_session,
         send_to_internet_session, start_ready_internet_session, transfer_keeps_session_ready,
-        InternetInviteView, SPENT_INVITATION,
+        InternetInviteView, MAX_PENDING_CONNECTIONS, SPENT_INVITATION,
     };
 
     const NOW: u64 = 1_800_000_000;
@@ -1746,6 +1754,7 @@ mod tests {
             .build(mock_context(noop_assets()))
             .expect("failed to build the mock app");
         app.manage(AppState::new(test_device("owner"), root.clone()));
+        app.manage(Arc::new(TransferServer::for_test()));
         let owner_registry = Arc::clone(&app.state::<AppState>().remote_sessions);
         ensure_accept_loop(
             app.handle().clone(),
@@ -1804,37 +1813,65 @@ mod tests {
         .await;
     }
 
-    /// Mutation captured: finishing each connection inside the loop makes the next device wait for
-    /// one that stopped halfway.
-    #[tokio::test]
-    async fn a_connection_that_stalls_does_not_hold_the_next_one() {
-        joins_after(|owner| async move {
-            let stranger = stranger().await;
-            let target = *owner.ip_addrs().next().unwrap();
-            // Everything reaches the owner, and none of the answers comes back.
+    /// Devices whose connection to the owner stops halfway: everything of theirs reaches the owner,
+    /// and none of the answers comes back.
+    async fn stalled(owner: &iroh::EndpointAddr, count: usize) -> tokio::task::JoinSet<()> {
+        let target = *owner.ip_addrs().next().unwrap();
+        let mut tasks = tokio::task::JoinSet::new();
+        let (arrived, mut first) = mpsc::unbounded_channel();
+        for index in 0..count {
             let one_way = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
-            let through = one_way.local_addr().unwrap();
-            let (arrived, mut first) = mpsc::unbounded_channel();
-            let carrying = tokio::spawn(async move {
+            let through = iroh::TransportAddr::Ip(one_way.local_addr().unwrap());
+            let address = iroh::EndpointAddr::from_parts(owner.id, [through]);
+            let arrived = arrived.clone();
+            tasks.spawn(async move {
                 let mut packet = [0; 2048];
                 while let Ok((size, from)) = one_way.recv_from(&mut packet).await {
                     if from != target {
                         one_way.send_to(&packet[..size], target).await.unwrap();
-                        let _ = arrived.send(());
+                        let _ = arrived.send(index);
                     }
                 }
             });
-            let address =
-                iroh::EndpointAddr::from_parts(owner.id, [iroh::TransportAddr::Ip(through)]);
-            let connecting = tokio::spawn(async move {
-                let _ = stranger
-                    .connect(address, crate::internet::pairing::DUKTO_INTERNET_ALPN)
-                    .await;
+            let stranger = stranger().await;
+            tasks.spawn(async move {
+                let alpn = crate::internet::pairing::DUKTO_INTERNET_ALPN;
+                let connected = stranger.connect(address, alpn).await;
+                panic!("not stalled: {}", connected.is_ok());
             });
-            first.recv().await.unwrap();
-            tokio::time::sleep(Duration::from_millis(500)).await;
-            assert!(!connecting.is_finished());
-            (carrying, connecting)
+        }
+        let mut waiting: std::collections::HashSet<_> = (0..count).collect();
+        while !waiting.is_empty() {
+            waiting.remove(&first.recv().await.unwrap());
+        }
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        assert!(tasks.try_join_next().is_none());
+        tasks
+    }
+
+    /// Mutation captured: finishing each connection inside the loop makes the next device wait for
+    /// one that stopped halfway.
+    #[tokio::test]
+    async fn connections_that_stall_do_not_hold_the_next_one() {
+        joins_after(|owner| async move { stalled(&owner, MAX_PENDING_CONNECTIONS - 1).await })
+            .await;
+    }
+
+    /// Mutation captured: without the limit, a device without an invitation can keep any number of
+    /// connections waiting.
+    #[tokio::test]
+    async fn a_connection_beyond_the_limit_is_refused_and_a_free_place_is_used_again() {
+        joins_after(|owner| async move {
+            let tasks = stalled(&owner, MAX_PENDING_CONNECTIONS).await;
+            let last = stranger().await;
+            let alpn = crate::internet::pairing::DUKTO_INTERNET_ALPN;
+            let refused =
+                tokio::time::timeout(Duration::from_secs(5), last.connect(owner.clone(), alpn))
+                    .await;
+            assert!(refused.expect("refused at once").is_err());
+            // The owner gives up on them after its limit for a connection.
+            drop(tasks);
+            tokio::time::sleep(Duration::from_secs(31)).await;
         })
         .await;
     }
