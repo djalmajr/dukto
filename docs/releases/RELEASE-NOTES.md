@@ -13,6 +13,7 @@
 - Fixed: an internet transfer could stop with "Connection lost" when a phone changed between mobile networks or had a weak signal. It now waits up to 90 seconds for the network to return, when both devices have this version.
 - Fixed: after an internet connection failed halfway, the device that created the invitation could refuse every other one until Dukto opened again.
 - Fixed: on Android, Dukto could close by itself when it took more than 10 seconds to open.
+- Fixed: on an iPhone or iPad, the menus of the devices could stop working when you went to another app with the photo or file picker open.
 - Fixed: on Windows for ARM processors, the installer could fail when Dukto was open.
 - Fixed: cancelling at the very end of a transfer showed a failure on the other device.
 - Fixed: cancelling or quitting during a transfer could leave a hidden, incomplete file in the destination folder.
