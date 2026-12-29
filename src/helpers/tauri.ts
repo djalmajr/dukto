@@ -40,7 +40,6 @@ export interface InternetInviteView {
 
 export interface InternetInviteShareView extends InternetInviteView {
   qr_svg_data_url: string;
-  manual_code: string;
 }
 
 export async function createInternetInvite(): Promise<InternetInviteShareView> {
@@ -61,13 +60,6 @@ export async function cancelInternetInvite(sessionId: string): Promise<void> {
 
 export async function disconnectInternetSession(sessionId: string): Promise<void> {
   return invoke<void>("disconnect_internet_session", { sessionId });
-}
-
-export async function confirmInternetPairingCode(
-  sessionId: string,
-  code: string,
-): Promise<InternetInviteView> {
-  return invoke<InternetInviteView>("confirm_internet_pairing_code", { sessionId, code });
 }
 
 export async function sendToInternetSession(sessionId: string, paths: string[]): Promise<string> {

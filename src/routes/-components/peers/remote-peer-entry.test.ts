@@ -112,7 +112,6 @@ describe("remote peer entry contract", () => {
     expect(entrySource).toContain("isConnected() || connecting()");
     expect(entrySource).toContain('t("internetPeerConnecting")');
     expect(entrySource).not.toContain('status={{ state: "connecting" }}');
-    expect(entrySource).toContain('current().status.state !== "invited"');
   });
 
   test("does not reserve an empty expanded area without selected files", () => {
@@ -153,7 +152,7 @@ describe("remote peer entry contract", () => {
     expect(internetRegistrySource).toContain("can_send: true");
     expect(internetCommandSource).not.toContain("internet invitation owner is receive-only");
     const [productSource] = internetCommandSource.split("\nmod tests {");
-    expect(productSource?.match(/start_ready_internet_session\(/g)?.length ?? 0).toBe(3);
+    expect(productSource?.match(/start_ready_internet_session\(/g)?.length ?? 0).toBe(2);
     expect(entrySource).toContain("pickSendItems");
     expect(entrySource).toContain("supportsFolderSelection");
     expect(entrySource).toContain("sendToInternetSession");
@@ -196,15 +195,15 @@ describe("ephemeral invitation sharing contract", () => {
     expect(entrySource).not.toContain("history.");
   });
 
-  test("shows the invitation link, protects the pairing code, and clears both", () => {
+  test("shows only the invitation link field, with no pairing code field or command", () => {
     expect(entrySource).toMatch(/remoteInvitationLabel[\s\S]*?<TextFieldInput\s+type="text"/);
     expect(entrySource).toContain("readOnly={Boolean(session())}");
-    expect(entrySource).toMatch(/pairingCodeLabel[\s\S]*?<TextFieldInput\s+type="password"/);
-    expect(entrySource).toContain('autocomplete="off"');
     expect(entrySource).toContain('setInvitation("")');
-    expect(entrySource).toContain("manual_code");
-    expect(tauriSource).toContain('invoke<InternetInviteView>("confirm_internet_pairing_code"');
-    expect(entrySource).toContain('inputmode="numeric"');
+    for (const source of [entrySource, tauriSource]) {
+      expect(source).not.toMatch(/pairing.?code|manual.?code/i);
+    }
+    expect(entrySource).not.toContain('type="password"');
+    expect(entrySource).not.toContain('inputmode="numeric"');
   });
 
   test("consumes registered deep links without logging or storing their bearer value", () => {
@@ -275,21 +274,5 @@ describe("internet Send waits for a running transfer", () => {
     expect(enLocale.waitForCurrentTransfer).toBe("Wait for the current transfer to finish.");
     expect(ptLocale.waitForCurrentTransfer).toBe("Espere a transferência atual terminar.");
     expect(esLocale.waitForCurrentTransfer).toBe("Espera a que termine la transferencia actual.");
-  });
-
-  test("a refused pairing code clears the local session so the person can start again", () => {
-    // The native side removes the session when the code is refused, but emits no event. After an
-    // earlier failure it keeps the session, and refuses any other code.
-    // Mutation captured: keeping the session leaves a field that can never confirm again.
-    const confirm = entrySource.slice(
-      entrySource.indexOf("async function confirmPairingCode"),
-      entrySource.indexOf("onMount("),
-    );
-    expect(confirm).toContain("setError(String(reason))");
-    expect(confirm).toMatch(
-      /await cancelInternetInvite\(current\.session_id\)\.catch\([^\n]*\);\s*setSession\(null\)/,
-    );
-    expect(confirm).toContain("setShare(null)");
-    expect(confirm).toContain('setPairingCode("")');
   });
 });

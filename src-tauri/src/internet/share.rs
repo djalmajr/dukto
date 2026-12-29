@@ -8,10 +8,7 @@ use qrcode::{render::svg, EcLevel, QrCode};
 use thiserror::Error;
 use zeroize::Zeroizing;
 
-use crate::internet::{
-    invite::{InternetInvite, InviteError},
-    pairing::{ManualPairingCode, PairingError},
-};
+use crate::internet::invite::{InternetInvite, InviteError};
 
 const DEEP_LINK_PREFIX: &str = "dukto://connect#v1.";
 const MAX_DEEP_LINK_BYTES: usize = 8 * 1024;
@@ -28,13 +25,10 @@ pub enum InviteShareError {
     Expired,
     #[error("internet invitation link is too large")]
     LinkTooLarge,
-    #[error("internet invitation code could not be generated")]
-    ManualCode,
 }
 
 pub struct InviteShareArtifacts {
     pub qr_svg_data_url: String,
-    pub manual_code: String,
     #[cfg(any(feature = "app-common", test))]
     pub(crate) deep_link: Zeroizing<String>,
 }
@@ -51,7 +45,6 @@ impl fmt::Debug for InviteShareArtifacts {
         formatter
             .debug_struct("InviteShareArtifacts")
             .field("qr_svg_data_url_bytes", &self.qr_svg_data_url.len())
-            .field("manual_code", &"[REDACTED]")
             .field("deep_link", &"[REDACTED]")
             .finish()
     }
@@ -82,16 +75,8 @@ pub fn create_share_artifacts(
         .build();
     let mut qr_svg_data_url = String::from("data:image/svg+xml;base64,");
     STANDARD.encode_string(qr_svg.as_bytes(), &mut qr_svg_data_url);
-    let manual_code = ManualPairingCode::generate()
-        .map_err(|error| match error {
-            PairingError::Randomness => InviteShareError::ManualCode,
-            _ => InviteShareError::Encoding,
-        })?
-        .expose()
-        .to_owned();
     Ok(InviteShareArtifacts {
         qr_svg_data_url,
-        manual_code,
         #[cfg(any(feature = "app-common", test))]
         deep_link,
     })
@@ -157,11 +142,6 @@ mod tests {
         let decoded_svg = String::from_utf8(decoded_svg).unwrap();
         assert!(decoded_svg.contains("<svg"));
         assert!(!decoded_svg.contains(&canonical));
-        assert_eq!(artifacts.manual_code.len(), 8);
-        assert!(artifacts
-            .manual_code
-            .bytes()
-            .all(|byte| byte.is_ascii_digit()));
         assert!(artifacts
             .deep_link_for_test()
             .starts_with("dukto://connect#v1."));
@@ -210,7 +190,7 @@ mod tests {
         assert!(pixels >= 2, "a module has {pixels} pixels");
         // A reader needs four light modules around the code.
         assert_eq!(dark[0], (4 * pixels, 4 * pixels));
-        // Beside the pairing code, the dialog of a window of 600 pixels has room for this.
+        // The dialog of a window of 600 pixels has room for the image.
         assert!(width <= 240, "the image has {width} pixels");
         // The format of a QR code starts beside the first corner: two dark modules mean level L.
         for column in [0, 1] {

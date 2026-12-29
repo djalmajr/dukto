@@ -132,7 +132,6 @@ mod app_runner {
             commands::internet::send_to_internet_session,
             commands::internet::cancel_internet_invite,
             commands::internet::disconnect_internet_session,
-            commands::internet::confirm_internet_pairing_code,
             commands::updater::download_app_update,
             commands::updater::install_app_update,
         ]);
@@ -173,7 +172,6 @@ mod app_runner {
             commands::internet::send_to_internet_session,
             commands::internet::cancel_internet_invite,
             commands::internet::disconnect_internet_session,
-            commands::internet::confirm_internet_pairing_code,
         ]);
 
         #[allow(unused_mut)]

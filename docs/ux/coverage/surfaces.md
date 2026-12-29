@@ -19,7 +19,6 @@ Every screen, dialog, and message that a person can reach. A new one needs a lin
 | Message when the folder cannot be opened, from the title bar | `src/routes/__root.tsx` | `open-the-received-files` |
 | Internet dialog: create or paste | `src/routes/-components/peers/remote-peer-entry.tsx` | `invite-by-link-or-qr`, `join-by-link` |
 | Internet dialog: invitation with QR code | `src/routes/-components/peers/remote-peer-entry.tsx` | `invite-by-link-or-qr`, `cancel-or-expire-an-invitation` |
-| Internet dialog: pairing code | `src/routes/-components/peers/remote-peer-entry.tsx` | `confirm-a-pairing-code` |
 | Internet dialog: already connected | `src/routes/-components/peers/remote-peer-entry.tsx` | `transfer-and-disconnect` |
 | State of the invitation | `src/routes/-components/peers/remote-session-status.tsx` | `cancel-or-expire-an-invitation` |
 | Internet card, with Direct or Via server | `src/routes/-components/peers/remote-peer-entry.tsx` | `join-by-link`, `transfer-and-disconnect`, `lose-the-internet-connection` |

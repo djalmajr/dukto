@@ -11,8 +11,7 @@ use tauri::{Emitter, Manager, State};
 use zeroize::Zeroizing;
 
 use crate::internet::endpoint::{InternetEndpoint, InternetEndpointConfig};
-use crate::internet::invite::{InternetInvite, InviteError};
-use crate::internet::pairing::ManualPairingCode;
+use crate::internet::invite::InternetInvite;
 use crate::internet::rendezvous::{
     HttpRendezvousTransport, RendezvousClient, RendezvousError, RendezvousPayload, RendezvousSlot,
 };
@@ -54,7 +53,6 @@ pub struct InternetInviteShareView {
     #[serde(flatten)]
     pub invite: InternetInviteView,
     pub qr_svg_data_url: String,
-    pub manual_code: String,
 }
 
 #[derive(Serialize)]
@@ -147,18 +145,10 @@ pub(crate) fn import_invite_in_registry(
 
 fn decode_invite(encoded: String, now_unix: u64) -> Result<InternetInvite, String> {
     let encoded = Zeroizing::new(encoded);
-    if encoded.starts_with("dukto://") {
-        parse_deep_link(encoded.as_str(), now_unix).map_err(|error| match error {
-            InviteShareError::Expired => SPENT_INVITATION.to_owned(),
-            _ => "internet invitation is invalid".to_owned(),
-        })
-    } else {
-        InternetInvite::from_canonical_json(encoded.as_str(), now_unix).map_err(|error| match error
-        {
-            InviteError::Expired => SPENT_INVITATION.to_owned(),
-            _ => "internet invitation is invalid".to_owned(),
-        })
-    }
+    parse_deep_link(encoded.as_str(), now_unix).map_err(|error| match error {
+        InviteShareError::Expired => SPENT_INVITATION.to_owned(),
+        _ => "internet invitation is invalid".to_owned(),
+    })
 }
 
 fn consume_error(error: RendezvousError) -> String {
@@ -198,15 +188,11 @@ fn create_share_view(
     let artifacts = create_share_artifacts(invitation)
         .map_err(|_| "could not prepare internet invitation sharing".to_owned())?;
     registry
-        .set_manual_code(&invite.session_id, artifacts.manual_code.clone())
-        .map_err(|_| "could not register internet invitation".to_owned())?;
-    registry
         .set_share_link(&invite.session_id, artifacts.deep_link)
         .map_err(|_| "could not register internet invitation".to_owned())?;
     Ok(InternetInviteShareView {
         invite,
         qr_svg_data_url: artifacts.qr_svg_data_url,
-        manual_code: artifacts.manual_code,
     })
 }
 
@@ -230,34 +216,6 @@ pub(crate) fn cancel_invite_in_registry(
     } else {
         Err("internet invitation was not found".to_owned())
     }
-}
-
-pub(crate) fn confirm_pairing_code_in_registry(
-    registry: &RemoteSessionRegistry,
-    session_id: &str,
-    code: String,
-    now_unix: u64,
-) -> Result<InternetInviteView, String> {
-    let code = Zeroizing::new(code);
-    ManualPairingCode::parse(code.as_str())
-        .map_err(|_| "manual pairing code is invalid".to_owned())?;
-    registry
-        .transition(session_id, RemoteSessionStatus::Pairing, now_unix)
-        .map_err(|_| "internet session cannot start pairing".to_owned())?;
-    registry
-        .set_manual_code(session_id, code.to_string())
-        .map_err(|_| "internet session cannot start pairing".to_owned())?;
-    let view = registry
-        .view(session_id)
-        .ok_or_else(|| "internet session was not found".to_owned())?;
-    Ok(InternetInviteView {
-        can_send: view.can_send,
-        session_id: view.session_id,
-        peer_id: view.peer_id,
-        peer: view.peer,
-        expires_at_unix: view.expires_at_unix,
-        status: view.status,
-    })
 }
 
 fn unix_now() -> Result<u64, String> {
@@ -333,7 +291,6 @@ async fn connect_internet_session_in_registry(
         .connect_verified(address, expected_endpoint)
         .await
         .map_err(|_| "internet session could not connect".to_owned())?;
-    let has_code = credentials.manual_code.is_some();
     let established = authenticate_initiator(
         channel,
         &endpoint.endpoint_id().to_string(),
@@ -342,8 +299,8 @@ async fn connect_internet_session_in_registry(
     )
     .await
     .map_err(|error| match error {
-        // Without a code to get wrong, a device that refuses no longer has the invitation.
-        InternetSessionError::Refused if !has_code => SPENT_INVITATION.to_owned(),
+        // A device that refuses no longer has the invitation.
+        InternetSessionError::Refused => SPENT_INVITATION.to_owned(),
         _ => "internet session authentication failed".to_owned(),
     })?;
     established
@@ -664,7 +621,6 @@ pub async fn import_internet_invite<R: tauri::Runtime>(
     state: State<'_, AppState>,
     invitation: String,
 ) -> Result<InternetInviteView, String> {
-    let connect_immediately = invitation.starts_with("dukto://connect#");
     let now_unix = unix_now()?;
     let invite = decode_invite(invitation, now_unix)?;
     let transport = rendezvous_transport()?;
@@ -692,9 +648,6 @@ pub async fn import_internet_invite<R: tauri::Runtime>(
         invite.addresses().to_vec()
     };
     let view = register_imported_invite(&state.remote_sessions, &invite, addresses, now_unix)?;
-    if !connect_immediately {
-        return Ok(view);
-    }
     let endpoint = endpoint_for(&state).await?;
     if endpoint.relay_enabled() {
         endpoint
@@ -907,38 +860,6 @@ pub fn disconnect_internet_session(
     cancel_invite_in_registry(&state.remote_sessions, &session_id)
 }
 
-#[tauri::command]
-pub async fn confirm_internet_pairing_code<R: tauri::Runtime>(
-    app_handle: tauri::AppHandle<R>,
-    state: State<'_, AppState>,
-    session_id: String,
-    code: String,
-) -> Result<InternetInviteView, String> {
-    let now_unix = unix_now()?;
-    confirm_pairing_code_in_registry(&state.remote_sessions, &session_id, code, now_unix)?;
-    let endpoint = endpoint_for(&state).await?;
-    let local_device = state.get_device();
-    let result = connect_internet_session_in_registry(
-        &state.remote_sessions,
-        endpoint,
-        &local_device,
-        &session_id,
-        now_unix,
-    )
-    .await;
-    if result.is_err() {
-        state.remote_sessions.cancel(&session_id);
-    }
-    if let Ok(ready) = &result {
-        start_ready_internet_session(
-            app_handle,
-            Arc::clone(&state.remote_sessions),
-            ready.clone(),
-        );
-    }
-    result
-}
-
 #[cfg(test)]
 mod tests {
     use std::{path::PathBuf, sync::Arc, time::Duration};
@@ -951,9 +872,7 @@ mod tests {
 
     use crate::crypto::noise::TransferCancelled;
     use crate::internet::endpoint::{InternetEndpoint, InternetEndpointConfig};
-    use crate::internet::pairing::{
-        ManualCodePairing, ManualPairingCode, PairingOrigin, PairingRole, PairingTranscript,
-    };
+    use crate::internet::invite::InternetInvite;
     use crate::internet::rendezvous::RendezvousError;
     use crate::state::app_state::AppState;
     use crate::state::device::DeviceIdentity;
@@ -966,12 +885,20 @@ mod tests {
     };
 
     use super::{
-        accept_one_internet_session, cancel_invite_in_registry, confirm_pairing_code_in_registry,
-        connect_internet_session_in_registry, consume_error, create_invite_in_registry,
-        create_share_view, ensure_accept_loop, import_invite_in_registry, monitor_internet_session,
-        send_to_internet_session, start_ready_internet_session, transfer_keeps_session_ready,
-        InternetInviteView, MAX_PENDING_CONNECTIONS, SPENT_INVITATION,
+        accept_one_internet_session, cancel_invite_in_registry, connect_internet_session_in_registry,
+        consume_error, create_invite_in_registry, create_share_view, ensure_accept_loop,
+        import_invite_in_registry, monitor_internet_session, send_to_internet_session,
+        start_ready_internet_session, transfer_keeps_session_ready, InternetInviteView,
+        MAX_PENDING_CONNECTIONS, SPENT_INVITATION,
     };
+
+    /// The deep link that `create_share_artifacts` would show for `invite`.
+    fn link_for(invite: &InternetInvite) -> String {
+        crate::internet::share::create_share_artifacts(invite)
+            .unwrap()
+            .deep_link_for_test()
+            .to_owned()
+    }
 
     const NOW: u64 = 1_800_000_000;
 
@@ -1005,7 +932,6 @@ mod tests {
             NOW,
         )
         .unwrap();
-        let encoded = invite.to_canonical_json().unwrap();
         let secret_hex = invite
             .secret_copy_for_registry()
             .iter()
@@ -1018,8 +944,8 @@ mod tests {
         assert!(!view_json.contains("private"));
 
         let importer_registry = RemoteSessionRegistry::default();
-        let imported =
-            import_invite_in_registry(&importer_registry, encoded.clone(), NOW + 1).unwrap();
+        let imported = import_invite_in_registry(&importer_registry, link_for(&invite), NOW + 1)
+            .unwrap();
         assert!(imported.can_send);
         assert!(
             importer_registry
@@ -1060,41 +986,6 @@ mod tests {
         let serialized = serde_json::to_string(&share).unwrap();
         assert!(!serialized.contains(&canonical));
         assert!(!serialized.contains(&secret_hex));
-        assert_eq!(
-            creator_registry.with_manual_code(&share.invite.session_id, str::to_owned),
-            Some(share.manual_code.clone())
-        );
-        assert_eq!(
-            creator_registry
-                .with_share_link(&share.invite.session_id, NOW + 1, str::to_owned)
-                .unwrap(),
-            link
-        );
-
-        let code = creator_registry
-            .with_manual_code(&share.invite.session_id, |code| {
-                ManualPairingCode::parse(code).unwrap()
-            })
-            .unwrap();
-        let transcript = PairingTranscript::new(
-            PairingOrigin::ManualCode,
-            &share.invite.session_id,
-            "creator-endpoint",
-            "remote-endpoint",
-            [0x11; 32],
-            [0x22; 32],
-            NOW + 300,
-            NOW,
-        )
-        .unwrap();
-        let (mut initiator, initiator_message) =
-            ManualCodePairing::start(PairingRole::Initiator, &code, &transcript).unwrap();
-        let (mut responder, responder_message) =
-            ManualCodePairing::start(PairingRole::Responder, &code, &transcript).unwrap();
-        let initiator_keys = initiator.finish(&responder_message).unwrap();
-        let responder_keys = responder.finish(&initiator_message).unwrap();
-        assert_eq!(initiator_keys, responder_keys);
-
         let prefix = "data:image/svg+xml;base64,";
         let encoded_svg = share.qr_svg_data_url.strip_prefix(prefix).unwrap();
         let svg = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, encoded_svg)
@@ -1118,7 +1009,7 @@ mod tests {
     }
 
     #[test]
-    fn imported_session_accepts_only_a_valid_manual_pake_code() {
+    fn import_accepts_only_a_deep_link_not_json_or_other_text() {
         let creator_registry = RemoteSessionRegistry::default();
         let (_, invite) = create_invite_in_registry(
             &creator_registry,
@@ -1128,28 +1019,21 @@ mod tests {
         )
         .unwrap();
         let importer_registry = RemoteSessionRegistry::default();
-        let imported = import_invite_in_registry(
-            &importer_registry,
+        for rejected in [
             invite.to_canonical_json().unwrap(),
-            NOW + 1,
-        )
-        .unwrap();
-
-        assert!(confirm_pairing_code_in_registry(
-            &importer_registry,
-            &imported.session_id,
-            "not-secret".to_owned(),
-            NOW + 2,
-        )
-        .is_err());
-        let pairing = confirm_pairing_code_in_registry(
-            &importer_registry,
-            &imported.session_id,
-            "31415926".to_owned(),
-            NOW + 2,
-        )
-        .unwrap();
-        assert_eq!(pairing.status, RemoteSessionStatus::Pairing);
+            "not an invitation".to_owned(),
+            "dukto://connect#v1.not-base64!!".to_owned(),
+        ] {
+            assert_eq!(
+                import_invite_in_registry(&importer_registry, rejected, NOW + 1).unwrap_err(),
+                "internet invitation is invalid"
+            );
+        }
+        assert!(importer_registry.view(&invite.session_id()).is_none());
+        let imported = import_invite_in_registry(&importer_registry, link_for(&invite), NOW + 1)
+            .unwrap();
+        assert_eq!(imported.status, RemoteSessionStatus::Invited);
+        assert_eq!(imported.session_id, invite.session_id());
     }
 
     #[tokio::test]
@@ -1175,7 +1059,7 @@ mod tests {
         .unwrap();
         let imported = import_invite_in_registry(
             &joiner_registry,
-            invite.to_canonical_json().unwrap(),
+            link_for(&invite),
             NOW + 1,
         )
         .unwrap();
@@ -1285,7 +1169,7 @@ mod tests {
         .unwrap();
         let imported = import_invite_in_registry(
             &joiner_registry,
-            invite.to_canonical_json().unwrap(),
+            link_for(&invite),
             NOW + 1,
         )
         .unwrap();
@@ -1567,76 +1451,6 @@ mod tests {
         tokio::fs::remove_dir_all(destination_dir).await.unwrap();
     }
 
-    #[tokio::test]
-    async fn production_session_command_path_rejects_a_wrong_manual_code() {
-        let owner_endpoint = loopback_endpoint().await;
-        let joiner_endpoint = loopback_endpoint().await;
-        let owner_registry = Arc::new(RemoteSessionRegistry::default());
-        let joiner_registry = Arc::new(RemoteSessionRegistry::default());
-        let owner_device = test_device("owner");
-        let joiner_device = test_device("joiner");
-        let addresses = owner_endpoint
-            .address()
-            .addrs
-            .iter()
-            .map(ToString::to_string)
-            .collect();
-        let (owner_view, invite) = create_invite_in_registry(
-            &owner_registry,
-            &owner_endpoint.endpoint_id().to_string(),
-            addresses,
-            NOW,
-        )
-        .unwrap();
-        let share = create_share_view(&owner_registry, owner_view, &invite).unwrap();
-        let imported = import_invite_in_registry(
-            &joiner_registry,
-            invite.to_canonical_json().unwrap(),
-            NOW + 1,
-        )
-        .unwrap();
-        let mut wrong_code = "00000000".to_owned();
-        if wrong_code == share.manual_code {
-            wrong_code = "99999999".to_owned();
-        }
-        confirm_pairing_code_in_registry(
-            &joiner_registry,
-            &imported.session_id,
-            wrong_code,
-            NOW + 2,
-        )
-        .unwrap();
-
-        let accepting_registry = Arc::clone(&owner_registry);
-        let accepting_endpoint = owner_endpoint.clone();
-        let accepting_device = owner_device;
-        let accepting = tokio::spawn(async move {
-            accept_one_internet_session(
-                &accepting_registry,
-                &accepting_endpoint,
-                &accepting_device,
-                NOW + 2,
-            )
-            .await
-        });
-        let joining = connect_internet_session_in_registry(
-            &joiner_registry,
-            &joiner_endpoint,
-            &joiner_device,
-            &imported.session_id,
-            NOW + 2,
-        )
-        .await;
-        let owning = accepting.await.unwrap();
-
-        assert!(joining.is_err());
-        assert!(owning.is_err());
-        assert!(joiner_registry.established(&imported.session_id).is_err());
-
-        owner_endpoint.close().await;
-        joiner_endpoint.close().await;
-    }
-
     /// Two connected devices. The app, its page events, and the ready session are of the joiner.
     struct Connected {
         app: tauri::App<MockRuntime>,
@@ -1735,8 +1549,7 @@ mod tests {
         let endpoint_id = owner_endpoint.endpoint_id().to_string();
         let (_, invite) =
             create_invite_in_registry(owner_registry, &endpoint_id, addresses, NOW).unwrap();
-        let encoded = invite.to_canonical_json().unwrap();
-        import_invite_in_registry(joiner_registry, encoded, NOW + 1).unwrap()
+        import_invite_in_registry(joiner_registry, link_for(&invite), NOW + 1).unwrap()
     }
 
     /// A device that created an invitation, and one that uses it after `before` had its turn.
@@ -1775,8 +1588,7 @@ mod tests {
         let endpoint_id = owner_endpoint.endpoint_id().to_string();
         let (_, invite) =
             create_invite_in_registry(&owner_registry, &endpoint_id, addresses, now).unwrap();
-        let encoded = invite.to_canonical_json().unwrap();
-        let imported = import_invite_in_registry(&joiner_registry, encoded, now).unwrap();
+        let imported = import_invite_in_registry(&joiner_registry, link_for(&invite), now).unwrap();
         let joined = connect_internet_session_in_registry(
             &joiner_registry,
             &joiner_endpoint,

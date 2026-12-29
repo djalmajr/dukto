@@ -19,8 +19,7 @@ use crate::{
     internet::{
         channel::IrohAuthenticatedChannel,
         pairing::{
-            ManualCodePairing, ManualPairingCode, PairingKeys, PairingOrigin, PairingRole,
-            PairingTranscript, PAIRING_NONCE_BYTES,
+            PairingKeys, PairingOrigin, PairingRole, PairingTranscript, PAIRING_NONCE_BYTES,
         },
     },
     state::device::DeviceIdentity,
@@ -45,7 +44,6 @@ pub struct InternetSessionCredentials {
     pub expires_at_unix: u64,
     pub role: InternetSessionRole,
     pub secret: Zeroizing<[u8; 32]>,
-    pub manual_code: Option<ManualPairingCode>,
 }
 
 impl fmt::Debug for InternetSessionCredentials {
@@ -58,10 +56,6 @@ impl fmt::Debug for InternetSessionCredentials {
             .field("expires_at_unix", &self.expires_at_unix)
             .field("role", &self.role)
             .field("secret", &"[REDACTED]")
-            .field(
-                "manual_code",
-                &self.manual_code.as_ref().map(|_| "[REDACTED]"),
-            )
             .finish()
     }
 }
@@ -280,14 +274,12 @@ pub enum InternetSessionError {
 #[serde(rename_all = "snake_case")]
 enum PairingMode {
     InviteLink,
-    ManualCode,
 }
 
 impl PairingMode {
     fn origin(self) -> PairingOrigin {
         match self {
             Self::InviteLink => PairingOrigin::InviteLink,
-            Self::ManualCode => PairingOrigin::ManualCode,
         }
     }
 }
@@ -307,13 +299,6 @@ struct InitiatorHello {
 struct ResponderHello {
     version: u8,
     nonce: [u8; PAIRING_NONCE_BYTES],
-}
-
-#[derive(Debug, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct PairingMessage {
-    version: u8,
-    message: Vec<u8>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -371,11 +356,7 @@ async fn authenticate_initiator_inner(
         .await
         .map_err(|_| InternetSessionError::Transport)?;
     let initiator_nonce = generate_nonce()?;
-    let mode = if credentials.manual_code.is_some() {
-        PairingMode::ManualCode
-    } else {
-        PairingMode::InviteLink
-    };
+    let mode = PairingMode::InviteLink;
     send_control(
         &mut send,
         &InitiatorHello {
@@ -401,7 +382,7 @@ async fn authenticate_initiator_inner(
         now_unix,
     )
     .map_err(|_| InternetSessionError::AuthenticationFailed)?;
-    let keys = initiator_keys(&mut send, &mut receive, &credentials, &transcript).await?;
+    let keys = initiator_keys(&credentials, &transcript)?;
 
     send_control(
         &mut send,
@@ -500,14 +481,7 @@ where
         now_unix,
     )
     .map_err(|_| InternetSessionError::AuthenticationFailed)?;
-    let keys = responder_keys(
-        &mut send,
-        &mut receive,
-        &credentials,
-        &transcript,
-        hello.mode,
-    )
-    .await?;
+    let keys = responder_keys(&credentials, &transcript)?;
 
     let confirmation: PairingConfirmation = receive_control(&mut receive).await?;
     validate_confirmation(confirmation, keys.confirmation(PairingRole::Initiator))?;
@@ -536,75 +510,24 @@ where
     ))
 }
 
-async fn initiator_keys(
-    send: &mut SendStream,
-    receive: &mut RecvStream,
+fn initiator_keys(
     credentials: &InternetSessionCredentials,
     transcript: &PairingTranscript,
 ) -> Result<PairingKeys, InternetSessionError> {
-    let Some(code) = credentials.manual_code.as_ref() else {
-        return transcript
-            .derive_keys(credentials.secret.as_ref())
-            .map_err(|_| InternetSessionError::AuthenticationFailed);
-    };
-    let (mut pairing, message) = ManualCodePairing::start(PairingRole::Initiator, code, transcript)
-        .map_err(|_| InternetSessionError::AuthenticationFailed)?;
-    send_control(
-        send,
-        &PairingMessage {
-            version: SESSION_PROTOCOL_VERSION,
-            message,
-        },
-    )
-    .await?;
-    let peer: PairingMessage = receive_control(receive).await?;
-    validate_pairing_message(&peer)?;
-    pairing
-        .finish(&peer.message)
+    transcript
+        .derive_keys(credentials.secret.as_ref())
         .map_err(|_| InternetSessionError::AuthenticationFailed)
 }
 
-async fn responder_keys(
-    send: &mut SendStream,
-    receive: &mut RecvStream,
+fn responder_keys(
     credentials: &InternetSessionCredentials,
     transcript: &PairingTranscript,
-    mode: PairingMode,
 ) -> Result<PairingKeys, InternetSessionError> {
-    if mode == PairingMode::InviteLink {
-        return transcript
-            .derive_keys(credentials.secret.as_ref())
-            .map_err(|_| InternetSessionError::AuthenticationFailed);
-    }
-    let code = credentials
-        .manual_code
-        .as_ref()
-        .ok_or(InternetSessionError::AuthenticationFailed)?;
-    let peer: PairingMessage = receive_control(receive).await?;
-    validate_pairing_message(&peer)?;
-    let (mut pairing, message) = ManualCodePairing::start(PairingRole::Responder, code, transcript)
-        .map_err(|_| InternetSessionError::AuthenticationFailed)?;
-    send_control(
-        send,
-        &PairingMessage {
-            version: SESSION_PROTOCOL_VERSION,
-            message,
-        },
-    )
-    .await?;
-    pairing
-        .finish(&peer.message)
+    transcript
+        .derive_keys(credentials.secret.as_ref())
         .map_err(|_| InternetSessionError::AuthenticationFailed)
 }
 
-fn validate_pairing_message(message: &PairingMessage) -> Result<(), InternetSessionError> {
-    if message.version != SESSION_PROTOCOL_VERSION || message.message.is_empty() {
-        return Err(InternetSessionError::InvalidControlMessage);
-    }
-    Ok(())
-}
-
-#[allow(deprecated)]
 fn validate_confirmation(
     confirmation: PairingConfirmation,
     expected: &[u8; 32],
@@ -662,8 +585,8 @@ mod tests {
     use zeroize::Zeroizing;
 
     use super::{
-        authenticate_initiator, InternetSessionCredentials, InternetSessionError,
-        InternetSessionRole,
+        authenticate_initiator, InitiatorHello, InternetSessionCredentials, InternetSessionError,
+        InternetSessionRole, PairingMode, SESSION_PROTOCOL_VERSION,
     };
     use crate::internet::endpoint::{InternetEndpoint, InternetEndpointConfig};
     use crate::transfer::channel::{AuthenticatedChannel, ChannelCloseReason, TransferSendStream};
@@ -698,7 +621,6 @@ mod tests {
                 expires_at_unix: NOW + 300,
                 role: InternetSessionRole::InvitationJoiner,
                 secret: Zeroizing::new([0x6D; 32]),
-                manual_code: None,
             };
             let joiner_id = joiner.endpoint_id().to_string();
             authenticate_initiator(channel, &joiner_id, credentials, NOW)
@@ -709,6 +631,41 @@ mod tests {
         owner.close().await;
         joiner.close().await;
         error
+    }
+
+    #[test]
+    fn invite_link_hello_bytes_are_pinned() {
+        let hello = InitiatorHello {
+            version: SESSION_PROTOCOL_VERSION,
+            session_id: "018f1f3a-7730-7a2f-92d8-314278523b67".to_owned(),
+            endpoint_id: "initiator-endpoint".to_owned(),
+            mode: PairingMode::InviteLink,
+            nonce: [0x11; 32],
+        };
+        let expected = format!(
+            "{{\"version\":1,\"session_id\":\"018f1f3a-7730-7a2f-92d8-314278523b67\",\"endpoint_id\":\"initiator-endpoint\",\"mode\":\"invite_link\",\"nonce\":[{}]}}",
+            (0..32).map(|_| "17").collect::<Vec<_>>().join(",")
+        );
+        assert_eq!(serde_json::to_vec(&hello).expect("hello bytes"), expected.into_bytes());
+    }
+
+    #[test]
+    fn manual_code_and_unknown_hello_modes_are_refused_like_each_other() {
+        for mode in ["manual_code", "unknown_mode"] {
+            let json = format!(
+                "{{\"version\":1,\"session_id\":\"s\",\"endpoint_id\":\"e\",\"mode\":\"{mode}\",\"nonce\":[{nonce}]}}",
+                nonce = (0..32).map(|_| "17").collect::<Vec<_>>().join(",")
+            );
+            assert!(
+                serde_json::from_str::<InitiatorHello>(&json).is_err(),
+                "mode {mode} must not deserialize"
+            );
+        }
+        let valid = format!(
+            "{{\"version\":1,\"session_id\":\"s\",\"endpoint_id\":\"e\",\"mode\":\"invite_link\",\"nonce\":[{nonce}]}}",
+            nonce = (0..32).map(|_| "17").collect::<Vec<_>>().join(",")
+        );
+        assert!(serde_json::from_str::<InitiatorHello>(&valid).is_ok());
     }
 
     #[tokio::test]
