@@ -429,8 +429,6 @@ impl RemoteSessionRegistry {
             .map(|link| use_link(link.as_str()))
             .ok_or(RemoteSessionError::NotFound)
     }
-
-
 }
 
 fn is_valid_transition(current: &RemoteSessionStatus, next: &RemoteSessionStatus) -> bool {

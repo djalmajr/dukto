@@ -528,6 +528,7 @@ fn responder_keys(
         .map_err(|_| InternetSessionError::AuthenticationFailed)
 }
 
+#[allow(deprecated)]
 fn validate_confirmation(
     confirmation: PairingConfirmation,
     expected: &[u8; 32],
@@ -646,7 +647,10 @@ mod tests {
             "{{\"version\":1,\"session_id\":\"018f1f3a-7730-7a2f-92d8-314278523b67\",\"endpoint_id\":\"initiator-endpoint\",\"mode\":\"invite_link\",\"nonce\":[{}]}}",
             (0..32).map(|_| "17").collect::<Vec<_>>().join(",")
         );
-        assert_eq!(serde_json::to_vec(&hello).expect("hello bytes"), expected.into_bytes());
+        assert_eq!(
+            serde_json::to_vec(&hello).expect("hello bytes"),
+            expected.into_bytes()
+        );
     }
 
     #[test]

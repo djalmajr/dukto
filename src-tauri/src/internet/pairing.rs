@@ -382,7 +382,10 @@ mod tests {
             hex(keys.confirmation(PairingRole::Responder)),
             "412da5d41a11fecec7915d468a2aa65845ed8364f224f140c3292423439b806b"
         );
-        assert_eq!(hex(keys.noise_binding()), "9c2fcc8b32742941d8809517fabec301c3ce36a0b4e41c3a6b8f6cc7d7d65bef");
+        assert_eq!(
+            hex(keys.noise_binding()),
+            "9c2fcc8b32742941d8809517fabec301c3ce36a0b4e41c3a6b8f6cc7d7d65bef"
+        );
     }
 
     fn hex(bytes: &[u8]) -> String {

@@ -885,11 +885,11 @@ mod tests {
     };
 
     use super::{
-        accept_one_internet_session, cancel_invite_in_registry, connect_internet_session_in_registry,
-        consume_error, create_invite_in_registry, create_share_view, ensure_accept_loop,
-        import_invite_in_registry, monitor_internet_session, send_to_internet_session,
-        start_ready_internet_session, transfer_keeps_session_ready, InternetInviteView,
-        MAX_PENDING_CONNECTIONS, SPENT_INVITATION,
+        accept_one_internet_session, cancel_invite_in_registry,
+        connect_internet_session_in_registry, consume_error, create_invite_in_registry,
+        create_share_view, ensure_accept_loop, import_invite_in_registry, monitor_internet_session,
+        send_to_internet_session, start_ready_internet_session, transfer_keeps_session_ready,
+        InternetInviteView, MAX_PENDING_CONNECTIONS, SPENT_INVITATION,
     };
 
     /// The deep link that `create_share_artifacts` would show for `invite`.
@@ -944,8 +944,8 @@ mod tests {
         assert!(!view_json.contains("private"));
 
         let importer_registry = RemoteSessionRegistry::default();
-        let imported = import_invite_in_registry(&importer_registry, link_for(&invite), NOW + 1)
-            .unwrap();
+        let imported =
+            import_invite_in_registry(&importer_registry, link_for(&invite), NOW + 1).unwrap();
         assert!(imported.can_send);
         assert!(
             importer_registry
@@ -983,6 +983,12 @@ mod tests {
             .unwrap()
             .deep_link_for_test()
             .to_owned();
+        assert_eq!(
+            creator_registry
+                .with_share_link(&share.invite.session_id, NOW + 1, str::to_owned)
+                .unwrap(),
+            link
+        );
         let serialized = serde_json::to_string(&share).unwrap();
         assert!(!serialized.contains(&canonical));
         assert!(!serialized.contains(&secret_hex));
@@ -1030,8 +1036,8 @@ mod tests {
             );
         }
         assert!(importer_registry.view(&invite.session_id()).is_none());
-        let imported = import_invite_in_registry(&importer_registry, link_for(&invite), NOW + 1)
-            .unwrap();
+        let imported =
+            import_invite_in_registry(&importer_registry, link_for(&invite), NOW + 1).unwrap();
         assert_eq!(imported.status, RemoteSessionStatus::Invited);
         assert_eq!(imported.session_id, invite.session_id());
     }
@@ -1057,12 +1063,8 @@ mod tests {
             NOW,
         )
         .unwrap();
-        let imported = import_invite_in_registry(
-            &joiner_registry,
-            link_for(&invite),
-            NOW + 1,
-        )
-        .unwrap();
+        let imported =
+            import_invite_in_registry(&joiner_registry, link_for(&invite), NOW + 1).unwrap();
 
         let accepting_registry = Arc::clone(&owner_registry);
         let accepting_endpoint = owner_endpoint.clone();
@@ -1167,12 +1169,8 @@ mod tests {
             NOW,
         )
         .unwrap();
-        let imported = import_invite_in_registry(
-            &joiner_registry,
-            link_for(&invite),
-            NOW + 1,
-        )
-        .unwrap();
+        let imported =
+            import_invite_in_registry(&joiner_registry, link_for(&invite), NOW + 1).unwrap();
 
         let accepting_registry = Arc::clone(&owner_registry);
         let accepting_endpoint = owner_endpoint.clone();
