@@ -7,7 +7,7 @@
     "features": ["desktop"],
     "beforeDevCommand": "bun run vite:dev",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "node scripts/sync-ios-icons.mjs && bun run vite:build",
+    "beforeBuildCommand": "node scripts/sync-ios-icons.mjs && node scripts/sync-ios-localizations.mjs && bun run vite:build",
     "frontendDist": "../dist"
   },
   "app": {
