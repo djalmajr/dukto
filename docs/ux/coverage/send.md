@@ -33,6 +33,7 @@ See [how to read this map](README.md).
 | C10 | test | e2e | `tests/e2e/phone.e2e.ts` | `send-files-from-menu: a device that leaves with its menu open takes the step away` |  |
 | C11 | test | e2e | `tests/e2e/phone.e2e.ts` | `send-files-from-menu: chosen files sit above the transfers and Send is whole on a phone` |  |
 | C11 | test | e2e | `tests/e2e/phone.e2e.ts` | `send-files-from-menu: a card below the fold scrolls just enough to show Send` |  |
+| C12 | test | e2e | `tests/e2e/keyboard.e2e.ts` | `send-files-from-menu: the action of a screen reader opens the card menu and chooses an item` | A click with no pointer, like the one that macOS sends |
 
 ## send-by-drag-and-drop
 

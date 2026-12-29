@@ -444,6 +444,7 @@ function PeerActionMenuItem(props: {
   children: JSX.Element;
   disabled: boolean;
   onActivate: () => void;
+  onClose: () => void;
 }) {
   let activated = false;
   const activate = () => {
@@ -464,7 +465,10 @@ function PeerActionMenuItem(props: {
       }}
       onClick={(event) => {
         event.stopPropagation();
+        if (activated || props.disabled) return;
+        // Only the click of a screen reader arrives here first, and Kobalte does not close for it.
         activate();
+        setTimeout(props.onClose);
       }}
     >
       {props.children}
@@ -636,7 +640,14 @@ function PeerCard(props: PeerCardProps) {
                   host: formatDeviceHostname(props.peer.hostname),
                 })}
                 onPointerDown={(event) => event.stopPropagation()}
-                onClick={(event) => event.stopPropagation()}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  // A screen reader sends a click without a pointer, and Kobalte opens the menu only
+                  // for the click of a finger. If it is open, a pointer has just opened it.
+                  const trigger = event.currentTarget;
+                  if (event.detail === 0 && trigger.getAttribute("aria-expanded") !== "true")
+                    trigger.dataset.pointerType = "touch";
+                }}
               >
                 <CarbonOverflowMenuVertical aria-hidden="true" />
               </DropdownMenuTrigger>
@@ -644,6 +655,7 @@ function PeerCard(props: PeerCardProps) {
                 <DropdownMenuContent class="peer-actions-menu">
                   <Show when={props.onAddFiles}>
                     <PeerActionMenuItem
+                      onClose={() => menu.onOpenChange(false)}
                       disabled={actionsUnavailable() || Boolean(props.addingDisabled)}
                       onActivate={() => act(props.onAddFiles)}
                     >
@@ -653,6 +665,7 @@ function PeerCard(props: PeerCardProps) {
                   </Show>
                   <Show when={props.onAddFolders}>
                     <PeerActionMenuItem
+                      onClose={() => menu.onOpenChange(false)}
                       disabled={actionsUnavailable() || Boolean(props.addingDisabled)}
                       onActivate={() => act(props.onAddFolders)}
                     >
@@ -662,6 +675,7 @@ function PeerCard(props: PeerCardProps) {
                   </Show>
                   <Show when={props.onAddMedia}>
                     <PeerActionMenuItem
+                      onClose={() => menu.onOpenChange(false)}
                       disabled={actionsUnavailable() || Boolean(props.addingDisabled)}
                       onActivate={() => act(props.onAddMedia)}
                     >
@@ -671,6 +685,7 @@ function PeerCard(props: PeerCardProps) {
                   </Show>
                   <Show when={props.onDisconnect}>
                     <PeerActionMenuItem
+                      onClose={() => menu.onOpenChange(false)}
                       disabled={actionsUnavailable()}
                       onActivate={() => act(props.onDisconnect)}
                     >

@@ -31,7 +31,7 @@ describe("PeerCard unavailable action contract", () => {
       "stopTapThrough(document, (target) => menu?.contains(target as Node) ?? false)",
     );
     expect(peerCardSource).toMatch(
-      /onClick=\{\(event\) => \{\s*event\.stopPropagation\(\);\s*activate\(\);/,
+      /onClick=\{\(event\) => \{\s*event\.stopPropagation\(\);\s*if \(activated \|\| props\.disabled\) return;[^}]*activate\(\);\s*setTimeout\(props\.onClose\);/,
     );
     expect(peerCardSource).toContain("onActivate={() => act(props.onAddFiles)}");
     expect(peerCardSource).toContain("onActivate={() => act(props.onAddFolders)}");
