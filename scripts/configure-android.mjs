@@ -181,6 +181,7 @@ import android.net.wifi.WifiManager
 import android.os.Bundle
 import android.view.View
 import android.view.WindowManager
+import android.webkit.WebView
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.core.graphics.Insets
@@ -189,6 +190,12 @@ import androidx.core.view.WindowInsetsCompat
 
 class MainActivity : TauriActivity() {
   private var multicastLock: WifiManager.MulticastLock? = null
+  private var page: WebView? = null
+
+  override fun onWebViewCreate(webView: WebView) {
+    super.onWebViewCreate(webView)
+    page = webView
+  }
 
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
@@ -214,6 +221,13 @@ class MainActivity : TauriActivity() {
       this,
       object : OnBackPressedCallback(true) {
         override fun handleOnBackPressed() {
+          // Tauri asks this once, when the page adds a step. Android 10 can still answer no at that
+          // moment, and then a menu or a sheet would stay open behind the other apps.
+          val webView = page
+          if (webView != null && webView.canGoBack()) {
+            webView.goBack()
+            return
+          }
           // True: also when another window is under this one. Android 10 keeps the permission question
           // there when the process ended with it open.
           if (moveTaskToBack(true)) return

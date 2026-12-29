@@ -37,3 +37,5 @@ The other device has the files with the same content, and this device shows "2 f
 - **C7** A completed transfer stays visible until it is dismissed.
 - **C8** When Send cannot start, a message says why and the selection stays.
 - **C9** The second half of a double tap on the menu does nothing to the device behind it.
+- **C10** With the card menu open, Back closes the menu and stays on the same page; the next Back does what it did with no menu open. Closing the menu another way leaves no extra step, and Back does not open it again.
+- **C11** The chosen files sit above the transfer boxes, and when the first choice arrives with Send out of view, the list scrolls just enough to show Send without animation. Nothing scrolls when Send is already in view, when the choice changes from one file to another, or by progress.

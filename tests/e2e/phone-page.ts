@@ -11,6 +11,7 @@ interface PhoneOptions {
   /** Whether iOS refused the local network before the page opened. */
   localNetworkDenied?: boolean;
   width?: number;
+  height?: number;
 }
 
 /**
@@ -23,9 +24,10 @@ async function installPhone({
   permission = "granted",
   localNetworkDenied = false,
   width = 360,
+  height = 600,
 }: PhoneOptions) {
   const frame = document.createElement("iframe");
-  frame.style.cssText = `position:fixed;left:0;top:0;z-index:1000;border:0;width:${width}px;height:600px`;
+  frame.style.cssText = `position:fixed;left:0;top:0;z-index:1000;border:0;width:${width}px;height:${height}px`;
   // Any file of the app. The first document of a frame would have no history, which closes dialogs.
   frame.src = (document.querySelector("link[rel=stylesheet]") as HTMLLinkElement).href;
   document.body.append(frame);
