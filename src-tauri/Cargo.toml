@@ -27,7 +27,7 @@ required-features = ["internet-probe"]
 harness = false
 
 [dependencies]
-tauri = { version = "2.12", features = [], optional = true }
+tauri = { version = "2.13", features = [], optional = true }
 tauri-plugin-dialog = { version = "2", optional = true }
 tauri-plugin-notification = { version = "2", optional = true }
 tauri-plugin-os = { version = "2", optional = true }
@@ -69,7 +69,7 @@ tokio = { version = "1", features = ["test-util"] }
 webpki-root-certs = "=1.0.6"
 tokio-rustls = { version = "=0.26.5", default-features = false, features = ["ring", "tls12"] }
 iroh = { version = "1.2", default-features = false, features = ["test-utils", "tls-ring"] }
-tauri = { version = "2.12", features = ["test"] }
+tauri = { version = "2.13", features = ["test"] }
 tear-pbt = { git = "https://github.com/anomalyco/tear", tag = "v0.4.0" }
 
 # A private D-Bus peer stands in for the notification server.
@@ -92,9 +92,9 @@ tauri-plugin-single-instance = { version = "2.4.5", features = ["deep-link"], op
 tauri-plugin-mcp-bridge = { version = "0.13", optional = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-gdkwayland-sys = { version = "0.18", optional = true }
-gio = { version = "0.18", optional = true }
-gtk = { version = "0.18", optional = true }
+gdkwayland-sys = { version = "0.19", optional = true }
+gio = { version = "0.22", optional = true }
+gtk = { version = "0.19", optional = true }
 zbus = { version = "5", default-features = false, features = ["async-io"], optional = true }
 
 [target.'cfg(target_os = "windows")'.dependencies]
@@ -171,7 +171,7 @@ opt-level = 3
 opt-level = 3
 
 [patch.crates-io]
-# swift-rs 1.0.8 supports Xcode 27, but llvm-objcopy leaves the Mach-O
+# swift-rs 1.0.9 supports Xcode 27, but llvm-objcopy leaves the Mach-O
 # archive index stale after globalizing @_cdecl symbols. Keep the upstream
 # source vendored with a small libtool reindex fix until it lands upstream.
 swift-rs = { path = "vendor/swift-rs" }
@@ -180,7 +180,7 @@ swift-rs = { path = "vendor/swift-rs" }
 # the photos to one list from several threads. Keep it vendored with one folder
 # for each copy and one change at a time until upstream fixes both.
 tauri-plugin-dialog = { path = "vendor/tauri-plugin-dialog" }
-# wry 0.57.0 waits 10 seconds for the Android main thread when the app opens, and
-# crashes when the answer comes later. 0.58.2 has the same defect. Keep it vendored
-# with that wait unlimited and late answers ignored until upstream fixes it.
+# wry 0.58.2 waits 10 seconds for the Android main thread when the app opens, and
+# crashes when the answer comes later. Keep it vendored with that wait unlimited
+# and late answers ignored until upstream fixes it.
 wry = { path = "vendor/wry" }
