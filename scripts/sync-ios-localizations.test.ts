@@ -51,6 +51,9 @@ function freshProject() {
 /* Begin PBXProject section */
 \t\t33333333333333333333333333333333 /* Project object */ = {
 \t\t\tisa = PBXProject;
+\t\t\tattributes = {
+\t\t\t\tLastUpgradeCheck = 1430;
+\t\t\t};
 \t\t\tdevelopmentRegion = en;
 \t\t\tknownRegions = (
 \t\t\t\tBase,
@@ -199,17 +202,63 @@ test("fails when the key is misspelled", async () => {
   expect(existsSync(path.join(target, "pt.lproj"))).toBe(false);
 });
 
-test("fails when an existing variant group is missing a language reference", async () => {
-  const { source, target, projectPath } = await makeFixture();
-  const original = await readProject(projectPath);
-  await writeFile(
-    projectPath,
-    `${original}\n\t\t99999999999999999999999999999999 /* InfoPlist.strings */ = {\n\t\t\tisa = PBXVariantGroup;\n\t\t\tname = InfoPlist.strings;\n\t\t};\n`,
-  );
+describe("stops when a reference to the texts is gone", () => {
+  const broken: [name: string, from: RegExp, to: string, message: RegExp][] = [
+    [
+      "from the Resources phase",
+      /^\t{4}\w+ \/\* InfoPlist\.strings in Resources \*\/,\n/m,
+      "",
+      /not in the Resources phase/,
+    ],
+    [
+      "from the main group",
+      /^\t{4}\w+ \/\* InfoPlist\.strings \*\/,\n/m,
+      "",
+      /not in the main group/,
+    ],
+    ["from the group of the texts", /^\t{4}\w+ \/\* es \*\/,\n/m, "", /group has no es file/],
+    ["to the file of a language", /^\t\t\w+ \/\* pt \*\/ = .*\n/m, "", /missing the pt file/],
+    [
+      "to the build file",
+      /^\t\t\w+ \/\* InfoPlist\.strings in Resources \*\/ = .*\n/m,
+      "",
+      /no build/,
+    ],
+    ["from the known regions", /^\t{4}es,\n/m, "", /knownRegions has no es/],
+  ];
 
-  await expect(syncIosLocalizations(source, target)).rejects.toThrow(
-    /missing the en file reference/,
-  );
+  for (const [name, from, to, message] of broken) {
+    test(name, async () => {
+      const { source, target, projectPath } = await makeFixture();
+      await syncIosLocalizations(source, target);
+      const project = await readProject(projectPath);
+      expect(project).toMatch(from);
+      await writeFile(projectPath, project.replace(from, to));
+
+      await expect(syncIosLocalizations(source, target)).rejects.toThrow(message);
+    });
+  }
+
+  test("before the first change, when the Resources phase has no list", async () => {
+    const { source, target, projectPath } = await makeFixture();
+    const project = freshProject().replace(/\t{3}files = \([^)]*\);\n/, "");
+    await writeFile(projectPath, project);
+
+    await expect(syncIosLocalizations(source, target)).rejects.toThrow(/no files list/);
+    expect(await readProject(projectPath)).toBe(project);
+  });
+
+  test("with two Resources phases, because one of them is not of the app", async () => {
+    const { source, target, projectPath } = await makeFixture();
+    const project = freshProject().replace(
+      "/* Begin PBXResourcesBuildPhase section */\n",
+      "$&\t\t66666666666666666666666666666666 /* Resources */ = {\n\t\t\tisa = PBXResourcesBuildPhase;\n\t\t\tfiles = (\n\t\t\t);\n\t\t};\n",
+    );
+    await writeFile(projectPath, project);
+
+    await expect(syncIosLocalizations(source, target)).rejects.toThrow(/found 2/);
+    expect(await readProject(projectPath)).toBe(project);
+  });
 });
 
 describe("single source", () => {

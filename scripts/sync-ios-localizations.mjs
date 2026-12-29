@@ -188,58 +188,52 @@ function insertVariantGroup(text) {
   );
 }
 
-function verifyPatched(text) {
+/** The entries of the list `name = ( … );` of the object that starts at `anchor`. */
+function listOf(text, anchor, name, what) {
+  const start = text.indexOf(anchor);
+  if (start === -1) fail(`missing ${what}`);
+  const object = text.slice(start, text.indexOf("\n\t\t};", start));
+  const list = object.match(new RegExp(`\\b${name} = \\(([^)]*)\\);`));
+  if (!list) fail(`${what} has no ${name} list`);
+  return list[1];
+}
+
+/** Follows each reference from the app to the three texts, because an id alone proves nothing. */
+function checkWiring(text) {
+  const phases = countOccurrences(text, "isa = PBXResourcesBuildPhase;");
+  if (phases !== 1) fail(`expected one Resources build phase, found ${phases}`);
+  const files = listOf(text, "isa = PBXResourcesBuildPhase;", "files", "Resources build phase");
+  if (!files.includes(buildFileId())) fail(`${LOCALIZATION_FILE} is not in the Resources phase`);
+  if (!text.includes(`${buildFileId()} /* ${LOCALIZATION_FILE} in Resources */ = {`))
+    fail(`${LOCALIZATION_FILE} has no build file`);
+  const mainGroup = `\t\t${text.match(/\bmainGroup = ([A-F0-9]{24,32});/)?.[1]} = {`;
+  if (!listOf(text, mainGroup, "children", "main group").includes(variantGroupId()))
+    fail(`${LOCALIZATION_FILE} is not in the main group`);
+  const variant = `${variantGroupId()} /* ${LOCALIZATION_FILE} */ = {`;
+  const children = listOf(text, variant, "children", `${LOCALIZATION_FILE} group`);
+  const regions = listOf(text, "isa = PBXProject;", "knownRegions", "project");
   for (const language of LANGUAGES) {
-    if (!text.includes(fileReferenceId(language)))
-      fail(`patched project is missing the ${language} file reference`);
-  }
-  if (!text.includes(variantGroupId()))
-    fail("patched project is missing the InfoPlist.strings variant group");
-  if (!text.includes(buildFileId()))
-    fail("patched project is missing the InfoPlist.strings build file");
-  const { body } = blockBetween(text, "knownRegions = (", ");", "knownRegions");
-  for (const language of LANGUAGES) {
-    if (!new RegExp(`^\\s*${language},`, "m").test(body))
-      fail(`patched project knownRegions is missing ${language}`);
+    if (!children.includes(fileReferenceId(language)))
+      fail(`${LOCALIZATION_FILE} group has no ${language} file`);
+    if (!text.includes(`${fileReferenceId(language)} /* ${language} */ = {`))
+      fail(`missing the ${language} file reference`);
+    if (!new RegExp(`^\\s*${language},`, "m").test(regions))
+      fail(`knownRegions has no ${language}`);
   }
 }
 
 function patchProject(original) {
-  const variantCount = countOccurrences(original, `name = ${LOCALIZATION_FILE};`);
-  if (variantCount > 1)
-    fail(`found ${variantCount} InfoPlist.strings variant groups; expected at most one`);
-  if (variantCount === 1) {
-    if (!original.includes("isa = PBXVariantGroup;")) {
-      fail("found an InfoPlist.strings entry that is not a PBXVariantGroup");
-    }
-    for (const language of LANGUAGES) {
-      if (!original.includes(fileReferenceId(language))) {
-        fail(`existing InfoPlist.strings variant group is missing the ${language} file reference`);
-      }
-    }
-    if (!original.includes(buildFileId()))
-      fail("existing InfoPlist.strings variant group has no Resources build file");
-    const { body } = blockBetween(original, "knownRegions = (", ");", "knownRegions");
-    for (const language of LANGUAGES) {
-      if (!new RegExp(`^\\s*${language},`, "m").test(body)) {
-        fail(`existing InfoPlist.strings variant group has knownRegions missing ${language}`);
-      }
-    }
-    return { text: original, changed: false };
+  let text = original;
+  if (!original.includes(`name = ${LOCALIZATION_FILE};`)) {
+    text = insertFileReferences(text);
+    text = insertBuildFile(text);
+    text = insertVariantGroup(text);
+    text = addToKnownRegions(text);
+    text = addToResourcesPhase(text, buildFileId());
+    text = addToMainGroup(text, variantGroupId());
   }
-  const stray = [variantGroupId(), buildFileId(), ...LANGUAGES.map(fileReferenceId)].find((id) =>
-    original.includes(id),
-  );
-  if (stray) fail(`project already contains localization object ${stray} without a variant group`);
-
-  let patched = insertFileReferences(original);
-  patched = insertBuildFile(patched);
-  patched = insertVariantGroup(patched);
-  patched = addToKnownRegions(patched);
-  patched = addToResourcesPhase(patched, buildFileId());
-  patched = addToMainGroup(patched, variantGroupId());
-  verifyPatched(patched);
-  return { text: patched, changed: patched !== original };
+  checkWiring(text);
+  return { text, changed: text !== original };
 }
 
 export async function syncIosLocalizations(source = sourceDirectory, target = targetDirectory) {
