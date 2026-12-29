@@ -279,7 +279,7 @@ describe("internet Send waits for a running transfer", () => {
 
   test("a refused pairing code clears the local session so the person can start again", () => {
     // The native side removes the session when the code is refused, but emits no event. After an
-    // earlier failure it keeps the session, and would refuse the same invitation as repeated.
+    // earlier failure it keeps the session, and refuses any other code.
     // Mutation captured: keeping the session leaves a field that can never confirm again.
     const confirm = entrySource.slice(
       entrySource.indexOf("async function confirmPairingCode"),

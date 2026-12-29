@@ -500,7 +500,7 @@ test("confirm-a-pairing-code: a refused code leaves the person able to start aga
   await expect(dialog.getByLabel("One-time pairing code")).toBeHidden();
   await expect(dialog.getByRole("textbox")).toHaveValue(link);
 
-  // Starting again from the same invitation reaches the code, and the right code connects.
+  // An invitation reaches the code again, and the right code connects.
   await dialog.getByRole("button", "Connect").tap();
   await expect(dialog.getByLabel("One-time pairing code")).toBeVisible();
   await answerWith(tauri, "confirm_internet_pairing_code", { value: session("ready") });

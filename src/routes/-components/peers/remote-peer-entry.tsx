@@ -195,7 +195,7 @@ function RemotePeerEntry(props: RemotePeerEntryProps) {
     } catch (reason) {
       setError(String(reason));
       // The native side removes the session of a refused code, with no event, and keeps it after an
-      // earlier failure. End it on both sides, so that the same invitation can start again.
+      // earlier failure, where a second code is refused too. End it on both sides to start again.
       await cancelInternetInvite(current.session_id).catch(() => undefined);
       setSession(null);
       setShare(null);
