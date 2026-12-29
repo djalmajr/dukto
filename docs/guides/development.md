@@ -62,6 +62,10 @@ exists but the expected structure is not there. A second run changes nothing.
 For macOS, `src-tauri/tauri.macos.conf.json` uses `bundle.macOS.files` to
 copy the same three files into `Contents/Resources/<language>.lproj/`.
 
+With these files, iOS can offer a language for Dukto in its Settings. The prompt
+always follows it. The app follows it only at the first opening, because it then
+saves its own language, which a person changes in the Settings of Dukto.
+
 ## Build and validate
 
 ~~~sh
