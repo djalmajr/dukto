@@ -116,7 +116,9 @@ test("iPhone and desktop never call the bars and keep their theme until it is ch
 });
 
 test("the window tracks the theme from the start", () => {
-  const root = readFileSync(new URL("../routes/__root.tsx", import.meta.url), "utf8");
+  const source = readFileSync(new URL("../routes/__root.tsx", import.meta.url), "utf8");
+  // Git can write the lines with another end on Windows.
+  const root = source.replaceAll("\r\n", "\n");
   // Mutation captured: without this call, nothing tells the theme to the bars.
   expect(root).toMatch(/function RootLayout\(\) \{[\s\S]*\n {2}trackAndroidTheme\(\);\n/);
 });

@@ -48,7 +48,9 @@ test("every file outside src-tauri that the native side includes runs them", () 
       for (const [, file] of readFileSync(source, "utf8").matchAll(
         /include_(?:str|bytes)!\(\s*"([^"]+)"/g,
       )) {
-        included.push(path.relative(root, path.resolve(path.dirname(source), file)));
+        const fromRoot = path.relative(root, path.resolve(path.dirname(source), file));
+        // Git gives the paths with this separator on every system.
+        included.push(fromRoot.split(path.sep).join("/"));
       }
     }
   }
