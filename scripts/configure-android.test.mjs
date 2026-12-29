@@ -8,6 +8,9 @@ import { fileURLToPath } from "node:url";
 const repository = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const script = path.join(repository, "scripts", "configure-android.mjs");
 
+/** Reads a file that is copied from the repository. Git can write its lines with another end on Windows. */
+const readLines = async (file) => (await readFile(file, "utf8")).replaceAll("\r\n", "\n");
+
 /** The parts of the project that Tauri generates and the script changes. */
 const generated = {
   "AndroidManifest.xml": `<?xml version="1.0" encoding="utf-8"?>
@@ -215,7 +218,7 @@ describe("Android project configuration", () => {
       / {4}keepContentVisible\(\)\n(?: {4}\/\/[^\n]*\n)* {4}matchBarsToPage\(\)\n/,
     );
 
-    const plugin = await readFile(path.join(main, "java/app/dukto/SystemBarsPlugin.kt"), "utf8");
+    const plugin = await readLines(path.join(main, "java/app/dukto/SystemBarsPlugin.kt"));
     const match = plugin.match(
       /fun AppCompatActivity\.matchBarsToPage\(\) \{([\s\S]*?)\n\}\n/,
     )?.[1];
@@ -233,7 +236,7 @@ describe("Android project configuration", () => {
 
   test("opens the destination folder and the notification settings of the system", async () => {
     expect(configure().ok).toBe(true);
-    const kotlin = (file) => readFile(path.join(main, "java/app/dukto", file), "utf8");
+    const kotlin = (file) => readLines(path.join(main, "java/app/dukto", file));
     const command = (source, name) =>
       source.match(new RegExp(`@Command\\n  fun ${name}\\([\\s\\S]*?\\n  \\}\\n`))?.[0];
 
