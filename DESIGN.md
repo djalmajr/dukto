@@ -76,6 +76,7 @@ Show a preview of the host card under the pointer and reorder the list as the pr
 - File and folder icons are 16 pixels.
 - Cancel and Send share the width of the card with an 8-pixel gap.
 - File removal is always visible.
+- While an internet connection is sending or receiving, Send is disabled and a line above Cancel and Send says to wait for the current transfer to finish. The line uses the secondary-text style, Send points at it, and the line is announced once when it appears. When Send becomes disabled, the focus moves to Cancel; when Send becomes active again, the focus stays where it is. A local-network card has no such line: Send works while another transfer runs.
 
 ## Transfer boxes
 

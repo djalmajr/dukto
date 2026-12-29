@@ -374,3 +374,138 @@ test("join-by-link: a spent invitation leaves the field, and a network error kee
   ).toBeVisible();
   await expect(field).toHaveValue("");
 });
+
+async function chooseFile(tauri: Tauri, screen: Screen, name = "notes.txt") {
+  const file = { name, path: `/chosen/${name}`, size: 4, is_dir: false };
+  await answerWith(tauri, encodeURIComponent("plugin:dialog|open"), { value: [file.path] });
+  await answerWith(tauri, "resolve_file_metadata", { value: [file] });
+  await card(screen).press("Enter");
+  await screen.getByRole("menuitem", "Add files").press("Enter");
+  await expect(screen.getByRole("button", "Send")).toBeVisible();
+}
+
+const waitingReason = "Wait for the current transfer to finish.";
+
+/** The Send button points at the reason, and the reason is a live region. */
+function reasonIsAnnounced(tauri: Tauri) {
+  return tauri.evalJs(`(() => {
+    const send = document.querySelector("[data-send]");
+    const reason = document.getElementById(send?.getAttribute("aria-describedby") ?? "");
+    return Boolean(reason) && Boolean(reason.closest("[aria-live=polite]")) &&
+      reason.textContent === ${JSON.stringify(waitingReason)};
+  })()`);
+}
+
+test("transfer-and-disconnect: Send waits while a transfer runs, and sends once when it ends", async ({
+  screen,
+  tauri,
+}) => {
+  await connect(tauri, screen);
+  await chooseFile(tauri, screen);
+
+  await screen.getByRole("button", "Send").focus();
+  await update(tauri, "transferring");
+
+  const send = screen.getByRole("button", "Send");
+  await expect(send).toBeDisabled();
+  await expect(screen.getByText(waitingReason)).toBeVisible();
+  expect(await reasonIsAnnounced(tauri)).toBe(true);
+  // The focus does not drop to the page when Send becomes disabled.
+  await expect.poll(() => tauri.evalJs("document.activeElement?.textContent")).toBe("Cancel");
+  await expect(screen.getByRole("button", "Cancel")).toBeEnabled();
+
+  // Removing a file keeps working while the transfer runs. By keyboard, because a tap
+  // that starts soon after the menu closes does nothing.
+  await screen.getByRole("button", "Remove notes.txt").press("Enter");
+  await expect(send).toBeHidden();
+
+  // The end of the transfer makes Send active again, with no action of the person.
+  await update(tauri, "ready");
+  await chooseFile(tauri, screen);
+  await expect(send).toBeEnabled();
+  await expect(screen.getByText(waitingReason)).toBeHidden();
+
+  // The native side says "transferring" before it answers. A second Enter then sends nothing twice,
+  // and does not press Cancel.
+  await answerWith(tauri, "send_to_internet_session", { value: "transfer-1" });
+  await tauri.evalJs(`(() => {
+    const previous = window.fetch;
+    window.e2eCalls = [];
+    const answer = new Promise((resolve) => (window.e2eAnswerSend = resolve));
+    window.fetch = async (input, init) => {
+      const command = String(input.url ?? input).split("/").pop();
+      window.e2eCalls.push(command);
+      if (command === "send_to_internet_session") await answer;
+      return previous(input, init);
+    };
+    return true;
+  })()`);
+  await send.press("Enter");
+  await expect
+    .poll(() => tauri.evalJs(`window.e2eCalls.includes("send_to_internet_session")`))
+    .toBe(true);
+  await update(tauri, "transferring");
+  await expect(card(screen)).toBeVisible();
+  await expect.poll(() => tauri.evalJs("document.activeElement?.textContent")).toBe("Send");
+  await tauri.evalJs("document.activeElement.click()");
+  await expect(screen.getByText(waitingReason)).toBeHidden();
+  await tauri.evalJs("window.e2eAnswerSend()");
+  await expect(send).toBeHidden();
+  const calls = (await tauri.evalJs("window.e2eCalls")) as string[];
+  expect(calls.filter((command) => command === "send_to_internet_session")).toHaveLength(1);
+  expect(calls).not.toContain("release_selected_files");
+});
+
+test("transfer-and-disconnect: Send waits while a transfer is received", async ({
+  screen,
+  tauri,
+}) => {
+  await connect(tauri, screen);
+  await chooseFile(tauri, screen);
+  await receiveFile(tauri, screen);
+
+  await update(tauri, "transferring");
+  const send = screen.getByRole("button", "Send");
+  await expect(send).toBeDisabled();
+  await expect(screen.getByText(waitingReason)).toBeVisible();
+  expect(await reasonIsAnnounced(tauri)).toBe(true);
+
+  await update(tauri, "ready");
+  await expect(send).toBeEnabled();
+  await expect(screen.getByText(waitingReason)).toBeHidden();
+});
+
+test("confirm-a-pairing-code: a refused code leaves the person able to start again", async ({
+  screen,
+  tauri,
+}) => {
+  await standIn(tauri);
+  await answerWith(tauri, "import_internet_invite", {
+    value: { ...session("invited"), peer: null },
+  });
+  await openDialog(screen);
+  await join(screen);
+  const dialog = dialogOf(screen);
+  await expect(dialog.getByLabel("One-time pairing code")).toBeVisible();
+
+  await answerWith(tauri, "confirm_internet_pairing_code", {
+    error: "internet session authentication failed",
+  });
+  await dialog.getByLabel("One-time pairing code").fill("12345678");
+  await dialog.getByRole("button", "Confirm code").tap();
+  await expect(screen.getByText("Could not complete the operation. Try again.")).toBeVisible();
+
+  // The page ends the session on both sides and offers the invitation again.
+  await expect(dialog.getByRole("button", "Create invite")).toBeVisible();
+  await expect(dialog.getByLabel("One-time pairing code")).toBeHidden();
+  await expect(dialog.getByRole("textbox")).toHaveValue(link);
+
+  // An invitation reaches the code again, and the right code connects.
+  await dialog.getByRole("button", "Connect").tap();
+  await expect(dialog.getByLabel("One-time pairing code")).toBeVisible();
+  await answerWith(tauri, "confirm_internet_pairing_code", { value: session("ready") });
+  await dialog.getByLabel("One-time pairing code").fill("12345678");
+  await dialog.getByRole("button", "Confirm code").tap();
+  await expect(dialog).toBeHidden();
+  await expect(card(screen)).toBeVisible();
+});

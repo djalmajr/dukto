@@ -64,6 +64,7 @@
   "settings": "Configuración",
   "system": "sistema",
   "waitingForApproval": "Esperando confirmación...",
+  "waitForCurrentTransfer": "Espera a que termine la transferencia actual.",
   "updateAvailableTitle": "Dukto {{version}} está disponible",
   "updateAvailableVersion": "La versión {{version}} está disponible.",
   "updateCheckFailedWithDetails": "No se pudieron buscar actualizaciones: {{message}}",
