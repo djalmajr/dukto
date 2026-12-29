@@ -21,6 +21,7 @@ import {
   DropdownMenuTrigger,
 } from "~/components/ui/dropdown-menu";
 import { t } from "~/helpers/i18n";
+import { createMenuHistory } from "~/helpers/menu-history";
 import { nativeErrorKey } from "~/helpers/native-error";
 import { formatDeviceHostname } from "~/utils/device-hostname";
 import { formatBytes, formatProgress } from "~/utils/format";
@@ -534,6 +535,20 @@ function PeerCard(props: PeerCardProps) {
   };
   const hasError = () => slots().some((s) => s.status === "error");
   const isExpanded = () => !collapsed() && (hasAny() || Boolean(props.expandedContent));
+  const menu = createMenuHistory(props.peer.device_id);
+  let expanded: HTMLDivElement | undefined;
+  const hasExpanded = createMemo(() => !collapsed() && Boolean(props.expandedContent));
+  // Only the change from no chosen file to one or more reaches this, and only when Send is
+  // not whole in view: scrollIntoView with "nearest" does nothing when it already is.
+  // Without the Send button, nothing scrolls.
+  createEffect(
+    on(hasExpanded, (now, before) => {
+      if (!now || before) return;
+      const send = expanded?.querySelector<HTMLElement>("[data-send]");
+      if (!send) return;
+      send.scrollIntoView({ behavior: "instant", block: "nearest" });
+    }),
+  );
   const identity = () => (
     <PeerIdentity
       badge={props.badge}
@@ -605,7 +620,11 @@ function PeerCard(props: PeerCardProps) {
             </Button>
           </Show>
           <Show when={hasActions() || props.actionsDisabled}>
-            <DropdownMenu placement="bottom-end">
+            <DropdownMenu
+              open={menu.open()}
+              onOpenChange={menu.onOpenChange}
+              placement="bottom-end"
+            >
               <DropdownMenuTrigger
                 as={Button}
                 variant="ghost"
@@ -669,6 +688,11 @@ function PeerCard(props: PeerCardProps) {
         {props.selectionSummary}
       </div>
       <Show when={summary()?.bar}>{(bar) => <ProgressBar {...bar()} />}</Show>
+      <Show when={!collapsed() && props.expandedContent}>
+        <div ref={expanded} class="px-3.5" classList={{ "pb-2": hasAny(), "pb-3.5": !hasAny() }}>
+          {props.expandedContent}
+        </div>
+      </Show>
       <Show when={hasAny() && !collapsed()}>
         <div class="space-y-2 px-3.5 pb-3.5">
           <For each={states().map(({ id }) => id)}>
@@ -702,9 +726,6 @@ function PeerCard(props: PeerCardProps) {
             </Button>
           </Show>
         </div>
-      </Show>
-      <Show when={!collapsed() && props.expandedContent}>
-        <div class="px-3.5 pb-3.5">{props.expandedContent}</div>
       </Show>
     </div>
   );

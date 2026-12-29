@@ -70,8 +70,9 @@ Show a preview of the host card under the pointer and reorder the list as the pr
 
 ## Transfer preview
 
-- Expanded content sits below the host header without a divider, with 14-pixel padding.
+- Expanded content sits below the host header without a divider, with 14-pixel padding. It sits above the transfer boxes, and the transfer boxes keep their order.
 - The selected files are a bordered list headed by the item count and total size. It is at most 208 pixels high and scrolls independently.
+- When the first chosen file arrives and Send is not whole in view, the list scrolls just enough to show Send, without animation. Nothing scrolls when Send is already whole in view, when the choice changes from one file to another, or by progress. The focus does not move because of the scroll.
 - File and folder icons are 16 pixels.
 - Cancel and Send share the width of the card with an 8-pixel gap.
 - File removal is always visible.
@@ -135,6 +136,8 @@ Create and join internet invitations in a dismissible dialog opened from the tit
 After authentication, close the dialog and show the internet peer in the host list until the connection fails, either app exits, or the user explicitly disconnects it. Invitation expiry only limits admission and must never expire an authenticated session. Show Direct or Via server as a compact badge beside the peer name, not as a separate status row, and place Disconnect in the peer ellipsis menu. While a transfer waits or runs, the actions that add items are disabled and Disconnect stays available. Disconnect removes the card with its transfers on both devices, and the other one shows that the person disconnected. A device that is also on the local network keeps its card and its transfers. After a lost connection, a card with transfers stays. When a card that has the focus leaves, the page content takes it.
 
 When a dialog closes, the focus returns to the control that had it before. If that control is gone or disabled, the focus goes to the dialog below, then to what had the focus before that one, then to the page content. While a dialog is open, Tab and Shift+Tab stay inside it. If the control that has the focus is disabled or goes away while the dialog is open, the focus goes to the dialog itself. Every text field and segmented control takes its accessible name from its visible label.
+
+With a card menu open, Back closes the menu and stays on the same page. The next Back does what it did with no menu open. Closing a menu another way takes its history step away, so Back does not open it again.
 
 When a dialog or a menu closes, a press that starts in the next 300 milliseconds does nothing, without any visual change, so the second half of a double tap cannot press what was behind it. Neither does a press that was already down. The time counts from when the pointer goes down. The keyboard, screen readers, and scrolling keep working, and a press right after the keyboard closes the dialog works. Keep this in the shared dialog and menu components, not in individual controls.
 

@@ -74,7 +74,7 @@ function SendPreview(props: SendPreviewProps) {
         <Button variant="outline" class="flex-1" onClick={props.onCancel}>
           {t("cancel")}
         </Button>
-        <Button class="flex-1" onClick={props.onConfirm}>
+        <Button class="flex-1" data-send="" onClick={props.onConfirm}>
           {t("send")}
         </Button>
       </div>
