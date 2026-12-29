@@ -19,8 +19,16 @@ struct RegistryState {
 
 /// Per-transfer cancellation signal and its QUIC connection, when established.
 pub struct TransferCancellation {
-    cancelled: watch::Sender<bool>,
+    phase: watch::Sender<Phase>,
     connection: Mutex<Option<quinn::Connection>>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Phase {
+    Active,
+    Cancelled,
+    /// Every file is saved on this device, so there is nothing left to cancel.
+    Saved,
 }
 
 impl TransferRegistry {
@@ -53,9 +61,9 @@ impl TransferRegistry {
             return Err(format!("Transfer {transfer_id} is already active"));
         }
 
-        let (cancelled, _) = watch::channel(false);
+        let (phase, _) = watch::channel(Phase::Active);
         let control = Arc::new(TransferCancellation {
-            cancelled,
+            phase,
             connection: Mutex::new(None),
         });
         state.active.insert(transfer_id, control.clone());
@@ -86,17 +94,28 @@ impl TransferRegistry {
 
 impl TransferCancellation {
     pub fn is_cancelled(&self) -> bool {
-        *self.cancelled.borrow()
+        *self.phase.borrow() == Phase::Cancelled
+    }
+
+    /// Refuse a cancellation from now on. One that came before still counts.
+    pub fn mark_saved(&self) {
+        self.leave_active(Phase::Saved);
+    }
+
+    fn leave_active(&self, next: Phase) -> bool {
+        self.phase.send_if_modified(|phase| {
+            let active = *phase == Phase::Active;
+            if active {
+                *phase = next;
+            }
+            active
+        })
     }
 
     /// Wait until this transfer alone is cancelled.
     pub async fn cancelled(&self) {
-        let mut receiver = self.cancelled.subscribe();
-        while !*receiver.borrow() {
-            if receiver.changed().await.is_err() {
-                break;
-            }
-        }
+        let mut receiver = self.phase.subscribe();
+        let _ = receiver.wait_for(|phase| *phase == Phase::Cancelled).await;
     }
 
     /// Attach the QUIC connection, closing it if cancellation already won.
@@ -112,11 +131,9 @@ impl TransferCancellation {
     }
 
     /// Signal cancellation and interrupt any active network operation.
+    /// Returns whether this call cancelled the transfer.
     pub async fn cancel(&self) -> bool {
-        if self.cancelled.send_replace(true) {
-            return false;
-        }
-        true
+        self.leave_active(Phase::Cancelled)
     }
 
     /// Close and release a connection after normal completion or failure.
@@ -200,6 +217,21 @@ mod tests {
         registry.remove("send-a", &first).await;
         assert!(!registry.cancel("send-a").await);
         assert!(registry.register("send-a".into()).await.is_ok());
+    }
+
+    #[tokio::test]
+    async fn saved_transfer_refuses_a_cancellation_and_a_cancelled_one_stays_cancelled() {
+        let registry = TransferRegistry::default();
+        let saved = registry.register("saved".into()).await.unwrap();
+        saved.mark_saved();
+        assert!(!registry.cancel("saved").await);
+        assert!(!saved.is_cancelled());
+
+        let cancelled = registry.register("cancelled".into()).await.unwrap();
+        assert!(registry.cancel("cancelled").await);
+        cancelled.mark_saved();
+        assert!(cancelled.is_cancelled());
+        cancelled.cancelled().await;
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use serde::{Deserialize, Serialize};
 use tauri::{
     plugin::{Builder, PluginHandle, TauriPlugin},
@@ -5,6 +7,8 @@ use tauri::{
 };
 
 const PLUGIN_IDENTIFIER: &str = "app.dukto";
+/// A call to an activity that is going away is never answered.
+const CALL_TIMEOUT: Duration = Duration::from_secs(10);
 
 pub struct AndroidDestination<R: Runtime>(PluginHandle<R>);
 
@@ -37,6 +41,11 @@ struct PickFilesResponse {
 struct PickFilesRequest {
     media: bool,
     multiple: bool,
+}
+
+#[derive(Serialize)]
+struct OpenDirectoryRequest {
+    path: String,
 }
 
 #[derive(Serialize)]
@@ -119,6 +128,23 @@ impl<R: Runtime> AndroidDestination<R> {
             .run_mobile_plugin_async::<()>("releaseFiles", ReleaseFilesRequest { paths })
             .await
             .map_err(|error| error.to_string())
+    }
+
+    /// Show a folder of the shared storage in the file manager.
+    pub async fn open_directory(&self, path: String) -> Result<(), String> {
+        let plugin = self.0.clone();
+        // A late answer needs a receiver that is still alive, so the call has its own task.
+        let call = tauri::async_runtime::spawn(async move {
+            plugin
+                .run_mobile_plugin_async::<()>("openDirectory", OpenDirectoryRequest { path })
+                .await
+                .map_err(|error| error.to_string())
+        });
+        match tokio::time::timeout(CALL_TIMEOUT, call).await {
+            Ok(Ok(result)) => result,
+            Ok(Err(error)) => Err(error.to_string()),
+            Err(_) => Err("no answer from Android".to_owned()),
+        }
     }
 
     pub async fn open_privacy_policy(&self) -> Result<(), String> {

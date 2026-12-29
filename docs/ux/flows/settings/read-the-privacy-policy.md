@@ -27,3 +27,4 @@ The privacy page is open in the browser.
 - **C2** When it cannot be opened, a message is shown below the link.
 - **C3** Settings closes with Close, Escape, or a click outside, and on phones by dragging the handle.
 - **C4** On Android, Back closes Settings, and never opens it again.
+- **C5** A tap just after Settings closes with Close or with the handle does nothing to what was behind it, and a later tap works the first time.

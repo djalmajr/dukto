@@ -6,7 +6,7 @@ use crate::crypto::cert::generate_self_signed_config;
 
 /// How long a connection without any packet stays open. Wi-Fi links can briefly stall while another
 /// transfer is active, and an approved transfer must outlive that so QUIC can recover its path.
-pub(super) const IDLE_LIMIT: Duration = Duration::from_secs(90);
+pub(crate) const IDLE_LIMIT: Duration = Duration::from_secs(90);
 
 /// Create a QUIC endpoint configured as both server and client.
 pub fn create_endpoint(

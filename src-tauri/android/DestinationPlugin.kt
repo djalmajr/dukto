@@ -2,6 +2,8 @@ package app.dukto
 
 import android.Manifest
 import android.app.Activity
+import android.app.DownloadManager
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -26,6 +28,7 @@ import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSArray
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
+import app.tauri.plugin.PluginManager
 import java.io.File
 import java.io.FileNotFoundException
 import java.util.UUID
@@ -35,6 +38,11 @@ import kotlin.concurrent.thread
 class PickFilesArgs {
   var media: Boolean = false
   var multiple: Boolean = true
+}
+
+@InvokeArg
+class OpenDirectoryArgs {
+  lateinit var path: String
 }
 
 @InvokeArg
@@ -48,6 +56,7 @@ class OpenSelectedFileArgs {
 }
 
 private const val STORAGE_PERMISSION = "storage"
+private const val EXTERNAL_STORAGE_AUTHORITY = "com.android.externalstorage.documents"
 
 @TauriPlugin(
   permissions = [
@@ -199,6 +208,29 @@ class DestinationPlugin(private val activity: Activity) : Plugin(activity) {
     val args = invoke.parseArgs(ReleaseFilesArgs::class.java)
     for (path in args.paths) releaseSelectedFile(path)
     invoke.resolve()
+  }
+
+  /** Shows the folder in the file manager of the system. Rust passes the one saved in Settings. */
+  @Command
+  fun openDirectory(invoke: Invoke) {
+    try {
+      val directory = File(invoke.parseArgs(OpenDirectoryArgs::class.java).path).canonicalFile
+      // Not the activity of the constructor, which Android may have replaced.
+      val current = PluginManager.activity ?: throw IllegalStateException("Dukto has no screen")
+      val folder = Intent(Intent.ACTION_VIEW)
+        .setDataAndType(externalStorageUri(directory), DocumentsContract.Document.MIME_TYPE_DIR)
+      try {
+        current.startActivity(folder)
+      } catch (error: ActivityNotFoundException) {
+        val downloads =
+          Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+        if (directory != downloads.canonicalFile) throw error
+        current.startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS))
+      }
+      invoke.resolve()
+    } catch (error: Exception) {
+      invoke.reject(error.message ?: "Could not open the destination folder")
+    }
   }
 
   @Command
@@ -466,7 +498,7 @@ class DestinationPlugin(private val activity: Activity) : Plugin(activity) {
   }
 
   private fun resolveExternalStoragePath(uri: Uri): File {
-    if (uri.authority != "com.android.externalstorage.documents") {
+    if (uri.authority != EXTERNAL_STORAGE_AUTHORITY) {
       throw IllegalArgumentException("Select a folder in the device storage")
     }
 
@@ -480,6 +512,22 @@ class DestinationPlugin(private val activity: Activity) : Plugin(activity) {
       File("/storage", volume)
     }
     return if (relativePath.isEmpty()) root else File(root, relativePath)
+  }
+
+  /** The way back of [resolveExternalStoragePath], for a canonical path. */
+  private fun externalStorageUri(directory: File): Uri {
+    val primary = Environment.getExternalStorageDirectory().canonicalFile
+    val documentId = if (directory.startsWith(primary)) {
+      "primary:${directory.toRelativeString(primary)}"
+    } else {
+      val parts = directory.path.removePrefix("/storage/").split("/", limit = 2)
+      // "emulated" has the internal storage of every user, and only the one above is ours.
+      if (!directory.startsWith("/storage/") || parts[0] == "emulated") {
+        throw IllegalArgumentException("The destination is not in the device storage")
+      }
+      "${parts[0]}:${parts.getOrNull(1).orEmpty()}"
+    }
+    return DocumentsContract.buildDocumentUri(EXTERNAL_STORAGE_AUTHORITY, documentId)
   }
 
   private fun verifyWritable(directory: File) {

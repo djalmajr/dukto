@@ -29,6 +29,8 @@ use crate::{
 
 const SESSION_PROTOCOL_VERSION: u8 = 1;
 const SESSION_AUTH_TIMEOUT: Duration = Duration::from_secs(30);
+/// The end of a stream can arrive before the reason why the other device closed the connection.
+const REFUSAL_WAIT: Duration = Duration::from_secs(1);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InternetSessionRole {
@@ -201,6 +203,14 @@ impl EstablishedInternetSession {
     pub fn close(&self, reason: ChannelCloseReason) {
         self.inner.channel.close(reason);
     }
+
+    /// Whether the person on the other device ended the connection.
+    #[cfg(any(feature = "app-common", test))]
+    pub(crate) fn disconnected_by_peer(&self) -> bool {
+        self.inner
+            .channel
+            .closed_by_peer_for(ChannelCloseReason::Disconnected)
+    }
 }
 
 impl fmt::Debug for EstablishedInternetSession {
@@ -258,6 +268,8 @@ pub enum InternetSessionError {
     InvalidControlMessage,
     #[error("internet session authentication failed")]
     AuthenticationFailed,
+    #[error("internet session was refused by the other device")]
+    Refused,
     #[error("internet session authentication timed out")]
     Timeout,
     #[error("internet session transport failed")]
@@ -334,6 +346,10 @@ pub async fn authenticate_initiator(
     {
         Ok(Ok(session)) => Ok(session),
         Ok(Err(error)) => {
+            let _ = timeout(REFUSAL_WAIT, close_channel.closed()).await;
+            if close_channel.closed_by_peer_for(ChannelCloseReason::AuthenticationFailed) {
+                return Err(InternetSessionError::Refused);
+            }
             close_channel.close(ChannelCloseReason::AuthenticationFailed);
             Err(error)
         }
@@ -637,4 +653,73 @@ async fn receive_control<T: DeserializeOwned>(
         .await
         .map_err(|_| InternetSessionError::Transport)?;
     serde_json::from_slice(&encoded).map_err(|_| InternetSessionError::InvalidControlMessage)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use zeroize::Zeroizing;
+
+    use super::{
+        authenticate_initiator, InternetSessionCredentials, InternetSessionError,
+        InternetSessionRole,
+    };
+    use crate::internet::endpoint::{InternetEndpoint, InternetEndpointConfig};
+    use crate::transfer::channel::{AuthenticatedChannel, ChannelCloseReason, TransferSendStream};
+
+    const NOW: u64 = 1_800_000_000;
+
+    /// Joins a device that ends the stream first and closes the connection later, for `reason`.
+    async fn join_and_get(reason: ChannelCloseReason) -> InternetSessionError {
+        let bind = || {
+            InternetEndpoint::bind(
+                InternetEndpointConfig::default().with_bind_addr("127.0.0.1:0".parse().unwrap()),
+            )
+        };
+        let (owner, joiner) = (bind().await.unwrap(), bind().await.unwrap());
+        let owner_id = owner.endpoint_id();
+        let owner_side = async {
+            let channel = owner.accept().await.unwrap();
+            let (mut send, _receive) = channel.accept_bi().await.unwrap();
+            send.reset_transfer(0);
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            channel.close(reason);
+        };
+        let joiner_side = async {
+            let channel = joiner
+                .connect_verified(owner.address(), owner_id)
+                .await
+                .unwrap();
+            let credentials = InternetSessionCredentials {
+                session_id: "session".to_owned(),
+                advertised_endpoint_id: owner_id.to_string(),
+                addresses: Vec::new(),
+                expires_at_unix: NOW + 300,
+                role: InternetSessionRole::InvitationJoiner,
+                secret: Zeroizing::new([0x6D; 32]),
+                manual_code: None,
+            };
+            let joiner_id = joiner.endpoint_id().to_string();
+            authenticate_initiator(channel, &joiner_id, credentials, NOW)
+                .await
+                .unwrap_err()
+        };
+        let ((), error) = tokio::join!(owner_side, joiner_side);
+        owner.close().await;
+        joiner.close().await;
+        error
+    }
+
+    #[tokio::test]
+    async fn only_the_reason_of_the_other_device_makes_a_failure_a_refusal() {
+        assert_eq!(
+            join_and_get(ChannelCloseReason::AuthenticationFailed).await,
+            InternetSessionError::Refused
+        );
+        assert_eq!(
+            join_and_get(ChannelCloseReason::ProtocolError).await,
+            InternetSessionError::Transport
+        );
+    }
 }

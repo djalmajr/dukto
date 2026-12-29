@@ -40,7 +40,8 @@ See [how to read this map](README.md).
 | Criterion | State | Layer | File | Test | Note |
 | --- | --- | --- | --- | --- | --- |
 | C1 | gap | e2e |  |  | Change the theme, reload, and read the page theme. |
-| C2 | gap | e2e |  |  | Change the system theme with the app open. The code has no listener for that change. |
+| C2 | test | unit | `src/stores/settings.test.ts` | `on Android, the page and the bars follow the system only with the system theme` | Only Android |
+| C2 | gap | e2e |  |  | Change the system theme with the app open. On the other systems, the code has no listener for that change. |
 | C3 | test | unit | `src/helpers/locales.test.ts` | `all UI locales have matching keys and interpolation parameters` |  |
 | C4 | test | unit | `src/helpers/i18n-native-language.test.ts` | `the native side receives the language at startup and on every change` |  |
 | C4 | test | rust | `src-tauri/src/state/app_state.rs` | `supported_languages_are_persisted` |  |
@@ -48,6 +49,9 @@ See [how to read this map](README.md).
 | C5 | gap | e2e |  |  | Open every dialog at 480 by 360 in the three languages. The fixture tests/ui/localization.html covers only part of it by hand. |
 | C6 | test | unit | `src/helpers/page-language.test.ts` | `the page tells that its Portuguese is from Brazil` | Only the rule |
 | C6 | test | e2e | `tests/e2e/settings.e2e.ts` | `change-the-look-and-language: the texts and the declared language of the page follow the choice` |  |
+| C7 | test | unit | `src/stores/settings.test.ts` | `on Android, the bars get the theme that the page shows, not the one of the system` | The page side |
+| C7 | test | contract | `scripts/configure-android.test.mjs` | `the bars take the theme of the page, also after Android recreates the activity` | The native side |
+| C7 | gap | e2e |  |  | Measure the colors of the bars in every combination of themes. Checked by hand in the Android emulator. |
 
 ## turn-notifications-on-and-off
 
@@ -83,3 +87,6 @@ See [how to read this map](README.md).
 | C3 | gap | e2e |  |  | Use the three ways and check that the list is shown. |
 | C4 | test | unit | `src/helpers/dialog-step.test.ts` | `Back never opens a dialog that was closed` | The rule, also for the internet dialog |
 | C4 | gap | e2e |  |  | Checked by hand on an Android 16 emulator, because the end-to-end runner has no Back. |
+| C5 | test | e2e | `tests/e2e/double-tap.e2e.ts` | `read-the-privacy-policy: the second half of a double tap on Close does not press what was behind Settings` | In the layout of a phone |
+| C5 | test | e2e | `tests/e2e/double-tap.e2e.ts` | `read-the-privacy-policy: a tap just after the handle closes Settings does not press what was behind it` |  |
+| C5 | test | unit | `src/components/ui/press-guard.test.ts` | `an early press reaches nothing, however late the release is` |  |

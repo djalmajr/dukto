@@ -3,15 +3,17 @@ use std::{fmt, net::SocketAddr, time::Duration};
 #[cfg(test)]
 use iroh::tls::CaTlsConfig;
 use iroh::{
-    endpoint::presets, Endpoint, EndpointAddr, EndpointId, RelayMap, RelayMode, RelayUrl,
-    SecretKey, TransportAddr,
+    endpoint::{presets, Incoming, QuicTransportConfig},
+    Endpoint, EndpointAddr, EndpointId, RelayMap, RelayMode, RelayUrl, SecretKey, TransportAddr,
 };
 use thiserror::Error;
 use tokio::time::timeout;
 
 use crate::internet::{channel::IrohAuthenticatedChannel, pairing::DUKTO_INTERNET_ALPN};
+use crate::transfer::quic::IDLE_LIMIT;
 
-const DEFAULT_HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
+/// A phone on a mobile network was measured taking up to ten seconds to reach any address.
+const DEFAULT_HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(60);
 const MAX_CONNECT_ATTEMPTS: usize = 8;
 const MAX_CONFIGURED_RELAYS: usize = 8;
@@ -281,6 +283,16 @@ impl InternetEndpoint {
         if !config.direct_transports {
             builder = builder.clear_ip_transports();
         }
+        // A phone that changes between 4G and 3G loses its connection to the relay without a word.
+        // It needs up to 16 seconds to notice, and then time to connect again on a weak signal.
+        let idle_limit = IDLE_LIMIT
+            .try_into()
+            .map_err(|_| InternetEndpointError::InvalidConfiguration)?;
+        builder = builder.transport_config(
+            QuicTransportConfig::builder()
+                .max_idle_timeout(Some(idle_limit))
+                .build(),
+        );
         #[cfg(test)]
         if config.insecure_relay_tls {
             builder = builder.ca_tls_config(CaTlsConfig::insecure_skip_verify());
@@ -384,10 +396,21 @@ impl InternetEndpoint {
 
     pub async fn accept(&self) -> Result<IrohAuthenticatedChannel, InternetEndpointError> {
         let incoming = self
-            .endpoint
-            .accept()
+            .next_incoming()
             .await
             .ok_or(InternetEndpointError::Closed)?;
+        self.finish_incoming(incoming).await
+    }
+
+    /// The next device that tries to connect, or `None` when the endpoint is closed.
+    pub(crate) async fn next_incoming(&self) -> Option<Incoming> {
+        self.endpoint.accept().await
+    }
+
+    pub(crate) async fn finish_incoming(
+        &self,
+        incoming: Incoming,
+    ) -> Result<IrohAuthenticatedChannel, InternetEndpointError> {
         let connection = timeout(self.handshake_timeout, incoming)
             .await
             .map_err(|_| InternetEndpointError::HandshakeTimeout)?
@@ -409,7 +432,16 @@ impl InternetEndpoint {
 
 #[cfg(test)]
 mod tests {
+    use std::net::SocketAddr;
     use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+    use iroh::{EndpointAddr, RelayMap, RelayUrl, TransportAddr};
+    use tokio::{
+        io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt},
+        net::{TcpListener, TcpStream},
+        sync::watch,
+        time::timeout,
+    };
 
     use crate::internet::{
         invite::InternetInvite,
@@ -578,6 +610,25 @@ mod tests {
         client.close().await;
     }
 
+    #[tokio::test]
+    async fn a_device_that_takes_twelve_seconds_to_answer_still_connects() {
+        let config =
+            || InternetEndpointConfig::default().with_bind_addr("127.0.0.1:0".parse().unwrap());
+        let server = InternetEndpoint::bind(config()).await.unwrap();
+        let client = InternetEndpoint::bind(config()).await.unwrap();
+        let (address, id) = (server.address(), server.endpoint_id());
+        let answer = async {
+            let incoming = server.next_incoming().await.unwrap();
+            tokio::time::sleep(Duration::from_secs(12)).await;
+            server.finish_incoming(incoming).await
+        };
+        let (accepted, connected) = tokio::join!(answer, client.connect_verified(address, id));
+        assert!(connected.is_ok(), "{:?}", connected.err());
+        assert!(accepted.is_ok(), "{:?}", accepted.err());
+        server.close().await;
+        client.close().await;
+    }
+
     /// The notice about a silent device depends on this, also while no file is on its way.
     #[tokio::test]
     async fn an_idle_connection_still_receives_packets() {
@@ -685,6 +736,93 @@ mod tests {
         accepting.await.unwrap();
         client.close().await;
         drop(relay_server);
+    }
+
+    /// A road to the relay that loses every connection opened so far when `lost` is set, without
+    /// closing them, and answers nobody until `lost` is clear again.
+    async fn road_to(relay: SocketAddr, lost: watch::Receiver<bool>) -> SocketAddr {
+        async fn carry(
+            mut from: impl AsyncRead + Unpin,
+            mut to: impl AsyncWrite + Unpin,
+            mut lost: watch::Receiver<bool>,
+        ) {
+            let silence = async { drop(lost.wait_for(|lost| *lost).await) };
+            tokio::select! {
+                _ = tokio::io::copy(&mut from, &mut to) => {}
+                () = silence => std::future::pending().await,
+            }
+        }
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            while let Ok((phone, _)) = listener.accept().await {
+                let mut lost = lost.clone();
+                tokio::spawn(async move {
+                    lost.wait_for(|lost| !*lost).await.unwrap();
+                    let relay = TcpStream::connect(relay).await.unwrap();
+                    let (from_phone, to_phone) = phone.into_split();
+                    let (from_relay, to_relay) = relay.into_split();
+                    tokio::join!(
+                        carry(from_phone, to_relay, lost.clone()),
+                        carry(from_relay, to_phone, lost)
+                    );
+                });
+            }
+        });
+        address
+    }
+
+    /// Both devices used to give up after 30 seconds.
+    #[tokio::test]
+    async fn a_connection_through_the_relay_outlives_a_network_that_is_silent_for_35_seconds() {
+        let (relay_map, relay_url, _relay_server) =
+            iroh::test_utils::run_relay_server().await.unwrap();
+        let (lose, lost) = watch::channel(false);
+        let relay = SocketAddr::from(([127, 0, 0, 1], relay_url.port().unwrap()));
+        let road = road_to(relay, lost).await;
+        let phone_url: RelayUrl = format!("https://localhost:{}", road.port())
+            .parse()
+            .unwrap();
+        let bind = |relay_map| {
+            InternetEndpoint::bind(
+                InternetEndpointConfig::default()
+                    .with_relay_map(relay_map)
+                    .without_direct_transports_for_test()
+                    .with_insecure_relay_tls_for_test(),
+            )
+        };
+        let receiver = bind(relay_map).await.unwrap();
+        let phone = bind(RelayMap::from(phone_url.clone())).await.unwrap();
+        receiver.wait_until_online().await.unwrap();
+        phone.wait_until_online().await.unwrap();
+        let receiver_id = receiver.endpoint_id();
+        let address = EndpointAddr::from_parts(receiver_id, [TransportAddr::Relay(phone_url)]);
+
+        let receiving = tokio::spawn(async move {
+            let channel = receiver.accept().await.unwrap();
+            let (mut send, mut receive) = channel.accept_bi().await.unwrap();
+            send.write_all(b"ready").await.unwrap();
+            let mut file = [0; 8];
+            receive.read_exact(&mut file).await.unwrap();
+            file
+        });
+        let channel = phone.connect_verified(address, receiver_id).await.unwrap();
+        let (mut send, mut receive) = channel.open_bi().await.unwrap();
+        send.write_all(b"half").await.unwrap();
+        receive.read_exact(&mut [0; 5]).await.unwrap();
+
+        lose.send(true).unwrap();
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        send.write_all(b"rest").await.unwrap();
+        tokio::time::sleep(Duration::from_secs(34)).await;
+        assert!(
+            !receiving.is_finished(),
+            "the receiver gave up, or the network was not silent"
+        );
+        lose.send(false).unwrap();
+
+        let file = timeout(Duration::from_secs(45), receiving).await.unwrap();
+        assert_eq!(&file.unwrap(), b"halfrest");
     }
 
     #[tokio::test]

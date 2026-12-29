@@ -28,6 +28,6 @@ Record elapsed times relative to each test process; do not compare cross-host wa
 
 ## Desktop UI
 
-CLI results do not prove native UI behavior. Follow the [manual UI test guide](manual-ui-tests.md#concurrent-transfers) to verify multiple progress rows, per-transfer cancel actions, and simultaneous send and receive in the desktop app.
+CLI results do not prove native UI behavior. Follow the [manual UI test guide](manual-ui-tests.md#concurrent-transfers) to verify multiple transfer boxes, per-transfer cancel actions, and simultaneous send and receive in the desktop app.
 
 Use a dedicated destination for each run. Remove only the synthetic fixtures created by the test, and retain concise manifests or test reports when needed for a regression.

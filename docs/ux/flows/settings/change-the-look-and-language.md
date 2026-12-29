@@ -31,3 +31,4 @@ The app uses the chosen theme and language everywhere.
 - **C4** The tray and the notifications use the language of the app.
 - **C5** No text is cut or overlaps in any language at the smallest window size.
 - **C6** The page declares its language, so a screen reader uses the right voice.
+- **C7** On Android, the system bars have the background of the page and readable icons, with any theme of the system.

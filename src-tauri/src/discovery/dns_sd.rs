@@ -13,6 +13,8 @@ type RawRef = *mut c_void;
 type ErrorCode = i32;
 
 const NO_ERROR: ErrorCode = 0;
+/// `kDNSServiceErr_PolicyDenied`
+const POLICY_DENIED: ErrorCode = -65570;
 const FLAG_ADD: u32 = 0x2;
 const ANY_INTERFACE: u32 = 0;
 
@@ -95,7 +97,14 @@ pub enum DnsSdError {
     InvalidValue(&'static str),
 }
 
-type Reply<T> = Result<T, DnsSdError>;
+impl DnsSdError {
+    /// Whether the person did not let the app use the local network.
+    pub fn is_permission_denied(&self) -> bool {
+        matches!(self, Self::Code(POLICY_DENIED))
+    }
+}
+
+pub type Reply<T> = Result<T, DnsSdError>;
 
 fn check(code: ErrorCode) -> Reply<()> {
     if code == NO_ERROR {
@@ -142,6 +151,8 @@ impl<T> Operation<T> {
         let replies = Arc::new(Mutex::new(Vec::new()));
         let mut sd_ref = std::ptr::null_mut();
         let context = Arc::as_ptr(&replies) as *mut c_void;
+        #[cfg(test)]
+        test_support::deny(&replies)?;
         check(run(&mut sd_ref, context))?;
         Ok(Self { sd_ref, replies })
     }
@@ -371,7 +382,32 @@ fn decode_txt(mut record: &[u8]) -> HashMap<String, String> {
 
 #[cfg(test)]
 pub mod test_support {
+    use std::cell::Cell;
+
     use super::*;
+
+    /// How the system refuses the local network. The app gets the same code either way.
+    #[derive(Clone, Copy, PartialEq)]
+    pub enum Denial {
+        AtStart,
+        InReply,
+    }
+
+    thread_local! {
+        /// What the operations that this thread starts get. A Mac does not ask a test.
+        pub static DENIAL: Cell<Option<Denial>> = const { Cell::new(None) };
+    }
+
+    pub(super) fn deny<T>(replies: &Mutex<Vec<Reply<T>>>) -> Reply<()> {
+        match DENIAL.get() {
+            None => Ok(()),
+            Some(Denial::AtStart) => check(-65570),
+            Some(Denial::InReply) => {
+                replies.lock().unwrap().push(Err(DnsSdError::Code(-65570)));
+                Ok(())
+            }
+        }
+    }
 
     type RecordReply = unsafe extern "C" fn(RawRef, *mut c_void, u32, ErrorCode, *mut c_void);
 

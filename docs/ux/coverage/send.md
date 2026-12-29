@@ -23,6 +23,7 @@ See [how to read this map](README.md).
 | C7 | test | unit | `src/routes/-stores/transfers.test.ts` | `keeps concurrent transfers independent and incoming approvals ordered and recoverable` |  |
 | C8 | test | unit | `src/helpers/native-error.test.ts` | `native failures map to actionable translation keys` | Only the message |
 | C8 | gap | unit |  |  | Make send_to_peer fail and check that the selection remains and the message can be dismissed. |
+| C9 | test | e2e | `tests/e2e/double-tap.e2e.ts` | `send-files-from-menu: the second half of a double tap on the menu does not press the device behind it` |  |
 
 ## send-by-drag-and-drop
 
@@ -51,7 +52,9 @@ See [how to read this map](README.md).
 | C4 | test | tear | `tests/races/transfers.tear.ts` | `outgoing transfers keep their files and rows consistent` |  |
 | C4 | test | unit | `src/routes/-stores/transfers-retry.test.ts` | `a failed send is repeated with the same files and replaces the failed entry` |  |
 | C4 | test | unit | `src/routes/-helpers/host-selection.test.ts` | `removed selections are returned so native resources can be released` |  |
-| C5 | gap | e2e |  |  | Pick photos with the same name on an iPhone. Checked by hand in the iPhone simulator, because GitHub does not build the iOS app. |
+| C5 | gap | e2e |  |  | Pick photos with the same name on an iPhone. Checked by hand on an iPhone 13, because GitHub does not build the iOS app. |
+| C6 | test | unit | `src/helpers/ios-requests.test.ts` | `after the module loads, a request fails before it leaves the page, and others still work` | Only the path of the requests on iOS, not the picker. |
+| C6 | gap | e2e |  |  | Open the photo picker on a real iPhone, open another app, and come back. Checked by hand on an iPhone 13 for a canceled photo picker and a chosen file, because GitHub does not build the iOS app. |
 
 ## change-selection-before-sending
 
@@ -83,7 +86,11 @@ See [how to read this map](README.md).
 | C3 | test | rust | `src-tauri/tests/internet_transfer_e2e.rs` | `interruption_after_payload_start_removes_partial_files_on_both_routes` | Over the internet |
 | C4 | test | rust | `src-tauri/src/transfer/receiver.rs` | `remote_cancellation_discards_only_the_incomplete_file` | Only the error text |
 | C4 | gap | unit |  |  | Check the message for the error text of a remote cancellation. |
+| C5 | test | rust | `src-tauri/tests/late_cancellation.rs` | `sender_cancels_after_the_last_byte_with_a_file_missing` | The internet and the local network |
+| C5 | test | rust | `src-tauri/tests/late_cancellation.rs` | `sender_cancels_after_every_file_is_saved` | The internet and the local network |
 | C5 | gap | tear-concurrency-rust |  |  | Race cancel with respond and with the final receipt in TransferRegistry and TransferServer. |
+| C6 | test | e2e | `tests/e2e/transfer-boxes.e2e.ts` | `cancel-a-send: a transfer that ends under the finger does not turn the tap into another action` | With events that the page creates |
+| C6 | test | unit | `src/routes/-components/peers/steady-tap.test.ts` | `a tap that was on its way when a transfer ends does nothing, and a later one works` | Only the decision |
 
 ## send-refused-or-expired
 
@@ -96,8 +103,10 @@ See [how to read this map](README.md).
 | C1 | test | rust | `src-tauri/tests/transfer_e2e.rs` | `transfer_rejected_by_receiver` |  |
 | C2 | gap | rust |  |  | Pause the clock, let TransferServer reach the limit, and check both sides. |
 | C3 | test | unit | `src/routes/-stores/transfers-retry.test.ts` | `a failed send is repeated with the same files and replaces the failed entry` |  |
+| C3 | test | e2e | `tests/e2e/transfer-boxes.e2e.ts` | `send-refused-or-expired: Try again puts an open box on top in place of the failed one` | The box |
 | C4 | test | contract | `src/routes/-components/peers/peer-card-hostname-contract.test.ts` | `uses the high-contrast error token for inline transfer failures` |  |
 | C4 | gap | e2e |  |  | Measure the contrast of the failed state in both themes. |
+| C5 | test | e2e | `tests/e2e/transfer-boxes.e2e.ts` | `send-refused-or-expired: a double tap on Dismiss does not act on the box that takes its place` | With events that the page creates |
 
 ## send-without-network
 
@@ -129,5 +138,8 @@ See [how to read this map](README.md).
 | C1 | test | unit | `src/routes/-stores/transfers.test.ts` | `keeps concurrent transfers independent and incoming approvals ordered and recoverable` |  |
 | C1 | test | tear | `tests/races/transfers.tear.ts` | `outgoing transfers keep their files and rows consistent` |  |
 | C2 | test | rust | `src-tauri/tests/concurrent_files.rs` | `concurrent_same_name_large_transfers_are_preserved` |  |
-| C3 | gap | e2e |  |  | Run both directions and read the two rows. |
-| C4 | gap | e2e |  |  | Keep the focus on Cancel transfer during updates. The fixture tests/ui/transfer-row-stability.html covers it only by hand. |
+| C3 | test | e2e | `tests/e2e/transfer-boxes.e2e.ts` | `send-to-several-devices: each transfer is a box with its own files, numbers, and actions` | The texts |
+| C3 | test | e2e | `tests/e2e/transfer-boxes.e2e.ts` | `collapse-a-device: the header says what happens, and only the person opens it` | The colors of the bar |
+| C4 | test | e2e | `tests/e2e/transfer-boxes.e2e.ts` | `send-to-several-devices: progress keeps the box, its focus, its scroll, and its state` |  |
+| C5 | test | e2e | `tests/e2e/transfer-boxes.e2e.ts` | `send-to-several-devices: each transfer is a box with its own files, numbers, and actions` |  |
+| C5 | test | unit | `src/routes/-components/peers/transfer-summary.test.ts` | `every transfer of a card has its own name` |  |

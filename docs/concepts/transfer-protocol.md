@@ -36,7 +36,7 @@ Application messages use a four-byte little-endian length prefix, followed by a 
 
 The sender expands input folders into files with relative paths that preserve the directory structure. Empty directories are sent as metadata. Files are streamed in chunks; the receiver validates relative paths and stages each file in its destination directory.
 
-After a staged file is completely received, the receiver flushes and syncs it, then publishes it with an atomic no-replace operation. If a name conflicts, it chooses an available numbered name. A failure or cancellation removes the incomplete staging file. Files already published from the same batch and unrelated pre-existing files remain untouched, so a multi-file transfer is not one filesystem-wide atomic operation.
+After a staged file is completely received, the receiver flushes and syncs it, then publishes it with an atomic no-replace operation. If a name conflicts, it chooses an available numbered name. A failure or cancellation removes the incomplete staging file. A process that ends suddenly cannot do that, so each accepted transfer also looks once in every folder where it saves a file, before it writes the first one. It removes regular files named `.dukto-partial-` plus a UUID that have not changed for more than one hour by the clock of that disk. It does not look in other folders. If this cleanup fails, Dukto logs the error and the transfer continues. If it takes more than one second, it continues in the background. Files already published from the same batch and unrelated pre-existing files remain untouched, so a multi-file transfer is not one filesystem-wide atomic operation.
 
 ## Encryption and Identity
 
@@ -58,6 +58,14 @@ These checks reduce unsafe path writes and accidental data loss. They do not est
 ## Cancellation and Errors
 
 When a sender cancels a transfer, it resets the active transfer streams with application code `0xD0170`; the LAN adapter also closes the QUIC connection with reason `dukto:transfer-cancelled:v1`. The receiver recognizes the reserved marker and reports a remote cancellation; an ordinary connection failure remains a connection error.
+
+After its last byte, the sender has nothing left to reset, and the receiver may already have read everything. The stream that carries the receipt is still open, so both devices use it with the same code: a sender that cancels stops that stream, and a receiver that cancels resets it. An internet connection stays open for the next transfer.
+
+A cancellation does not undo files that are already saved. If the receiver has saved every file, it reports the transfer as received, even when the sender cancels before it gets the receipt, and it no longer accepts a cancellation of its own. If a file is still missing, both devices report a cancellation. A connection that is lost before the receipt is still an error on both devices.
+
+Versions up to 0.3.0 do not send this signal after the last byte. A receiver with a newer version still reports saved files as received when an older sender cancels. When an older receiver cancels after the last byte, over the internet or from the command line, the sender still reports an error.
+
+When a person selects **Disconnect** on an internet connection, Dukto closes it with application code `0xD0173` and reason `dukto:disconnected:v1`, and the other device shows that the person disconnected. No message goes before it. Versions up to 0.3.0 close with `0xD0170` instead and treat the new code as a lost connection, so with one of them on either side the other device shows a lost connection. If the close does not arrive, the connection also ends as lost.
 
 A disconnect, cancellation, protocol error, or filesystem error can stop a transfer. The receiver removes only the incomplete staged file. Files that finished earlier in the batch and files that existed before the transfer are preserved. Dukto does not resume interrupted transfers.
 

@@ -1,6 +1,6 @@
 use std::future::Future;
 
-use iroh::endpoint::{Connection, RecvStream, SendStream};
+use iroh::endpoint::{Connection, ConnectionError, RecvStream, SendStream};
 
 use crate::transfer::channel::{AuthenticatedChannel, ChannelCloseReason, ChannelError, RouteKind};
 
@@ -26,6 +26,16 @@ impl IrohAuthenticatedChannel {
 
     pub async fn closed(&self) {
         self.connection.closed().await;
+    }
+
+    /// Whether the other device closed the connection, and for this reason.
+    pub(crate) fn closed_by_peer_for(&self, reason: ChannelCloseReason) -> bool {
+        matches!(
+            self.connection.close_reason(),
+            Some(ConnectionError::ApplicationClosed(close))
+                if close.error_code == reason.code().into()
+                    && close.reason.as_ref() == reason.reason()
+        )
     }
 }
 
@@ -77,6 +87,11 @@ impl AuthenticatedChannel for IrohAuthenticatedChannel {
     }
 
     fn close(&self, reason: ChannelCloseReason) {
+        // Closing again replaces the reason that the other device gave. A transfer that fails
+        // because the person there disconnected gets here before anyone reads that reason.
+        if self.connection.close_reason().is_some() {
+            return;
+        }
         self.connection.close(reason.code().into(), reason.reason());
     }
 }

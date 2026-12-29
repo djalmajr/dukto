@@ -22,6 +22,8 @@ pub struct AppState {
     device: Mutex<DeviceIdentity>,
     pub peers: DashMap<String, PeerInfo>,
     pub transfers: DashMap<String, TransferInfo>,
+    #[cfg(target_os = "ios")]
+    pub local_network_denied: std::sync::atomic::AtomicBool,
     pub settings: Mutex<Settings>,
     pub data_dir: PathBuf,
     pub transfer_registry: Arc<TransferRegistry>,
@@ -45,6 +47,8 @@ impl AppState {
             device: Mutex::new(device),
             peers: DashMap::new(),
             transfers: DashMap::new(),
+            #[cfg(target_os = "ios")]
+            local_network_denied: Default::default(),
             settings: Mutex::new(settings),
             data_dir,
             transfer_registry: Arc::new(TransferRegistry::default()),

@@ -77,5 +77,5 @@ sequenceDiagram
 - Each incoming transfer requires explicit approval unless the CLI is run with `--accept`.
 - A transfer request covers all of its listed items, but each received file is published only after that file is complete.
 - Received paths are validated and names are adjusted for cross-platform compatibility.
-- If a transfer is canceled or interrupted, incomplete staged data is removed. Files already completed remain available.
+- If a transfer is canceled or interrupted, incomplete staged data is removed. If the system ends Dukto first, a later transfer to the same folder removes that data after one hour. Files already completed remain available.
 - The receiver times out an unanswered request after 60 seconds.

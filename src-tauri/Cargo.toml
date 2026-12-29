@@ -1,6 +1,6 @@
 [package]
 name = "dukto"
-version = "0.3.0"
+version = "0.3.1"
 edition = "2021"
 default-run = "dukto"
 description = "Cross-platform file transfer"
@@ -61,7 +61,13 @@ futures-util = "0.3"
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls-no-provider", "stream"] }
 dukto-admission = { path = "../crates/dukto-admission" }
 
+[target.'cfg(target_os = "android")'.dependencies]
+webpki-root-certs = "=1.0.6"
+
 [dev-dependencies]
+tokio = { version = "1", features = ["test-util"] }
+webpki-root-certs = "=1.0.6"
+tokio-rustls = { version = "=0.26.5", default-features = false, features = ["ring", "tls12"] }
 iroh = { version = "1.2", default-features = false, features = ["test-utils", "tls-ring"] }
 tauri = { version = "2.12", features = ["test"] }
 tear-pbt = { git = "https://github.com/anomalyco/tear", tag = "v0.4.0" }
@@ -95,8 +101,10 @@ zbus = { version = "5", default-features = false, features = ["async-io"], optio
 tauri-winrt-notification = { version = "0.7", optional = true }
 
 [target.'cfg(target_os = "ios")'.dependencies]
+block2 = "0.6"
 objc2 = "0.6"
-objc2-ui-kit = { version = "0.3", default-features = false, features = ["UIApplication", "UIDevice"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSDictionary", "NSString", "NSURL"] }
+objc2-ui-kit = { version = "0.3", default-features = false, features = ["UIApplication", "UIDevice", "block2"] }
 
 [build-dependencies]
 tauri-build = { version = "2", features = [], optional = true }
@@ -106,25 +114,25 @@ cli = []
 internet-probe = []
 default = ["desktop", "custom-protocol"]
 app-common = [
-	"dep:tauri",
-	"dep:tauri-build",
-	"dep:tauri-plugin-dialog",
-	"dep:tauri-plugin-notification",
-	"dep:tauri-plugin-os",
-	"dep:tauri-plugin-shell",
-	"dep:tauri-plugin-process",
-	"dep:tauri-plugin-deep-link",
+    "dep:tauri",
+    "dep:tauri-build",
+    "dep:tauri-plugin-dialog",
+    "dep:tauri-plugin-notification",
+    "dep:tauri-plugin-os",
+    "dep:tauri-plugin-shell",
+    "dep:tauri-plugin-process",
+    "dep:tauri-plugin-deep-link",
 ]
 desktop = [
-	"app-common",
-	"dep:gdkwayland-sys",
-	"dep:gio",
-	"dep:gtk",
-	"dep:tauri-plugin-single-instance",
-	"dep:tauri-plugin-updater",
-	"dep:tauri-winrt-notification",
-	"dep:zbus",
-	"tauri/tray-icon",
+    "app-common",
+    "dep:gdkwayland-sys",
+    "dep:gio",
+    "dep:gtk",
+    "dep:tauri-plugin-single-instance",
+    "dep:tauri-plugin-updater",
+    "dep:tauri-winrt-notification",
+    "dep:zbus",
+    "tauri/tray-icon",
 ]
 mobile = ["app-common"]
 # The app that the end-to-end tests drive. It only compiles in debug builds.
@@ -172,3 +180,7 @@ swift-rs = { path = "vendor/swift-rs" }
 # the photos to one list from several threads. Keep it vendored with one folder
 # for each copy and one change at a time until upstream fixes both.
 tauri-plugin-dialog = { path = "vendor/tauri-plugin-dialog" }
+# wry 0.57.0 waits 10 seconds for the Android main thread when the app opens, and
+# crashes when the answer comes later. 0.58.2 has the same defect. Keep it vendored
+# with that wait unlimited and late answers ignored until upstream fixes it.
+wry = { path = "vendor/wry" }

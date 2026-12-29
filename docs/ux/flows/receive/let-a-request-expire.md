@@ -28,3 +28,4 @@ The old request is gone and new requests work.
 - **C1** The dialog closes 60 seconds after the request arrived.
 - **C2** An answer that crosses the limit has one result on both devices.
 - **C3** An expired request does not block an update or a new transfer.
+- **C4** A tap that is on its way when the dialog closes by itself does nothing to what was behind it.

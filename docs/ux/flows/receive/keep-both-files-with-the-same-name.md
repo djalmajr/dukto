@@ -15,7 +15,7 @@ Receive a file without losing the one that was there.
 
 ## Steps
 
-1. **Accept a file named report.txt** → the transfer ends with "Received".
+1. **Accept a file named report.txt** → the transfer ends with "1 file received".
 2. **Open the destination folder** → report.txt is unchanged and report (1).txt has the new content.
 
 ## Expected result

@@ -25,6 +25,9 @@ const MAX_HTTP_RESPONSE_BYTES: usize = 20 * 1024;
 const RENDEZVOUS_URL_ENV: &str = "DUKTO_RENDEZVOUS_URL";
 const DISABLE_OPERATED_SERVICES_ENV: &str = "DUKTO_DISABLE_OPERATED_SERVICES";
 const OFFICIAL_RENDEZVOUS_URL: &str = "https://rendezvous.djalmajr.dev/v1";
+/// A phone on a mobile network was measured taking up to ten seconds to reach any address.
+const RENDEZVOUS_CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(20);
+const RENDEZVOUS_REQUEST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum RendezvousError {
@@ -263,15 +266,56 @@ impl HttpRendezvousTransport {
         }
         let path = format!("{}/", base_url.path().trim_end_matches('/'));
         base_url.set_path(&path);
+        let client = Self::build_client()?;
+        Ok(Self { client, base_url })
+    }
+
+    #[cfg(target_os = "android")]
+    fn build_client() -> Result<reqwest::Client, RendezvousError> {
+        Self::build_android_client()
+    }
+
+    #[cfg(not(target_os = "android"))]
+    fn build_client() -> Result<reqwest::Client, RendezvousError> {
         let _ = rustls::crypto::ring::default_provider().install_default();
-        let client = reqwest::Client::builder()
-            .connect_timeout(std::time::Duration::from_secs(5))
-            .timeout(std::time::Duration::from_secs(10))
+        reqwest::Client::builder()
+            .connect_timeout(RENDEZVOUS_CONNECT_TIMEOUT)
+            .timeout(RENDEZVOUS_REQUEST_TIMEOUT)
             .redirect(reqwest::redirect::Policy::none())
             .user_agent(concat!("dukto/", env!("CARGO_PKG_VERSION")))
             .build()
-            .map_err(|_| RendezvousError::InvalidConfiguration)?;
-        Ok(Self { client, base_url })
+            .map_err(|_| RendezvousError::InvalidConfiguration)
+    }
+
+    /// Android has no Java-side initialization for `rustls-platform-verifier`,
+    /// which is reqwest's default verifier there, so trust the Mozilla roots
+    /// built into the binary instead. `tls_certs_only` makes reqwest use those
+    /// roots and never build the platform verifier.
+    #[cfg(any(target_os = "android", test))]
+    fn android_client_builder() -> Result<reqwest::ClientBuilder, RendezvousError> {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        Ok(reqwest::Client::builder()
+            .tls_certs_only(Self::android_root_certs()?)
+            .connect_timeout(RENDEZVOUS_CONNECT_TIMEOUT)
+            .timeout(RENDEZVOUS_REQUEST_TIMEOUT)
+            .redirect(reqwest::redirect::Policy::none())
+            .user_agent(concat!("dukto/", env!("CARGO_PKG_VERSION"))))
+    }
+
+    #[cfg(any(target_os = "android", test))]
+    fn build_android_client() -> Result<reqwest::Client, RendezvousError> {
+        Self::android_client_builder()?
+            .build()
+            .map_err(|_| RendezvousError::InvalidConfiguration)
+    }
+
+    #[cfg(any(target_os = "android", test))]
+    fn android_root_certs() -> Result<Vec<reqwest::Certificate>, RendezvousError> {
+        webpki_root_certs::TLS_SERVER_ROOT_CERTS
+            .iter()
+            .map(|cert| reqwest::Certificate::from_der(cert.as_ref()))
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|_| RendezvousError::InvalidConfiguration)
     }
 
     fn configured_from_values(
@@ -775,6 +819,170 @@ mod tests {
         server.await.unwrap();
         assert!(HttpRendezvousTransport::new("http://example.com/v1").is_err());
         assert!(HttpRendezvousTransport::new("https://user@example.com/v1").is_err());
+    }
+
+    #[test]
+    fn android_client_builds_with_the_mozilla_root_list() {
+        HttpRendezvousTransport::build_android_client().expect("android client builds");
+        let roots = HttpRendezvousTransport::android_root_certs().expect("mozilla roots convert");
+        assert!(roots.len() > 100);
+    }
+
+    #[test]
+    fn android_client_never_uses_the_platform_verifier() {
+        // Only a phone shows the panic of the platform verifier. reqwest
+        // refuses this option at build time unless the client trusts nothing
+        // but the given roots, so the build fails on every platform as soon as
+        // `tls_certs_only` is removed or replaced.
+        HttpRendezvousTransport::android_client_builder()
+            .expect("android builder")
+            .tls_danger_accept_invalid_hostnames(true)
+            .build()
+            .expect("the android client must trust only the built-in roots");
+    }
+
+    #[tokio::test]
+    async fn android_client_keeps_user_agent_and_refuses_redirects() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let requests = Arc::new(tokio::sync::Mutex::new(Vec::new()));
+        let captured = Arc::clone(&requests);
+        let server = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let request = read_http_request(&mut stream).await;
+            captured.lock().await.push(request);
+            let response = format!(
+                "HTTP/1.1 302 Found\r\nLocation: http://{address}/v1/other\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+            );
+            stream.write_all(response.as_bytes()).await.unwrap();
+            stream.shutdown().await.unwrap();
+        });
+        let client =
+            HttpRendezvousTransport::build_android_client().expect("android client builds");
+        let response = client
+            .get(format!("http://{address}/v1"))
+            .send()
+            .await
+            .expect("plain http request succeeds");
+        assert_eq!(response.status(), reqwest::StatusCode::FOUND);
+        server.await.unwrap();
+        let requests = requests.lock().await;
+        assert_eq!(requests.len(), 1);
+        let request = String::from_utf8_lossy(&requests[0]);
+        assert!(
+            request
+                .to_lowercase()
+                .contains(&format!("user-agent: dukto/{}", env!("CARGO_PKG_VERSION"))),
+            "request was missing the dukto user agent: {request}"
+        );
+    }
+
+    #[tokio::test]
+    async fn android_client_refuses_a_self_signed_server() {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let certified = rcgen::generate_simple_self_signed(vec!["127.0.0.1".into()]).unwrap();
+        let cert_der = rustls::pki_types::CertificateDer::from(certified.cert);
+        let key_der =
+            rustls::pki_types::PrivateKeyDer::try_from(certified.key_pair.serialize_der()).unwrap();
+        let server_config = rustls::ServerConfig::builder()
+            .with_no_client_auth()
+            .with_single_cert(vec![cert_der], key_der)
+            .unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let acceptor = tokio_rustls::TlsAcceptor::from(std::sync::Arc::new(server_config));
+        let server = tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            // The handshake fails on the client side; accept returning an
+            // error here is the expected outcome.
+            let _ = acceptor.accept(stream).await;
+        });
+        let client =
+            HttpRendezvousTransport::build_android_client().expect("android client builds");
+        let error = client
+            .get(format!("https://{address}/v1"))
+            .send()
+            .await
+            .expect_err("self-signed certificate must be refused");
+        assert!(
+            error.is_connect(),
+            "expected a connect/TLS error, got {error:?}"
+        );
+        server.await.unwrap();
+    }
+
+    /// Sends one request to a server that waits `delay` and then writes `answer`, with the clock of
+    /// the test moving by itself once the request arrived. The clock belongs to a runtime of its
+    /// own, because it cannot stop twice. Returns the result and how long it took.
+    fn ask_slow_server(
+        client: reqwest::Client,
+        scheme: &str,
+        delay: std::time::Duration,
+        answer: &'static [u8],
+    ) -> (reqwest::Result<reqwest::Response>, std::time::Duration) {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        runtime.block_on(async {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let address = listener.local_addr().unwrap();
+            tokio::spawn(async move {
+                let (mut stream, _) = listener.accept().await.unwrap();
+                let _ = tokio::io::AsyncReadExt::read(&mut stream, &mut [0; 1024]).await;
+                tokio::time::pause();
+                tokio::time::sleep(delay).await;
+                let _ = stream.write_all(answer).await;
+            });
+            let started = tokio::time::Instant::now();
+            let result = client.get(format!("{scheme}://{address}/v1")).send().await;
+            (result, started.elapsed())
+        })
+    }
+
+    fn clients() -> [reqwest::Client; 2] {
+        [
+            HttpRendezvousTransport::build_client().expect("client builds"),
+            HttpRendezvousTransport::build_android_client().expect("android client builds"),
+        ]
+    }
+
+    const EMPTY_ANSWER: &[u8] =
+        b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+
+    #[test]
+    fn a_server_that_takes_twelve_seconds_still_answers() {
+        for client in clients() {
+            let delay = std::time::Duration::from_secs(12);
+            let (result, _) = ask_slow_server(client, "http", delay, EMPTY_ANSWER);
+            assert_eq!(result.unwrap().status(), reqwest::StatusCode::OK);
+        }
+    }
+
+    #[test]
+    fn every_client_gives_up_on_a_hanging_server() {
+        for client in clients() {
+            let delay = std::time::Duration::from_secs(300);
+            let (result, elapsed) = ask_slow_server(client, "http", delay, EMPTY_ANSWER);
+            let error = result.expect_err("hanging server must time out");
+            assert!(error.is_timeout(), "expected a timeout, got {error:?}");
+            assert!(
+                (25..=35).contains(&elapsed.as_secs()),
+                "wrong limit: {elapsed:?}"
+            );
+        }
+    }
+
+    /// The limit to connect includes the TLS handshake, which this server never finishes.
+    #[test]
+    fn a_connection_that_takes_twelve_seconds_is_not_given_up() {
+        for client in clients() {
+            let delay = std::time::Duration::from_secs(12);
+            let (result, elapsed) = ask_slow_server(client, "https", delay, b"not TLS");
+            let error = result.expect_err("the server does not speak TLS");
+            assert!(!error.is_timeout(), "gave up too early: {error:?}");
+            assert!(elapsed.as_secs() >= 12, "too early: {elapsed:?}");
+        }
     }
 
     async fn http_fixture(

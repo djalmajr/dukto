@@ -26,6 +26,13 @@ See [how to read this map](README.md).
 | C8 | test | rust | `src-tauri/src/transfer/safe_destination.rs` | `safe_destination_rejects_symlink_parent_without_touching_external_files` |  |
 | C8 | test | tear | `src-tauri/src/transfer/safe_destination.rs` | `any_received_path_stays_inside_the_destination` |  |
 | C9 | test | e2e | `tests/e2e/receive.e2e.ts` | `accept-a-transfer: a long name of the sender is shown whole` |  |
+| C10 | test | e2e | `tests/e2e/double-tap.e2e.ts` | `accept-a-transfer: the second half of a double tap on Accept does not press what was behind the dialog` | With Settings behind, and events that the page creates |
+| C10 | test | unit | `src/components/ui/press-guard.test.ts` | `a press after 300 ms works the first time` |  |
+| C11 | test | e2e | `tests/e2e/transfer-boxes.e2e.ts` | `accept-a-transfer: the last one that ended stays open, and Dismiss all takes only what finished` |  |
+| C11 | test | unit | `src/routes/-components/peers/card-state.test.ts` | `a transfer that completes leaves alone what the person changed and what has the focus` |  |
+| C12 | test | e2e | `tests/e2e/transfer-boxes.e2e.ts` | `accept-a-transfer: the last one that ended stays open, and Dismiss all takes only what finished` |  |
+| C13 | test | e2e | `tests/e2e/transfer-boxes.e2e.ts` | `accept-a-transfer: a list that comes one item at a time is counted once it is whole` | With events that the test creates |
+| C13 | test | unit | `src/routes/-stores/transfers.test.ts` | `a receiver knows whether its list of items is whole` |  |
 
 ## reject-a-transfer
 
@@ -54,6 +61,7 @@ See [how to read this map](README.md).
 | C2 | test | rust | `src-tauri/src/transfer/server.rs` | `answer_just_after_it_expires_does_not_count` | The limit comes first |
 | C3 | test | e2e | `tests/e2e/receive.e2e.ts` | `let-a-request-expire: the request leaves after 60 seconds and the next one works` | A new transfer |
 | C3 | test | rust | `src-tauri/src/transfer/server.rs` | `request_notification_goes_away_when_it_expires` | An update is not blocked |
+| C4 | test | e2e | `tests/e2e/double-tap.e2e.ts` | `let-a-request-expire: a tap on its way when the request leaves does not press what was behind it` | The finger goes down before or just after |
 
 ## answer-several-requests
 
@@ -110,6 +118,7 @@ See [how to read this map](README.md).
 | Criterion | State | Layer | File | Test | Note |
 | --- | --- | --- | --- | --- | --- |
 | C1 | test | rust | `src-tauri/src/transfer/partial_file.rs` | `dropping_an_incomplete_partial_file_removes_only_its_own_temporary_data` | Only the cleanup of the file |
+| C1 | test | rust | `src-tauri/tests/late_cancellation.rs` | `receiver_cancels_in_the_middle` | The internet and the local network |
 | C1 | gap | rust |  |  | Cancel a LAN receive through TransferRegistry and list the folder. |
 | C2 | test | rust | `src-tauri/src/transfer/receiver.rs` | `ordinary_connection_loss_is_not_misreported_as_cancellation` |  |
 | C2 | test | unit | `src/helpers/native-error.test.ts` | `native failures map to actionable translation keys` |  |
@@ -120,6 +129,13 @@ See [how to read this map](README.md).
 | C6 | test | e2e | `tests/e2e/receive.e2e.ts` | `stop-or-lose-a-receive: the card says when the other device goes silent and when it is back` | With a frozen sender |
 | C6 | test | rust | `src-tauri/src/transfer/silence.rs` | `a_connection_without_data_is_not_silent_but_a_stopped_device_is` | The connection of the local network |
 | C6 | gap | e2e |  |  | Receive over the internet from a device that freezes. |
+| C7 | test | rust | `src-tauri/tests/abandoned_partial_files.rs` | `an_accepted_transfer_removes_old_partial_files_from_each_folder_it_writes_to` |  |
+| C7 | test | rust | `src-tauri/tests/abandoned_partial_files.rs` | `a_recent_partial_file_stays` |  |
+| C7 | test | rust | `src-tauri/tests/abandoned_partial_files.rs` | `an_old_file_with_a_similar_name_stays` |  |
+| C8 | test | e2e | `tests/e2e/transfer-boxes.e2e.ts` | `accept-a-transfer: the last one that ended stays open, and Dismiss all takes only what finished` | The box opens |
+| C8 | test | e2e | `tests/e2e/transfer-boxes.e2e.ts` | `send-to-several-devices: each transfer is a box with its own files, numbers, and actions` | The files |
+| C8 | test | e2e | `tests/e2e/transfer-boxes.e2e.ts` | `stop-or-lose-a-receive: a failed box opens although the system kept the release of the mouse` | With events that the page creates |
+| C8 | gap | e2e |  |  | Move the real window during a transfer that fails. |
 
 ## allow-storage-on-android
 
@@ -139,7 +155,18 @@ See [how to read this map](README.md).
 | Criterion | State | Layer | File | Test | Note |
 | --- | --- | --- | --- | --- | --- |
 | C1 | test | unit | `src/helpers/open-destination-directory.test.ts` | `asks the backend to open the configured destination` | Only the call |
-| C1 | gap | e2e |  |  | Check the command and its effect in the real app. |
-| C2 | gap | rust |  |  | Call open_destination_directory with a missing folder. |
-| C2 | gap | e2e |  |  | Read the message and wait for it to leave. |
-| C3 | gap | e2e |  |  | Open the app with a phone platform. |
+| C1 | gap | e2e |  |  | Check the command and its effect in the real app. Checked by hand on Linux (Hyprland). |
+| C2 | test | rust | `src-tauri/src/commands/mod.rs` | `only_a_saved_folder_that_still_exists_is_opened` | Only the refusal |
+| C2 | test | e2e | `tests/e2e/phone.e2e.ts` | `open-the-received-files: on a phone, a double tap opens the folder once and a failure shows a message` | In the page of a phone, with a simulated native side |
+| C4 | test | e2e | `tests/e2e/phone.e2e.ts` | `open-the-received-files: the header of a phone has the button and fits in 320 pixels` | In the page of a phone, with a simulated native side |
+| C5 | test | contract | `scripts/configure-android.test.mjs` | `opens the destination folder and the notification settings of the system` |  |
+| C5 | gap | e2e |  |  | Checked by hand on an Android 13 phone with the Download folder, and on an Android 13 emulator also with another folder and a folder on a virtual memory card. Repeat it with a physical card. |
+| C6 | test | e2e | `tests/e2e/phone.e2e.ts` | `open-the-received-files: on a phone, a double tap opens the folder once and a failure shows a message` | In the page of a phone, with a simulated native side |
+| C6 | test | unit | `src/helpers/open-once.test.ts` | `a double tap opens one screen, before and after the system answers` |  |
+| C6 | test | unit | `src/helpers/open-once.test.ts` | `a tap that arrives while the page is leaving opens nothing, however slow the phone` |  |
+| C7 | test | e2e | `tests/e2e/transfer-boxes.e2e.ts` | `open-the-received-files: Open folder is in the box, which says when it fails` | With an answer that the test plants, so no file manager opens |
+| C7 | test | unit | `src/helpers/open-destination-directory.test.ts` | `a phone opens the folder once on a double tap, and a computer opens it on every click` | Only the calls |
+| C7 | test | e2e | `tests/e2e/phone.e2e.ts` | `open-the-received-files: on a phone, a double tap on Open folder of a box opens it once, and the box says when it fails` | In the page of a phone, with a simulated native side |
+| C7 | gap | e2e |  |  | Checked by hand on Linux (Hyprland), and on an Android 13 phone and an iPhone 13, also with a double tap. Repeat it on an iPhone after a restart. |
+| C8 | test | e2e | `tests/e2e/internet.e2e.ts` | `open-the-received-files: a message appears just below the title bar, with or without a dialog` |  |
+| C8 | test | e2e | `tests/e2e/phone.e2e.ts` | `open-the-received-files: on a phone, a message appears just below the header, with or without a sheet` | In the page of a phone, with a simulated native side |

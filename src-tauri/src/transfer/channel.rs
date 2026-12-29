@@ -6,6 +6,7 @@ use tokio::io::{AsyncRead, AsyncWrite};
 
 const AUTHENTICATION_FAILED_CLOSE_CODE: u32 = 0xD0171;
 const PROTOCOL_ERROR_CLOSE_CODE: u32 = 0xD0172;
+const DISCONNECTED_CLOSE_CODE: u32 = 0xD0173;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -20,6 +21,8 @@ pub enum ChannelCloseReason {
     Cancelled,
     AuthenticationFailed,
     ProtocolError,
+    /// The person ended the connection. Versions up to 0.3.0 send `Cancelled` instead.
+    Disconnected,
 }
 
 impl ChannelCloseReason {
@@ -29,6 +32,7 @@ impl ChannelCloseReason {
             Self::Cancelled => crate::protocol::types::TRANSFER_CANCEL_CLOSE_CODE,
             Self::AuthenticationFailed => AUTHENTICATION_FAILED_CLOSE_CODE,
             Self::ProtocolError => PROTOCOL_ERROR_CLOSE_CODE,
+            Self::Disconnected => DISCONNECTED_CLOSE_CODE,
         }
     }
 
@@ -38,6 +42,7 @@ impl ChannelCloseReason {
             Self::Cancelled => crate::protocol::types::TRANSFER_CANCEL_CLOSE_REASON,
             Self::AuthenticationFailed => b"dukto:authentication-failed:v1",
             Self::ProtocolError => b"dukto:protocol-error:v1",
+            Self::Disconnected => b"dukto:disconnected:v1",
         }
     }
 }

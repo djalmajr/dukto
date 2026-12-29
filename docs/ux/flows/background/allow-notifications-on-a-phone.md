@@ -18,8 +18,9 @@ Decide about notifications when they become useful.
 1. **Open Dukto** → the system does not ask anything.
 2. **Complete the first transfer** → the system asks to allow notifications.
 3. **Refuse** → Settings shows Notifications as off.
-4. In Settings, **turn Notifications on** → "Allow notifications for Dukto in the system settings." is shown.
-5. **Allow them in the system settings and return** → the switch is on and the message is gone.
+4. In Settings, **turn Notifications on** → "Allow notifications for Dukto in the system settings." is shown, with an Open settings button.
+5. **Select Open settings** → the system shows the notification settings of Dukto.
+6. **Allow them there and return** → the switch is on and the message is gone.
 
 ## Expected result
 
@@ -32,3 +33,5 @@ The switch always shows what the system really allows.
 - **C3** A transfer that ends with the app hidden asks when the person returns.
 - **C4** The switch is on only with the choice and the permission.
 - **C5** Returning from the system settings updates the switch and removes the message.
+- **C6** The Open settings button appears only after the system refused, and opens the notification settings of Dukto once for each press, also with a double tap.
+- **C7** When the system settings do not open, a message says so and the button stays.

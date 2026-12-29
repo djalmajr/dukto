@@ -13,6 +13,7 @@ See [how to read this map](README.md).
 | C2 | test | contract | `src/routes/-components/peers/peer-card-hostname-contract.test.ts` | `activates file actions by pointer or keyboard without forwarding the gesture to the host` |  |
 | C2 | gap | e2e |  |  | Open, move, choose, and close with keys only. |
 | C3 | test | e2e | `tests/e2e/keyboard.e2e.ts` | `send-with-the-keyboard: the focus stays in the card when the used button leaves it` | Not Try again, or a card that leaves with its last transfer |
+| C3 | test | e2e | `tests/e2e/transfer-boxes.e2e.ts` | `send-with-the-keyboard: the focus goes to the summary of a transfer that ends, which stays open` | When a transfer ends |
 | C4 | test | e2e | `tests/e2e/keyboard.e2e.ts` | `send-with-the-keyboard: each device announces only its own chosen files` | Only the files |
 | C4 | gap | e2e |  |  | Read the announcement of each state of a send. |
 | C5 | gap | e2e |  |  | Read each state as text in the accessibility tree. |
@@ -53,6 +54,9 @@ See [how to read this map](README.md).
 | C4 | test | e2e | `tests/e2e/keyboard.e2e.ts` | `use-settings-with-the-keyboard: fields and groups are named after their labels, and closing returns the focus` |  |
 | C4 | test | e2e | `tests/e2e/keyboard.e2e.ts` | `use-settings-with-the-keyboard: a click that does not focus the button still gets the focus back` | Opened with a click |
 | C5 | gap | e2e |  |  | Run a contrast check on every dialog. |
+| C6 | test | e2e | `tests/e2e/double-tap.e2e.ts` | `use-settings-with-the-keyboard: Enter just after a tap closes Settings opens it again, with the focus` |  |
+| C6 | test | e2e | `tests/e2e/double-tap.e2e.ts` | `use-settings-with-the-keyboard: a press just after Escape works at once` |  |
+| C6 | test | unit | `src/components/ui/press-guard.test.ts` | `the keyboard and a screen reader work right after a layer closes` | A screen reader sends a click without a pointer |
 
 ## reorder-with-the-keyboard
 

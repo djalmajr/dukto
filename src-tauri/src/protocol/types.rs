@@ -2,6 +2,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::state::device::DeviceIdentity;
 
+/// How long a request waits for an answer.
+pub const REQUEST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
+
 /// Application close code and marker for a deliberate transfer cancellation.
 pub const TRANSFER_CANCEL_CLOSE_CODE: u32 = 0xD0170;
 pub const TRANSFER_CANCEL_CLOSE_REASON: &[u8] = b"dukto:transfer-cancelled:v1";
