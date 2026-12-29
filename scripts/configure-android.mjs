@@ -221,8 +221,8 @@ class MainActivity : TauriActivity() {
       this,
       object : OnBackPressedCallback(true) {
         override fun handleOnBackPressed() {
-          // Tauri asks this once, when the page adds a step. Android 10 can still answer no at that
-          // moment, and then a menu or a sheet would stay open behind the other apps.
+          // Tauri asks this once, when the page adds a step. For a menu that opens at the press of a
+          // mouse, the answer is still no then, and the menu would stay open behind the other apps.
           val webView = page
           if (webView != null && webView.canGoBack()) {
             webView.goBack()

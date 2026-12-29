@@ -1,0 +1,5 @@
+/* Local network prompt shown by iOS and macOS. This file is the single source
+   for the English text; the same text is the fallback in Info.ios.plist and
+   Info.mas.plist. Edit this file, not the generated copies in
+   src-tauri/gen/apple. */
+"NSLocalNetworkUsageDescription" = "Dukto needs access to your local network to discover and transfer files with nearby devices.";

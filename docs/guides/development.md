@@ -44,6 +44,28 @@ The suite takes more than a minute, because one test waits for a request to expi
 
 A test cannot reach the tray menu. To open the window like **Open Dukto**, it sends the event `e2e:open-from-tray`, which only the test app listens to. The test app never becomes the active app, so the browser never draws the focus ring: check it by hand.
 
+## Apple local network prompt
+
+The local network prompt shown by iOS and macOS lives once in
+`src-tauri/apple/`, as `<language>.lproj/InfoPlist.strings` for English,
+Portuguese, and Spanish. The English text in those files matches the fallback
+in `src-tauri/Info.ios.plist` and `src-tauri/Info.mas.plist`. Do not edit the
+generated copies under `src-tauri/gen/apple`.
+
+For iOS, `scripts/sync-ios-localizations.mjs` runs in the
+`beforeBuildCommand` of `src-tauri/tauri.conf.json`. It copies the three files
+into `src-tauri/gen/apple`, adds their `InfoPlist.strings` variant group to
+`project.pbxproj`, and adds `pt` and `es` to `knownRegions`. It does nothing
+when there is no iPhone project, and it stops the build when the project
+exists but the expected structure is not there. A second run changes nothing.
+
+For macOS, `src-tauri/tauri.macos.conf.json` uses `bundle.macOS.files` to
+copy the same three files into `Contents/Resources/<language>.lproj/`.
+
+With these files, iOS can offer a language for Dukto in its Settings. The prompt
+always follows it. The app follows it only at the first opening, because it then
+saves its own language, which a person changes in the Settings of Dukto.
+
 ## Build and validate
 
 ~~~sh

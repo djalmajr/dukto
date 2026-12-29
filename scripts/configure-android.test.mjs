@@ -176,7 +176,7 @@ describe("Android project configuration", () => {
     const back = activity.match(/private fun stayOpenAfterBack\(\) \{([\s\S]*?)\n {2}\}\n/)?.[1];
     // Neither the Android version nor the background option may skip it.
     expect(back?.trim()).toStartWith("onBackPressedDispatcher.addCallback(");
-    // First what is open on the page, because Tauri can miss it on Android 10. Then the task, with
+    // First what is open on the page, because Tauri can miss it with a mouse. Then the task, with
     // true, or a window left under Dukto makes Back close it.
     expect(back).toMatch(
       /handleOnBackPressed\(\) \{\s*(?:\/\/[^\n]*\s*)*val webView = page\s+if \(webView != null && webView\.canGoBack\(\)\) \{\s+webView\.goBack\(\)\s+return\s+\}\s+(?:\/\/[^\n]*\s*)*if \(moveTaskToBack\(true\)\) return\n/,
