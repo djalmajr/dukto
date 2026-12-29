@@ -43,7 +43,6 @@ test("internet transfer copy is localized and compact at the stacked breakpoint"
     "shareInvitationQrCode",
     "cancelInvitation",
     "disconnectInternetSession",
-    "confirmPairingCode",
   ] as const;
   for (const locale of [en, pt, es]) {
     for (const key of actionKeys) expect(locale[key].length).toBeLessThanOrEqual(24);

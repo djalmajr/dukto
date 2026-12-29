@@ -128,7 +128,6 @@ test("invite-by-link-or-qr: the QR code keeps the size of its modules in every w
   const created = {
     ...session("invited"),
     peer: null,
-    manual_code: "12345678",
     qr_svg_data_url: `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`,
   };
   await answerWith(tauri, "create_internet_invite", { value: created });
@@ -141,17 +140,13 @@ test("invite-by-link-or-qr: the QR code keeps the size of its modules in every w
     tauri.evalJs(`(() => {
       const dialog = document.querySelector("[role=dialog]");
       const image = dialog.querySelector("img").getBoundingClientRect();
-      const code = dialog.querySelector("output");
-      const box = code.getBoundingClientRect();
-      const panel = image && code.parentElement.parentElement.getBoundingClientRect();
       return {
         image: [image.width, image.height],
-        codeFits: code.scrollWidth <= code.clientWidth + 1 && box.right <= panel.right,
-        overlaps: box.left < image.right && box.top < image.bottom,
+        hasCode: Boolean(dialog.querySelector("output")),
         scrolls: dialog.scrollHeight > dialog.clientHeight || dialog.scrollWidth > dialog.clientWidth,
       };
     })()`);
-  const fits = { image: [226, 226], codeFits: true, overlaps: false, scrolls: false };
+  const fits = { image: [226, 226], hasCode: false, scrolls: false };
   await expect.poll(layout).toEqual(fits);
   await tauri.resize(480, 600);
   await expect.poll(layout).toEqual(fits);
@@ -173,7 +168,6 @@ test("invite-by-link-or-qr: a screen reader gets the messages while the dialog i
     value: {
       ...session("invited"),
       peer: null,
-      manual_code: "12345678",
       qr_svg_data_url: "data:,",
     },
   });
@@ -473,39 +467,4 @@ test("transfer-and-disconnect: Send waits while a transfer is received", async (
   await update(tauri, "ready");
   await expect(send).toBeEnabled();
   await expect(screen.getByText(waitingReason)).toBeHidden();
-});
-
-test("confirm-a-pairing-code: a refused code leaves the person able to start again", async ({
-  screen,
-  tauri,
-}) => {
-  await standIn(tauri);
-  await answerWith(tauri, "import_internet_invite", {
-    value: { ...session("invited"), peer: null },
-  });
-  await openDialog(screen);
-  await join(screen);
-  const dialog = dialogOf(screen);
-  await expect(dialog.getByLabel("One-time pairing code")).toBeVisible();
-
-  await answerWith(tauri, "confirm_internet_pairing_code", {
-    error: "internet session authentication failed",
-  });
-  await dialog.getByLabel("One-time pairing code").fill("12345678");
-  await dialog.getByRole("button", "Confirm code").tap();
-  await expect(screen.getByText("Could not complete the operation. Try again.")).toBeVisible();
-
-  // The page ends the session on both sides and offers the invitation again.
-  await expect(dialog.getByRole("button", "Create invite")).toBeVisible();
-  await expect(dialog.getByLabel("One-time pairing code")).toBeHidden();
-  await expect(dialog.getByRole("textbox")).toHaveValue(link);
-
-  // An invitation reaches the code again, and the right code connects.
-  await dialog.getByRole("button", "Connect").tap();
-  await expect(dialog.getByLabel("One-time pairing code")).toBeVisible();
-  await answerWith(tauri, "confirm_internet_pairing_code", { value: session("ready") });
-  await dialog.getByLabel("One-time pairing code").fill("12345678");
-  await dialog.getByRole("button", "Confirm code").tap();
-  await expect(dialog).toBeHidden();
-  await expect(card(screen)).toBeVisible();
 });
