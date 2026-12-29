@@ -31,3 +31,4 @@ The other device has the photos with their original content.
 - **C3** Android folders keep their names, sizes, and structure.
 - **C4** Temporary copies are released after a send, a cancel, or a dismissal, and never while they are in use.
 - **C5** Every chosen photo is listed and arrives, also when two have the same name.
+- **C6** After a visit to another app with the photo picker open, the picker answers, the device menus work, and the selection is kept.

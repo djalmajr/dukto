@@ -1,3 +1,4 @@
+import "./helpers/ios-requests";
 import { RouterProvider, createRouter } from "@tanstack/solid-router";
 import { render } from "solid-js/web";
 import { isMobilePlatform, trackKeyboardInset } from "./helpers/mobile-platform";
