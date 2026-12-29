@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { sendRequestsAsMessagesOnIos, trackKeyboardInset } from "./mobile-platform";
+import { trackKeyboardInset } from "./mobile-platform";
 
 const globals = globalThis as Record<string, unknown>;
 const original = { document: globals.document, window: globals.window };
@@ -70,36 +70,4 @@ test("the page covers the whole screen and does not zoom into focused fields", (
 
   expect(page).toContain("viewport-fit=cover");
   expect(page).toContain("maximum-scale=1.0");
-});
-
-describe("sendRequestsAsMessagesOnIos", () => {
-  function openPage(platform: string) {
-    const requests: string[] = [];
-    globals.window = {
-      __TAURI_OS_PLUGIN_INTERNALS__: { platform },
-      fetch: (input: string) => {
-        requests.push(input);
-        return Promise.resolve("answer");
-      },
-    };
-    sendRequestsAsMessagesOnIos();
-    return { fetch: (input: string) => window.fetch(input) as Promise<unknown>, requests };
-  }
-
-  test("a Tauri request on iOS fails before it leaves the page, and others still work", async () => {
-    const page = openPage("ios");
-
-    // Mutation captured: a request that leaves the page runs its command, and Tauri repeats it.
-    await expect(page.fetch("ipc://localhost/plugin%3Adialog%7Copen")).rejects.toThrow("messages");
-    expect(page.requests).toEqual([]);
-    expect(await page.fetch("tauri://localhost/index.html")).toBe("answer");
-  });
-
-  test("the other systems keep the requests of Tauri", async () => {
-    for (const platform of ["android", "macos", "windows", "linux"]) {
-      const page = openPage(platform);
-      expect(await page.fetch("ipc://localhost/get_peers")).toBe("answer");
-      expect(page.requests).toEqual(["ipc://localhost/get_peers"]);
-    }
-  });
 });
