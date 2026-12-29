@@ -30,3 +30,4 @@ Review: the code field appears only after pasting the internal JSON form of an i
 - **C1** Only 8 digits can be confirmed.
 - **C2** A wrong code does not connect.
 - **C3** A person can reach the code field from the app.
+- **C4** A refused code shows the error and lets the person start again, without restarting Dukto.

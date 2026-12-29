@@ -713,6 +713,40 @@ test("send-files-from-menu: chosen files sit above the transfers and Send is who
   expect(layout.focused).toBe(actionsFor(nearby.display_name, nearby.hostname));
 });
 
+test("send-files-from-menu: a local-network card shows no waiting line and Send stays active", async ({
+  app,
+  tauri,
+}) => {
+  await app.open();
+  await openPhone(tauri, { platform: "android", width: 360, height: 640 });
+  await expect.poll(() => buttons(tauri, "Settings")).toBe(1);
+  await emitPhone(tauri, "peer:found", nearby);
+  await expect.poll(() => buttons(tauri, actionsFor(nearby.display_name, nearby.hostname))).toBe(1);
+  await openMenu(tauri, actionsFor(nearby.display_name, nearby.hostname));
+  await chooseFirstMenuItem(tauri);
+  await expect
+    .poll(async () => {
+      await emitPhone(tauri, "files:selected", {
+        error: null,
+        files: [{ name: "photo.jpg", path: "/storage/photo.jpg", size: 10, is_dir: false }],
+      });
+      return await buttons(tauri, "Send");
+    })
+    .toBe(1);
+  const waiting = await onPhone(
+    tauri,
+    `(() => {
+      const page = phone.button("Settings")[0].ownerDocument;
+      return {
+        reason: page.querySelector("#send-waiting-reason") !== null,
+        disabled: phone.button("Send")[0].disabled,
+        text: phone.text().includes("Wait for the current transfer to finish."),
+      };
+    })()`,
+  );
+  expect(waiting).toEqual({ reason: false, disabled: false, text: false });
+});
+
 test("send-files-from-menu: a card below the fold scrolls just enough to show Send", async ({
   app,
   tauri,

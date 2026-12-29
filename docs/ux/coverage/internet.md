@@ -84,6 +84,8 @@ See [how to read this map](README.md).
 | C1 | gap | e2e |  |  | Type letters and fewer digits. |
 | C2 | test | rust | `src-tauri/src/commands/internet.rs` | `production_session_command_path_rejects_a_wrong_manual_code` |  |
 | C3 | gap | e2e |  |  | A link connects at once, and the app never shows the format that asks for the code. |
+| C4 | test | e2e | `tests/e2e/internet.e2e.ts` | `confirm-a-pairing-code: a refused code leaves the person able to start again` | With a stand-in for the native side |
+| C4 | test | contract | `src/routes/-components/peers/remote-peer-entry.test.ts` | `a refused pairing code clears the local session so the person can start again` | The native side removes the session without an event |
 
 ## transfer-and-disconnect
 
@@ -117,6 +119,10 @@ See [how to read this map](README.md).
 | C10 | test | e2e | `tests/e2e/internet.e2e.ts` | `transfer-and-disconnect: Disconnect removes a card that has transfers` | From the menu |
 | C10 | test | e2e | `tests/e2e/internet.e2e.ts` | `transfer-and-disconnect: the card leaves when the other person disconnects` | From a control of the card |
 | C10 | test | e2e | `tests/e2e/internet.e2e.ts` | `transfer-and-disconnect: the dialog offers an invitation when the other person disconnects` | In the dialog |
+| C11 | test | e2e | `tests/e2e/internet.e2e.ts` | `transfer-and-disconnect: Send waits while a transfer runs, and sends once when it ends` | Sending, with a stand-in for the native side |
+| C11 | test | e2e | `tests/e2e/internet.e2e.ts` | `transfer-and-disconnect: Send waits while a transfer is received` | Receiving, with a stand-in for the native side |
+| C11 | test | e2e | `tests/e2e/phone.e2e.ts` | `send-files-from-menu: a local-network card shows no waiting line and Send stays active` | The local-network card |
+| C11 | test | contract | `src/routes/-components/peers/remote-peer-entry.test.ts` | `passes a waiting reason only while the session transfers, and not for its own send` | The local card passes no reason |
 
 ## lose-the-internet-connection
 

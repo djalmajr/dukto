@@ -194,6 +194,12 @@ function RemotePeerEntry(props: RemotePeerEntryProps) {
       setPairingCode("");
     } catch (reason) {
       setError(String(reason));
+      // The native side removes the session of a refused code, with no event, and keeps it after an
+      // earlier failure. End it on both sides, so that the same invitation can start again.
+      await cancelInternetInvite(current.session_id).catch(() => undefined);
+      setSession(null);
+      setShare(null);
+      setPairingCode("");
     } finally {
       setPendingAction(null);
     }
@@ -713,6 +719,13 @@ function RemotePeerEntry(props: RemotePeerEntryProps) {
                     onConfirm={() => void sendSelectedFiles()}
                     onCancel={clearSelectedFiles}
                     onRemoveFile={removeSelectedFile}
+                    // The state changes before the answer to this same send. Send must keep the focus
+                    // then, or a second Enter would press Cancel and release the files.
+                    disabledReason={
+                      session()?.status.state === "transferring" && pendingAction() !== "send"
+                        ? t("waitForCurrentTransfer")
+                        : undefined
+                    }
                   />
                 </div>
               ) : undefined
