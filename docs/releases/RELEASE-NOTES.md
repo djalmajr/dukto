@@ -15,6 +15,7 @@
 - Fixed: on a phone, the Send button could stay out of view after you chose the files.
 - Fixed: on Android, Back with the menu of a device open could leave Dukto. It now closes the menu.
 - Fixed: a new phone that received the backup of the old one could not see it in Dukto, because both had the same identity. The data of Dukto now stays out of the backups of the phone, so a new phone starts with its own settings.
+- Fixed: a device with several network adapters could appear in the list before Dukto could reach it, and a transfer sent at once said that the device was unavailable.
 - Fixed: the menu of a device did not open with a screen reader on macOS and Linux.
 - Fixed: on Android, an internet connection could stay at "Connecting…" forever, from an invitation created or opened there.
 - Fixed: on a slow mobile network, Dukto could give up on an internet connection after a few seconds and lose the invitation. It now waits up to 30 seconds for each step.
