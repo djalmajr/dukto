@@ -11,7 +11,6 @@
 
 use serde::Serialize;
 use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use super::{utc_day_from_unix_secs, FailureReason, UsageSnapshot};
@@ -333,7 +332,6 @@ impl UsageSender {
 /// loop decides again with the system clock at least every 5 minutes,
 /// waits after a retry on a monotonic instant (so a clock going back
 /// cannot delay it), and draws one random number per day.
-#[cfg(feature = "app-common")]
 pub fn start(handle: tauri::AppHandle) {
     use tauri::Manager;
     if !build_allows_sending(
@@ -408,6 +406,7 @@ mod tests {
     use std::net::SocketAddr;
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::{Arc, Mutex};
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::{TcpListener, TcpStream};
 

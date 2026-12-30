@@ -12,6 +12,7 @@ pub mod platform;
 pub mod protocol;
 pub mod state;
 pub mod transfer;
+#[cfg(feature = "app-common")]
 pub mod usage;
 
 #[cfg(feature = "app-common")]
