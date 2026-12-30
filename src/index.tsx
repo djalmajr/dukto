@@ -1,7 +1,11 @@
 import "./helpers/ios-requests";
 import { RouterProvider, createRouter } from "@tanstack/solid-router";
 import { render } from "solid-js/web";
-import { isMobilePlatform, trackKeyboardInset } from "./helpers/mobile-platform";
+import {
+  hasWindowButtonsAbovePage,
+  isMobilePlatform,
+  trackKeyboardInset,
+} from "./helpers/mobile-platform";
 import { routeTree } from "./routeTree.gen";
 import "./helpers/i18n";
 import "./styles/index.css";
@@ -9,6 +13,9 @@ import "./styles/index.css";
 if (isMobilePlatform()) {
   document.documentElement.setAttribute("data-touch", "");
   trackKeyboardInset();
+}
+if (hasWindowButtonsAbovePage()) {
+  document.documentElement.setAttribute("data-window-buttons", "");
 }
 
 const router = createRouter({ routeTree });

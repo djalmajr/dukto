@@ -16,6 +16,12 @@
   color-scheme: light dark;
   font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   -webkit-font-smoothing: antialiased;
+  --dialog-top: 0px;
+}
+
+/* The height of the title bar in `routes/__root.tsx`. */
+:root[data-window-buttons] {
+  --dialog-top: 45px;
 }
 
 body {

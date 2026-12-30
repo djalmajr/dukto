@@ -122,6 +122,8 @@ On Android and iOS every dialog is a sheet attached to the bottom edge, with 20-
 
 All app dialogs use the same neutral black, 40%-opacity overlay with a subtle blur in both light and dark themes. Do not override the overlay per dialog.
 
+On macOS, the system draws the buttons of the window above the page. There, every dialog is centered in the space below the title bar and never enters it. What does not fit scrolls inside the dialog.
+
 All desktop dialog surfaces use the same 12-pixel corner radius and 20-pixel content padding at every window size. Keep these values in the shared dialog component, not in individual dialogs.
 
 Settings has an overlay and closes through its close control, a click on the overlay, or Escape. On iPhone and iPad the destination folder is fixed, so Settings names the folder in the Files app and shows no Change action.
