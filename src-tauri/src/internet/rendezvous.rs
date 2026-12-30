@@ -948,6 +948,9 @@ mod tests {
                 let _ = tokio::io::AsyncReadExt::read(&mut stream, &mut [0; 1024]).await;
                 tokio::time::pause();
                 tokio::time::sleep(delay).await;
+                // The answer needs real time to arrive. A clock that moves by itself could reach
+                // the limit of the client first.
+                tokio::time::resume();
                 let _ = stream.write_all(answer).await;
             });
             let started = tokio::time::Instant::now();
