@@ -6,6 +6,7 @@ import DuktoLogo from "~/components/dukto-logo";
 import { Button } from "~/components/ui/button";
 import Toast from "~/components/ui/toast";
 import WindowControls from "~/components/window-controls";
+import { offersAppUpdates } from "~/helpers/app-update-offer";
 import { pickDestinationDirectory } from "~/helpers/destination-directory";
 import { createDialogRoute } from "~/helpers/dialog-route";
 import { changeLanguage, language, t } from "~/helpers/i18n";
@@ -249,7 +250,7 @@ function RootLayout() {
         updateErrorCode={appUpdates.state.errorCode}
         updateErrorMessage={appUpdates.state.errorMessage}
         updateStatus={appUpdates.state.status}
-        showAppUpdates={!isMobile}
+        showAppUpdates={offersAppUpdates(currentPlatform)}
         notifications={notificationPermission.active()}
         notificationsAllowed={notificationPermission.allowed()}
         notificationsReadFailed={notificationPermission.readFailed()}
