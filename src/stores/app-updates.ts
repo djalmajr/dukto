@@ -8,6 +8,7 @@ import {
   type UpdateDownloadEvent,
   createAppUpdateController,
 } from "~/helpers/app-update-controller";
+import { offersAppUpdates } from "~/helpers/app-update-offer";
 
 function wrapUpdate(update: Update): AppUpdateHandle {
   let bytesRid: number | null = null;
@@ -49,10 +50,7 @@ function wrapUpdate(update: Update): AppUpdateHandle {
 export const appUpdates = createAppUpdateController({
   check: async () => {
     try {
-      const currentPlatform = platform();
-      if (currentPlatform === "ios" || currentPlatform === "android") {
-        return null;
-      }
+      if (!offersAppUpdates(platform())) return null;
       const update = await check({ timeout: 15_000 });
       return update ? wrapUpdate(update) : null;
     } catch {

@@ -13,6 +13,10 @@ The desktop app checks a stable update feed at startup and offers a manual check
 
 A failed download or invalid signature must not replace the installed version.
 
+## Store versions
+
+The Android, iOS, and Mac App Store versions update only through their stores. Apple does not allow another update mechanism in the Mac App Store (App Review Guidelines, 2.4.5). Build that version with `--config src-tauri/tauri.mas.conf.json`: it removes the address of the feed and hides the update check in Settings.
+
 ## Release artifacts
 
 The release workflow creates platform-specific first-install packages and signed updater payloads. The current workflow definition is the source of truth for its target matrix. CLI archives are separate and are not updater payloads.
