@@ -234,6 +234,7 @@ test("use-settings-with-the-keyboard: Tab reaches every control and Enter on Clo
     settings.getByRole("tab", "English"),
     settings.getByRole("switch", "Notifications"),
     settings.getByRole("switch", "Keep receiving when the window is closed"),
+    settings.getByRole("switch", "Share usage information"),
     settings.getByRole("button", "Check for updates"),
     settings.getByRole("button", "Privacy"),
     settings.getByRole("button", "Close"),
