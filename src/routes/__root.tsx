@@ -1,7 +1,7 @@
 import { Outlet, createRootRoute } from "@tanstack/solid-router";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { platform } from "@tauri-apps/plugin-os";
-import { Show, createEffect, createSignal, on, onCleanup, onMount } from "solid-js";
+import { Show, createEffect, createMemo, createSignal, on, onCleanup, onMount } from "solid-js";
 import DuktoLogo from "~/components/dukto-logo";
 import { Button } from "~/components/ui/button";
 import Toast from "~/components/ui/toast";
@@ -12,8 +12,10 @@ import { changeLanguage, language, t } from "~/helpers/i18n";
 import { openNotificationSettings } from "~/helpers/notification-settings";
 import { createOpenDestination } from "~/helpers/open-destination-directory";
 import { pageLanguage } from "~/helpers/page-language";
+import { usageQuestionEligible } from "~/helpers/usage-question";
 import SettingsModal from "~/routes/-components/settings/settings-modal";
 import UpdateAvailableDialog from "~/routes/-components/settings/update-available-dialog";
+import UsageQuestionDialog from "~/routes/-components/usage-question-dialog";
 import { incomingRequest } from "~/routes/-stores/transfers";
 import { appUpdates } from "~/stores/app-updates";
 import { device, setDeviceDisplayName } from "~/stores/device";
@@ -32,6 +34,7 @@ import {
   trayUnavailable,
   updateDisplayName,
 } from "~/stores/settings";
+import { loadUsageSharing, setUsageSharing, usageSharing } from "~/stores/usage-sharing";
 import { formatDeviceHostname } from "~/utils/device-hostname";
 import CarbonDirectLink from "~icons/carbon/direct-link";
 import CarbonFolderOpen from "~icons/carbon/folder-open";
@@ -65,11 +68,17 @@ function RootLayout() {
   const isMobile = currentPlatform === "android" || currentPlatform === "ios";
   const dialog = createDialogRoute();
   const showSettings = () => dialog.shown() === "settings";
+  const [startupSettled, setStartupSettled] = createSignal(false);
   const [destinationOpenFailed, setDestinationOpenFailed] = createSignal(false);
   let destinationOpenTimer: ReturnType<typeof setTimeout> | undefined;
 
   onMount(() => {
-    void appUpdates.startupCheck();
+    void loadUsageSharing();
+    // The usage question waits for the startup check, or for five seconds.
+    void Promise.race([
+      appUpdates.startupCheck(),
+      new Promise((resolve) => setTimeout(resolve, 5000)),
+    ]).finally(() => setStartupSettled(true));
     onCleanup(trackNotificationPermission());
   });
   onCleanup(() => clearTimeout(destinationOpenTimer));
@@ -117,6 +126,16 @@ function RootLayout() {
     const updated = await setDeviceDisplayName(displayName);
     updateDisplayName(updated.display_name);
   }
+
+  const usageEligible = createMemo(() =>
+    usageQuestionEligible({
+      ask: usageSharing()?.ask,
+      startupSettled: startupSettled(),
+      incomingRequest: Boolean(incomingRequest.current),
+      updateDialog: appUpdates.state.dialogOpen,
+      routeDialog: dialog.shown() !== undefined,
+    }),
+  );
 
   const openDestination = createOpenDestination(currentPlatform);
 
@@ -236,6 +255,8 @@ function RootLayout() {
         notificationsReadFailed={notificationPermission.readFailed()}
         runInBackground={notificationPermission.backgroundActive()}
         trayUnavailable={trayUnavailable()}
+        usageSharing={usageSharing()?.enabled}
+        onChangeUsageSharing={(enabled) => setUsageSharing(enabled).then(() => undefined)}
         onChangeDestination={handleChangeDestination}
         onChangeDisplayName={handleChangeDisplayName}
         onChangeTheme={setTheme}
@@ -247,6 +268,7 @@ function RootLayout() {
         onClose={() => void dialog.show(undefined)}
       />
       <UpdateAvailableDialog />
+      <UsageQuestionDialog eligible={usageEligible()} currentPlatform={currentPlatform} />
       <Toast open={destinationOpenFailed()}>{t("destinationFolderOpenFailed")}</Toast>
     </div>
   );

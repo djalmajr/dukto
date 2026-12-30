@@ -12,9 +12,8 @@ use thiserror::Error;
 use zeroize::{Zeroize, Zeroizing};
 
 use crate::{
-    internet::{
-        pairing::ManualPairingCode,
-        session::{EstablishedInternetSession, InternetSessionCredentials, InternetSessionRole},
+    internet::session::{
+        EstablishedInternetSession, InternetSessionCredentials, InternetSessionRole,
     },
     state::device::DeviceIdentity,
     transfer::channel::RouteKind,
@@ -97,7 +96,6 @@ impl Drop for RemoteSessionSecret {
 struct RemoteSession {
     view: RemoteSessionView,
     secret: Option<RemoteSessionSecret>,
-    manual_code: Option<Zeroizing<String>>,
     share_link: Option<Zeroizing<String>>,
     role: InternetSessionRole,
     addresses: Vec<String>,
@@ -193,7 +191,6 @@ impl RemoteSessionRegistry {
                     status: RemoteSessionStatus::Invited,
                 },
                 secret: Some(secret),
-                manual_code: None,
                 share_link: None,
                 role,
                 addresses,
@@ -239,12 +236,6 @@ impl RemoteSessionRegistry {
         if session.role != expected_role {
             return Err(RemoteSessionError::InvalidTransition);
         }
-        let manual_code = session
-            .manual_code
-            .as_ref()
-            .map(|code| ManualPairingCode::parse(code.to_string()))
-            .transpose()
-            .map_err(|_| RemoteSessionError::InvalidSession)?;
         Ok(InternetSessionCredentials {
             session_id: session.view.session_id.clone(),
             advertised_endpoint_id: session.view.peer_id.clone(),
@@ -258,7 +249,6 @@ impl RemoteSessionRegistry {
                     .ok_or(RemoteSessionError::InvalidSession)?
                     .0,
             ),
-            manual_code,
         })
     }
 
@@ -286,7 +276,6 @@ impl RemoteSessionRegistry {
         session.view.peer = peer;
         session.view.status = RemoteSessionStatus::Ready { route };
         session.secret = None;
-        session.manual_code = None;
         session.share_link = None;
         session.addresses.clear();
         session.established = Some(established);
@@ -395,22 +384,6 @@ impl RemoteSessionRegistry {
             .map(|secret| derive(&secret.0))
     }
 
-    pub fn set_manual_code(
-        &self,
-        session_id: &str,
-        code: String,
-    ) -> Result<(), RemoteSessionError> {
-        if code.len() != 8 || !code.bytes().all(|byte| byte.is_ascii_digit()) {
-            return Err(RemoteSessionError::InvalidSession);
-        }
-        let mut sessions = self.sessions.lock().unwrap();
-        let session = sessions
-            .get_mut(session_id)
-            .ok_or(RemoteSessionError::NotFound)?;
-        session.manual_code = Some(Zeroizing::new(code));
-        Ok(())
-    }
-
     pub fn set_share_link(
         &self,
         session_id: &str,
@@ -455,23 +428,6 @@ impl RemoteSessionRegistry {
             .as_ref()
             .map(|link| use_link(link.as_str()))
             .ok_or(RemoteSessionError::NotFound)
-    }
-
-    pub fn with_manual_code<R>(
-        &self,
-        session_id: &str,
-        use_code: impl FnOnce(&str) -> R,
-    ) -> Option<R> {
-        self.sessions
-            .lock()
-            .unwrap()
-            .get(session_id)
-            .and_then(|session| {
-                session
-                    .manual_code
-                    .as_ref()
-                    .map(|code| use_code(code.as_str()))
-            })
     }
 }
 

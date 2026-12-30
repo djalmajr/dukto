@@ -415,6 +415,418 @@ test("receive-in-background-on-android: with both options blocked, either button
   }
 });
 
+const actionsFor = (name: string, host: string) => `Actions for ${name} (${host})`;
+const menuItems = (tauri: Tauri) =>
+  onPhone(
+    tauri,
+    `[...phone.button("Settings")[0].ownerDocument.querySelectorAll('[role="menuitem"]')].map((item) => item.innerText.trim())`,
+  );
+const goBack = (tauri: Tauri) =>
+  onPhone(
+    tauri,
+    `(() => { phone.button("Settings")[0].ownerDocument.defaultView.history.back(); return true; })()`,
+  );
+const emitPhone = (tauri: Tauri, event: string, payload: unknown) =>
+  onPhone(tauri, `(phone.emit(${JSON.stringify(event)}, ${JSON.stringify(payload)}), true)`);
+
+const historyIndex = async (tauri: Tauri): Promise<number> =>
+  (await onPhone(
+    tauri,
+    `phone.button("Settings")[0].ownerDocument.defaultView.history.state?.__TSR_index`,
+  )) as number;
+
+const goForward = (tauri: Tauri) =>
+  onPhone(
+    tauri,
+    `(() => { phone.button("Settings")[0].ownerDocument.defaultView.history.forward(); return true; })()`,
+  );
+
+async function openMenu(tauri: Tauri, label: string) {
+  // The trigger opens on pointerdown, not on a plain click; Enter is the fallback.
+  for (const how of ["pointerdown", "keydown"]) {
+    await onPhone(
+      tauri,
+      `(() => {
+        const button = phone.button(${JSON.stringify(label)})[0];
+        const view = button.ownerDocument.defaultView;
+        if (${JSON.stringify(how)} === "pointerdown") {
+          button.dispatchEvent(
+            new view.PointerEvent("pointerdown", { bubbles: true, button: 0, pointerType: "mouse" }),
+          );
+        } else {
+          button.dispatchEvent(new view.KeyboardEvent("keydown", { bubbles: true, key: "Enter" }));
+        }
+        return true;
+      })()`,
+    );
+    try {
+      await expect.poll(() => menuItems(tauri), { timeout: 2000 }).toContain("Add files");
+      return;
+    } catch {
+      // Try the other way to open it.
+    }
+  }
+  await expect.poll(() => menuItems(tauri)).toContain("Add files");
+}
+
+async function chooseFirstMenuItem(tauri: Tauri) {
+  // A menu item is chosen on pointerup, after a pointerdown on the same item.
+  await onPhone(
+    tauri,
+    `(() => {
+      const item = phone.button("Settings")[0].ownerDocument.querySelector('[role="menuitem"]');
+      const view = item?.ownerDocument.defaultView;
+      for (const type of ["pointerdown", "pointerup"]) {
+        item?.dispatchEvent(
+          new view.PointerEvent(type, { bubbles: true, button: 0, pointerType: "mouse" }),
+        );
+      }
+      return true;
+    })()`,
+  );
+  await expect.poll(() => menuItems(tauri)).toEqual([]);
+}
+
+test("send-files-from-menu: Back closes the card menu and stays on the page", async ({
+  app,
+  tauri,
+}) => {
+  await app.open();
+  await openPhone(tauri, { platform: "android" });
+  await expect.poll(() => buttons(tauri, "Settings")).toBe(1);
+  await emitPhone(tauri, "peer:found", nearby);
+  await expect.poll(() => buttons(tauri, actionsFor(nearby.display_name, nearby.hostname))).toBe(1);
+
+  await openMenu(tauri, actionsFor(nearby.display_name, nearby.hostname));
+  await goBack(tauri);
+  await expect.poll(() => menuItems(tauri)).toEqual([]);
+  await expect.poll(() => shows(tauri, nearby.display_name)).toBe(true);
+  await expect.poll(() => buttons(tauri, "Settings")).toBe(1);
+});
+
+test("send-files-from-menu: Back after a menu closed by an item does not open it again", async ({
+  app,
+  tauri,
+}) => {
+  await app.open();
+  await openPhone(tauri, { platform: "android" });
+  await expect.poll(() => buttons(tauri, "Settings")).toBe(1);
+  await emitPhone(tauri, "peer:found", nearby);
+  await expect.poll(() => buttons(tauri, actionsFor(nearby.display_name, nearby.hostname))).toBe(1);
+
+  const before = await historyIndex(tauri);
+  await openMenu(tauri, actionsFor(nearby.display_name, nearby.hostname));
+  expect(await historyIndex(tauri)).toBe(before + 1);
+  await chooseFirstMenuItem(tauri);
+  expect(await historyIndex(tauri)).toBe(before);
+  // The picker that the item opened is answered with nothing, so no file is chosen.
+  await emitPhone(tauri, "files:selected", { error: null, files: null });
+  // The index above already proves the step is gone. Back and Forward only confirm
+  // that the page is unchanged and the menu stays closed.
+  await goBack(tauri);
+  await goForward(tauri);
+  await expect.poll(() => shows(tauri, nearby.display_name)).toBe(true);
+  await expect.poll(() => menuItems(tauri)).toEqual([]);
+});
+
+test("send-files-from-menu: Back after a tap outside the menu does not open it again", async ({
+  app,
+  tauri,
+}) => {
+  await app.open();
+  await openPhone(tauri, { platform: "android" });
+  await expect.poll(() => buttons(tauri, "Settings")).toBe(1);
+  await emitPhone(tauri, "peer:found", nearby);
+  await expect.poll(() => buttons(tauri, actionsFor(nearby.display_name, nearby.hostname))).toBe(1);
+
+  const before = await historyIndex(tauri);
+  await openMenu(tauri, actionsFor(nearby.display_name, nearby.hostname));
+  expect(await historyIndex(tauri)).toBe(before + 1);
+  await onPhone(
+    tauri,
+    `(() => {
+      const page = phone.button("Settings")[0].ownerDocument;
+      page.querySelector("main")?.dispatchEvent(
+        new page.defaultView.PointerEvent("pointerdown", { bubbles: true }),
+      );
+      return true;
+    })()`,
+  );
+  await expect.poll(() => menuItems(tauri)).toEqual([]);
+  expect(await historyIndex(tauri)).toBe(before);
+  // The index above already proves the step is gone. Back and Forward only confirm
+  // that the page is unchanged and the menu stays closed.
+  await goBack(tauri);
+  await goForward(tauri);
+  await expect.poll(() => shows(tauri, nearby.display_name)).toBe(true);
+  await expect.poll(() => menuItems(tauri)).toEqual([]);
+});
+
+test("send-files-from-menu: Forward onto an old menu step does not open the menu", async ({
+  app,
+  tauri,
+}) => {
+  await app.open();
+  await openPhone(tauri, { platform: "android" });
+  await expect.poll(() => buttons(tauri, "Settings")).toBe(1);
+  await emitPhone(tauri, "peer:found", nearby);
+  await expect.poll(() => buttons(tauri, actionsFor(nearby.display_name, nearby.hostname))).toBe(1);
+
+  const before = await historyIndex(tauri);
+  await openMenu(tauri, actionsFor(nearby.display_name, nearby.hostname));
+  expect(await historyIndex(tauri)).toBe(before + 1);
+  await goBack(tauri);
+  await expect.poll(() => menuItems(tauri)).toEqual([]);
+  expect(await historyIndex(tauri)).toBe(before);
+  // Landing on the old step again does not open the menu.
+  await goForward(tauri);
+  expect(await historyIndex(tauri)).toBe(before + 1);
+  await expect.poll(() => menuItems(tauri)).toEqual([]);
+  // Opening it again by the trigger uses that step, and one Back closes it.
+  await openMenu(tauri, actionsFor(nearby.display_name, nearby.hostname));
+  expect(await historyIndex(tauri)).toBe(before + 1);
+  await goBack(tauri);
+  await expect.poll(() => menuItems(tauri)).toEqual([]);
+  expect(await historyIndex(tauri)).toBe(before);
+  await expect.poll(() => shows(tauri, nearby.display_name)).toBe(true);
+});
+
+test("send-files-from-menu: a device that leaves with its menu open takes the step away", async ({
+  app,
+  tauri,
+}) => {
+  await app.open();
+  await openPhone(tauri, { platform: "android" });
+  await expect.poll(() => buttons(tauri, "Settings")).toBe(1);
+  await emitPhone(tauri, "peer:found", nearby);
+  await expect.poll(() => buttons(tauri, actionsFor(nearby.display_name, nearby.hostname))).toBe(1);
+
+  const before = await historyIndex(tauri);
+  await openMenu(tauri, actionsFor(nearby.display_name, nearby.hostname));
+  expect(await historyIndex(tauri)).toBe(before + 1);
+  await emitPhone(tauri, "peer:removed", `${nearby.device_id}._dukto._tcp.local.`);
+  await expect.poll(() => menuItems(tauri)).toEqual([]);
+  await expect.poll(() => buttons(tauri, actionsFor(nearby.display_name, nearby.hostname))).toBe(0);
+  // The unmount took the step away in a later event of the page.
+  await expect.poll(() => historyIndex(tauri)).toBe(before);
+  // One Back now does what it did before the menu opened.
+  await goBack(tauri);
+  await goForward(tauri);
+  await expect.poll(() => historyIndex(tauri)).toBe(before);
+});
+
+test("send-files-from-menu: Settings opened right after a menu closes closes with one Back", async ({
+  app,
+  tauri,
+}) => {
+  await app.open();
+  await openPhone(tauri, { platform: "android" });
+  await expect.poll(() => buttons(tauri, "Settings")).toBe(1);
+  await emitPhone(tauri, "peer:found", nearby);
+  await expect.poll(() => buttons(tauri, actionsFor(nearby.display_name, nearby.hostname))).toBe(1);
+
+  await openMenu(tauri, actionsFor(nearby.display_name, nearby.hostname));
+  await goBack(tauri);
+  await expect.poll(() => menuItems(tauri)).toEqual([]);
+  await press(tauri, "Settings");
+  await expect.poll(() => buttons(tauri, "Close")).toBe(1);
+  await goBack(tauri);
+  await expect.poll(() => buttons(tauri, "Close")).toBe(0);
+  await expect.poll(() => menuItems(tauri)).toEqual([]);
+  await expect.poll(() => shows(tauri, nearby.display_name)).toBe(true);
+});
+
+test("send-files-from-menu: chosen files sit above the transfers and Send is whole on a phone", async ({
+  app,
+  tauri,
+}) => {
+  await app.open();
+  await openPhone(tauri, { platform: "android", width: 360, height: 640 });
+  await expect.poll(() => buttons(tauri, "Settings")).toBe(1);
+  await emitPhone(tauri, "peer:found", nearby);
+  await expect.poll(() => buttons(tauri, actionsFor(nearby.display_name, nearby.hostname))).toBe(1);
+  for (const id of ["one", "two", "three"]) {
+    await emitPhone(tauri, "transfer:incoming", {
+      transfer_id: id,
+      sender_device_id: nearby.device_id,
+      sender: nearby,
+      item_count: 1,
+      total_size: 10,
+    });
+    await emitPhone(tauri, "transfer:accepted", id);
+    await emitPhone(tauri, "transfer:progress", {
+      transfer_id: id,
+      bytes_sent: 0,
+      bytes_total: 10,
+      speed_bps: 10,
+      percent: 0,
+      items: [{ item_id: "photo", name: "beach.jpg", kind: "File", size_bytes: 10, item_count: 1 }],
+    });
+    await emitPhone(tauri, "transfer:complete", {
+      transfer_id: id,
+      items_received: 1,
+      bytes_received: 10,
+    });
+  }
+  await expect
+    .poll(() =>
+      onPhone(
+        tauri,
+        `phone.button("Settings")[0].ownerDocument.querySelectorAll("[data-transfer-id]").length`,
+      ),
+    )
+    .toBe(3);
+
+  const scrollTop = () =>
+    onPhone(tauri, `phone.button("Settings")[0].ownerDocument.querySelector("main").scrollTop`);
+  expect(await scrollTop()).toBe(0);
+  await openMenu(tauri, actionsFor(nearby.display_name, nearby.hostname));
+  await chooseFirstMenuItem(tauri);
+  await expect
+    .poll(async () => {
+      await emitPhone(tauri, "files:selected", {
+        error: null,
+        files: [{ name: "photo.jpg", path: "/storage/photo.jpg", size: 10, is_dir: false }],
+      });
+      return await buttons(tauri, "Send");
+    })
+    .toBe(1);
+  const layout = (await onPhone(
+    tauri,
+    `(() => {
+      const page = phone.button("Settings")[0].ownerDocument;
+      const send = phone.button("Send")[0];
+      const first = page.querySelector("[data-transfer-id]");
+      const main = page.querySelector("main").getBoundingClientRect();
+      const box = send.getBoundingClientRect();
+      return {
+        above: Boolean(first) && (send.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
+        whole: box.top >= main.top && box.bottom <= main.bottom && box.top >= 0 && box.bottom <= 640,
+        focused: page.activeElement?.getAttribute("aria-label") ?? "",
+        scrollTop: page.querySelector("main").scrollTop,
+      };
+    })()`,
+  )) as { above: boolean; whole: boolean; focused: string; scrollTop: number };
+  expect(layout.above).toBe(true);
+  expect(layout.whole).toBe(true);
+  expect(layout.scrollTop).toBe(0);
+  expect(layout.focused).toBe(actionsFor(nearby.display_name, nearby.hostname));
+});
+
+test("send-files-from-menu: a local-network card shows no waiting line and Send stays active", async ({
+  app,
+  tauri,
+}) => {
+  await app.open();
+  await openPhone(tauri, { platform: "android", width: 360, height: 640 });
+  await expect.poll(() => buttons(tauri, "Settings")).toBe(1);
+  await emitPhone(tauri, "peer:found", nearby);
+  await expect.poll(() => buttons(tauri, actionsFor(nearby.display_name, nearby.hostname))).toBe(1);
+  await openMenu(tauri, actionsFor(nearby.display_name, nearby.hostname));
+  await chooseFirstMenuItem(tauri);
+  await expect
+    .poll(async () => {
+      await emitPhone(tauri, "files:selected", {
+        error: null,
+        files: [{ name: "photo.jpg", path: "/storage/photo.jpg", size: 10, is_dir: false }],
+      });
+      return await buttons(tauri, "Send");
+    })
+    .toBe(1);
+  const waiting = await onPhone(
+    tauri,
+    `(() => {
+      const page = phone.button("Settings")[0].ownerDocument;
+      return {
+        reason: page.querySelector("#send-waiting-reason") !== null,
+        disabled: phone.button("Send")[0].disabled,
+        text: phone.text().includes("Wait for the current transfer to finish."),
+      };
+    })()`,
+  );
+  expect(waiting).toEqual({ reason: false, disabled: false, text: false });
+});
+
+test("send-files-from-menu: a card below the fold scrolls just enough to show Send", async ({
+  app,
+  tauri,
+}) => {
+  const second = {
+    device_id: "second-peer",
+    display_name: "Second device",
+    hostname: "second",
+    platform: "linux",
+    addresses: ["192.168.0.251"],
+    port: 4242,
+    protocol_version: "0.2",
+  };
+  await app.open();
+  await openPhone(tauri, { platform: "android", width: 360, height: 640 });
+  await expect.poll(() => buttons(tauri, "Settings")).toBe(1);
+  await emitPhone(tauri, "peer:found", nearby);
+  await emitPhone(tauri, "peer:found", second);
+  await expect.poll(() => buttons(tauri, actionsFor(second.display_name, second.hostname))).toBe(1);
+  for (const id of ["one", "two", "three"]) {
+    await emitPhone(tauri, "transfer:incoming", {
+      transfer_id: id,
+      sender_device_id: nearby.device_id,
+      sender: nearby,
+      item_count: 1,
+      total_size: 10,
+    });
+    await emitPhone(tauri, "transfer:accepted", id);
+    await emitPhone(tauri, "transfer:progress", {
+      transfer_id: id,
+      bytes_sent: 0,
+      bytes_total: 10,
+      speed_bps: 10,
+      percent: 0,
+      items: [{ item_id: "photo", name: "beach.jpg", kind: "File", size_bytes: 10, item_count: 1 }],
+    });
+    await emitPhone(tauri, "transfer:complete", {
+      transfer_id: id,
+      items_received: 1,
+      bytes_received: 10,
+    });
+  }
+  await expect
+    .poll(() =>
+      onPhone(
+        tauri,
+        `phone.button("Settings")[0].ownerDocument.querySelectorAll("[data-transfer-id]").length`,
+      ),
+    )
+    .toBe(3);
+  await openMenu(tauri, actionsFor(second.display_name, second.hostname));
+  await chooseFirstMenuItem(tauri);
+  await expect
+    .poll(async () => {
+      await emitPhone(tauri, "files:selected", {
+        error: null,
+        files: [{ name: "photo.jpg", path: "/storage/photo.jpg", size: 10, is_dir: false }],
+      });
+      return await buttons(tauri, "Send");
+    })
+    .toBe(1);
+  const layout = (await onPhone(
+    tauri,
+    `(() => {
+      const page = phone.button("Settings")[0].ownerDocument;
+      const send = phone.button("Send")[0];
+      const main = page.querySelector("main").getBoundingClientRect();
+      const box = send.getBoundingClientRect();
+      return {
+        whole: box.top >= main.top && box.bottom <= main.bottom,
+        scrollTop: page.querySelector("main").scrollTop,
+        focused: page.activeElement?.getAttribute("aria-label") ?? "",
+      };
+    })()`,
+  )) as { whole: boolean; scrollTop: number; focused: string };
+  expect(layout.whole).toBe(true);
+  expect(layout.scrollTop).toBeGreaterThan(0);
+  expect(layout.focused).toBe(actionsFor(second.display_name, second.hostname));
+});
+
 test("receive-in-background-on-android: closing Settings, or not using the button, leaves the option off", async ({
   app,
   tauri,

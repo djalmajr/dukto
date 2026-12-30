@@ -25,3 +25,13 @@ Each incoming file is staged next to its destination and published only after th
 ## Data on the device
 
 Dukto stores its device ID and app settings locally. It does not keep a transfer history or a list of trusted peers. File contents are not included in diagnostic logs.
+
+## Usage totals
+
+If you turn on sharing of usage information, Dukto keeps simple counts on your device. The counts say whether another device was found, how many times a transfer from your device finished, was canceled, or failed and the general reason, and which kind of connection it used. They stay on your device until they are sent.
+
+At most once a day, the app sends those counts to `https://usage.dukto.app/v1/daily`. It also sends the version of the app and the kind of device, such as macOS or Android. It sends this only in a published release of the app, and only after you said yes. The app checks your answer again just before sending, and it marks the day as sent before the request leaves, so the same day is not sent twice.
+
+The report never includes your name, the name or address of your device, the names or sizes of files, the time of day, or your language. It has no cookie and no browser-style identifier. Turning sharing off removes the counts stored on the device, and turning it back on the same day does not send a second report. If the service cannot be reached, the counts stay on the device and are tried again later. The report shows nothing on the screen.
+
+To turn it off, open Settings and turn off Share usage information. That stops the counting and removes the counts already stored.

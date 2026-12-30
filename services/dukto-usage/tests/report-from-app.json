@@ -1,0 +1,9 @@
+{
+  "list": 1,
+  "version": "1.2.3",
+  "system": "macos",
+  "first_of_month": true,
+  "found_device": true,
+  "transfers": { "completed": 3, "canceled": 1, "failed": { "connection_lost": 1 } },
+  "routes": { "local": 3, "direct": 1, "relay": 0 }
+}

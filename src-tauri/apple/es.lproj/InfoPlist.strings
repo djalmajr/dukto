@@ -1,0 +1,4 @@
+/* Local network prompt shown by iOS and macOS. This file is the single source
+   for the Spanish text. Edit this file, not the generated copies in
+   src-tauri/gen/apple. */
+"NSLocalNetworkUsageDescription" = "Dukto necesita acceder a la red local para encontrar dispositivos cercanos e intercambiar archivos con ellos.";

@@ -10,13 +10,18 @@ pub fn encode_packet(packet_type: PacketType, payload: &[u8]) -> Vec<u8> {
     buf
 }
 
+/// The first byte of a packet is missing or has no meaning.
+#[derive(Debug, thiserror::Error)]
+#[error("{0}")]
+pub struct InvalidPacketHeader(String);
+
 /// Decode a packet header from a raw buffer.
 /// Returns (packet_type, payload_slice).
-pub fn decode_packet_header(data: &[u8]) -> Result<(PacketType, &[u8]), String> {
+pub fn decode_packet_header(data: &[u8]) -> Result<(PacketType, &[u8]), InvalidPacketHeader> {
     if data.is_empty() {
-        return Err("Empty packet".into());
+        return Err(InvalidPacketHeader("Empty packet".into()));
     }
-    let packet_type = PacketType::try_from(data[0])?;
+    let packet_type = PacketType::try_from(data[0]).map_err(InvalidPacketHeader)?;
     Ok((packet_type, &data[1..]))
 }
 

@@ -234,6 +234,7 @@ test("use-settings-with-the-keyboard: Tab reaches every control and Enter on Clo
     settings.getByRole("tab", "English"),
     settings.getByRole("switch", "Notifications"),
     settings.getByRole("switch", "Keep receiving when the window is closed"),
+    settings.getByRole("switch", "Share usage information"),
     settings.getByRole("button", "Check for updates"),
     settings.getByRole("button", "Privacy"),
     settings.getByRole("button", "Close"),
@@ -389,6 +390,46 @@ test("send-with-the-keyboard: the focus stays in the card when the used button l
   await expect(screen.getByRole("status")).toHaveText("↑ 2 files sent", { timeout: 15_000 });
   await expect(actions).toBeFocused();
   await screen.getByRole("button", "Dismiss").press("Enter");
+  await expect(actions).toBeFocused();
+});
+
+test("send-files-from-menu: the action of a screen reader opens the card menu and chooses an item", async ({
+  app,
+  receiver,
+  screen,
+  tauri,
+}) => {
+  await app.open();
+  await receiver.offer(["notes.txt"]);
+  const actions = screen.getByRole("button", "Actions for Test receiver (test)");
+  await expect(actions).toBeVisible();
+  const addFiles = screen.getByRole("menuitem", "Add files");
+  // VoiceOver and Orca send a click with no pointer event before it.
+  const act = (selector: string) =>
+    tauri.evalJs(`document.querySelector(${JSON.stringify(selector)}).click()`);
+
+  await act(".peer-actions-trigger");
+  await expect(addFiles).toBeVisible();
+  await addFiles.press("Escape");
+  await expect(addFiles).toBeHidden();
+
+  // Again after a mouse, and when the click comes with a pointer: the menu does not close at once.
+  const expanded = await tauri.evalJs(`(() => {
+    const trigger = document.querySelector(".peer-actions-trigger");
+    trigger.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "mouse" }));
+    trigger.click();
+    return trigger.getAttribute("aria-expanded");
+  })()`);
+  expect(expanded).toBe("true");
+  await expect(addFiles).toBeVisible();
+  await addFiles.press("Escape");
+  await expect(addFiles).toBeHidden();
+
+  await act(".peer-actions-trigger");
+  await expect(addFiles).toBeVisible();
+  await act("[role=menuitem]");
+  await expect(addFiles).toBeHidden();
+  await expect(screen.getByRole("button", "Remove notes.txt")).toBeVisible();
   await expect(actions).toBeFocused();
 });
 

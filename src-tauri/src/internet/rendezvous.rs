@@ -293,13 +293,29 @@ impl HttpRendezvousTransport {
     /// roots and never build the platform verifier.
     #[cfg(any(target_os = "android", test))]
     fn android_client_builder() -> Result<reqwest::ClientBuilder, RendezvousError> {
+        Ok(Self::android_builder_with_timeouts(
+            RENDEZVOUS_CONNECT_TIMEOUT,
+            RENDEZVOUS_REQUEST_TIMEOUT,
+        )?
+        .user_agent(concat!("dukto/", env!("CARGO_PKG_VERSION"))))
+    }
+
+    /// An Android client that trusts only the built-in Mozilla roots, with
+    /// the caller's timeouts and no `User-Agent`. The rendezvous client
+    /// builds on this with its own timeouts and agent; the usage sender
+    /// builds on it with its own. The roots come from the one place that
+    /// converts them, so the two clients can never drift apart.
+    #[cfg(any(target_os = "android", test))]
+    pub(crate) fn android_builder_with_timeouts(
+        connect_timeout: std::time::Duration,
+        request_timeout: std::time::Duration,
+    ) -> Result<reqwest::ClientBuilder, RendezvousError> {
         let _ = rustls::crypto::ring::default_provider().install_default();
         Ok(reqwest::Client::builder()
             .tls_certs_only(Self::android_root_certs()?)
-            .connect_timeout(RENDEZVOUS_CONNECT_TIMEOUT)
-            .timeout(RENDEZVOUS_REQUEST_TIMEOUT)
-            .redirect(reqwest::redirect::Policy::none())
-            .user_agent(concat!("dukto/", env!("CARGO_PKG_VERSION"))))
+            .connect_timeout(connect_timeout)
+            .timeout(request_timeout)
+            .redirect(reqwest::redirect::Policy::none()))
     }
 
     #[cfg(any(target_os = "android", test))]

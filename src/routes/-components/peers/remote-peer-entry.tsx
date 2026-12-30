@@ -27,7 +27,6 @@ import {
   type InternetInviteShareView,
   type InternetInviteView,
   cancelInternetInvite,
-  confirmInternetPairingCode,
   createInternetInvite,
   disconnectInternetSession,
   getInternetInvitationLink,
@@ -85,7 +84,6 @@ function RemotePeerEntry(props: RemotePeerEntryProps) {
   const [invitation, setInvitation] = createSignal("");
   const [session, setSession] = createSignal<InternetInviteView | null>(null);
   const [share, setShare] = createSignal<InternetInviteShareView | null>(null);
-  const [pairingCode, setPairingCode] = createSignal("");
   const [invitationToast, setInvitationToast] = createSignal<InvitationToast | null>(null);
   const [pendingAction, setPendingAction] = createSignal<PendingAction>(null);
   const [selectedFiles, setSelectedFiles] = createSignal<FileMetadataInfo[]>([]);
@@ -173,29 +171,12 @@ function RemotePeerEntry(props: RemotePeerEntryProps) {
         applySession(await importInternetInvite(url));
         setShare(null);
         setInvitationToast(null);
-        setPairingCode("");
         setError(null);
       } catch (reason) {
         reportFailedInvitation(url, reason);
       } finally {
         setPendingAction(null);
       }
-    }
-  }
-
-  async function confirmPairingCode() {
-    const current = session();
-    const code = pairingCode().trim();
-    if (pending() || !current || !/^\d{8}$/.test(code)) return;
-    setPendingAction("connect");
-    setError(null);
-    try {
-      applySession(await confirmInternetPairingCode(current.session_id, code));
-      setPairingCode("");
-    } catch (reason) {
-      setError(String(reason));
-    } finally {
-      setPendingAction(null);
     }
   }
 
@@ -364,7 +345,6 @@ function RemotePeerEntry(props: RemotePeerEntryProps) {
       applySession(await importInternetInvite(value));
       setShare(null);
       setInvitationToast(null);
-      setPairingCode("");
     } catch (reason) {
       reportFailedInvitation(value, reason);
     } finally {
@@ -444,7 +424,6 @@ function RemotePeerEntry(props: RemotePeerEntryProps) {
       setShare(null);
       setInvitationToast(null);
       setInvitation("");
-      setPairingCode("");
     } catch (reason) {
       setError(String(reason));
     } finally {
@@ -465,7 +444,6 @@ function RemotePeerEntry(props: RemotePeerEntryProps) {
       if (peer) forgetTransfers(peer.device_id);
       setShare(null);
       setInvitationToast(null);
-      setPairingCode("");
     } catch (reason) {
       // The other device may have disconnected first, and the page already says so.
       if (session()) setError(String(reason));
@@ -509,12 +487,6 @@ function RemotePeerEntry(props: RemotePeerEntryProps) {
                       class="max-w-full shrink-0 rounded-lg"
                     />
                     <div class="flex min-w-[150px] flex-1 flex-col gap-3 touch:items-center touch:text-center">
-                      <output
-                        aria-label={t("pairingCodeLabel")}
-                        class="text-2xl leading-8 font-semibold tracking-[2px] whitespace-nowrap text-foreground tabular-nums"
-                      >
-                        {current().manual_code.replace(/(\d{4})(?=\d)/, "$1 ")}
-                      </output>
                       <p class="text-xs leading-[18px] text-muted-foreground">
                         {t("shareInvitationHint")}
                       </p>
@@ -627,48 +599,12 @@ function RemotePeerEntry(props: RemotePeerEntryProps) {
                   </Button>
                 </Show>
               </div>
-              <Show when={session()?.status.state === "invited"}>
-                <TextField class="space-y-1.5">
-                  <TextFieldLabel>{t("pairingCodeLabel")}</TextFieldLabel>
-                  <TextFieldInput
-                    type="password"
-                    inputmode="numeric"
-                    autocomplete="off"
-                    maxlength={8}
-                    value={pairingCode()}
-                    onInput={(event) =>
-                      setPairingCode(event.currentTarget.value.replace(/\D/g, "").slice(0, 8))
-                    }
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter") {
-                        event.preventDefault();
-                        void confirmPairingCode();
-                      }
-                    }}
-                  />
-                </TextField>
-                <DialogFooter>
-                  <Button
-                    type="button"
-                    class="touch:w-full"
-                    disabled={pending() || !/^\d{8}$/.test(pairingCode())}
-                    onClick={() => void confirmPairingCode()}
-                  >
-                    <Show when={connecting()}>
-                      <CarbonCircleDash aria-hidden="true" class="motion-safe:animate-spin" />
-                    </Show>
-                    {connecting() ? t("internetPeerConnecting") : t("confirmPairingCode")}
-                  </Button>
-                </DialogFooter>
-              </Show>
               <Show when={session()}>
                 {(current) => (
-                  <Show when={current().status.state !== "invited"}>
-                    <RemoteSessionStatus
-                      status={current().status}
-                      expiresAtUnix={current().expires_at_unix}
-                    />
-                  </Show>
+                  <RemoteSessionStatus
+                    status={current().status}
+                    expiresAtUnix={current().expires_at_unix}
+                  />
                 )}
               </Show>
             </Match>
@@ -713,6 +649,13 @@ function RemotePeerEntry(props: RemotePeerEntryProps) {
                     onConfirm={() => void sendSelectedFiles()}
                     onCancel={clearSelectedFiles}
                     onRemoveFile={removeSelectedFile}
+                    // The state changes before the answer to this same send. Send must keep the focus
+                    // then, or a second Enter would press Cancel and release the files.
+                    disabledReason={
+                      session()?.status.state === "transferring" && pendingAction() !== "send"
+                        ? t("waitForCurrentTransfer")
+                        : undefined
+                    }
                   />
                 </div>
               ) : undefined

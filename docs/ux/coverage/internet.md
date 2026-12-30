@@ -74,17 +74,6 @@ See [how to read this map](README.md).
 | C3 | gap | e2e |  |  | Today the message is the general one, which does not ask to disconnect first. |
 | C4 | gap | tear-model-front |  |  | Deliver getCurrent and onOpenUrl with the same link in different orders. |
 
-## confirm-a-pairing-code
-
-[Confirm the 8-digit code](../flows/internet/confirm-a-pairing-code.md)
-
-| Criterion | State | Layer | File | Test | Note |
-| --- | --- | --- | --- | --- | --- |
-| C1 | test | rust | `src-tauri/src/commands/internet.rs` | `imported_session_accepts_only_a_valid_manual_pake_code` |  |
-| C1 | gap | e2e |  |  | Type letters and fewer digits. |
-| C2 | test | rust | `src-tauri/src/commands/internet.rs` | `production_session_command_path_rejects_a_wrong_manual_code` |  |
-| C3 | gap | e2e |  |  | A link connects at once, and the app never shows the format that asks for the code. |
-
 ## transfer-and-disconnect
 
 [Transfer over the internet and disconnect](../flows/internet/transfer-and-disconnect.md)
@@ -117,6 +106,10 @@ See [how to read this map](README.md).
 | C10 | test | e2e | `tests/e2e/internet.e2e.ts` | `transfer-and-disconnect: Disconnect removes a card that has transfers` | From the menu |
 | C10 | test | e2e | `tests/e2e/internet.e2e.ts` | `transfer-and-disconnect: the card leaves when the other person disconnects` | From a control of the card |
 | C10 | test | e2e | `tests/e2e/internet.e2e.ts` | `transfer-and-disconnect: the dialog offers an invitation when the other person disconnects` | In the dialog |
+| C11 | test | e2e | `tests/e2e/internet.e2e.ts` | `transfer-and-disconnect: Send waits while a transfer runs, and sends once when it ends` | Sending, with a stand-in for the native side |
+| C11 | test | e2e | `tests/e2e/internet.e2e.ts` | `transfer-and-disconnect: Send waits while a transfer is received` | Receiving, with a stand-in for the native side |
+| C11 | test | e2e | `tests/e2e/phone.e2e.ts` | `send-files-from-menu: a local-network card shows no waiting line and Send stays active` | The local-network card |
+| C11 | test | contract | `src/routes/-components/peers/remote-peer-entry.test.ts` | `passes a waiting reason only while the session transfers, and not for its own send` | The local card passes no reason |
 
 ## lose-the-internet-connection
 

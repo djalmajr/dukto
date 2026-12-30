@@ -74,6 +74,16 @@ async function configureManifest() {
     );
   }
 
+  // Android 12 reads the rules, and earlier versions read the other two. See the file of the rules.
+  if (!manifest.includes("android:dataExtractionRules")) {
+    manifest = manifest
+      .replace(/\s*android:(?:allowBackup|fullBackupContent)="[^"]*"/g, "")
+      .replace(
+        /<application\b/,
+        '<application\n        android:allowBackup="false"\n        android:dataExtractionRules="@xml/data_extraction_rules"\n        android:fullBackupContent="false"',
+      );
+  }
+
   // The notification plugin restores scheduled notifications at boot, and Dukto has none. Without
   // this, Android starts the Dukto process at every restart for nothing.
   if (!manifest.includes("xmlns:tools=")) {
@@ -158,6 +168,11 @@ async function configureManifest() {
     /<application\s[^>]*android:requestLegacyExternalStorage="true"/,
     "Android 10 must use shared folders directly",
   );
+  requireMatch(
+    manifest,
+    /<application\s[^>]*android:allowBackup="false"\s+android:dataExtractionRules="@xml\/data_extraction_rules"\s+android:fullBackupContent="false"/,
+    "A backup must not copy the identity of Dukto to another device",
+  );
   if (manifest.includes("LEANBACK_LAUNCHER") || manifest.includes("android.software.leanback")) {
     throw new Error("Android TV declarations were not removed");
   }
@@ -181,6 +196,7 @@ import android.net.wifi.WifiManager
 import android.os.Bundle
 import android.view.View
 import android.view.WindowManager
+import android.webkit.WebView
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.core.graphics.Insets
@@ -189,6 +205,12 @@ import androidx.core.view.WindowInsetsCompat
 
 class MainActivity : TauriActivity() {
   private var multicastLock: WifiManager.MulticastLock? = null
+  private var page: WebView? = null
+
+  override fun onWebViewCreate(webView: WebView) {
+    super.onWebViewCreate(webView)
+    page = webView
+  }
 
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
@@ -214,6 +236,19 @@ class MainActivity : TauriActivity() {
       this,
       object : OnBackPressedCallback(true) {
         override fun handleOnBackPressed() {
+          // Tauri asks this once, when the page adds a step. For a menu that opens at the press of a
+          // mouse, the answer is still no then, and the menu would stay open behind the other apps.
+          val webView = page
+          if (webView != null && webView.canGoBack()) {
+            webView.goBack()
+            return
+          }
+          // The WebView skips a step that the page added before any touch, as the one of a question
+          // that opens by itself. The page can still take it back.
+          if (webView != null && webView.copyBackForwardList().currentIndex > 0) {
+            webView.evaluateJavascript("history.back()", null)
+            return
+          }
           // True: also when another window is under this one. Android 10 keeps the permission question
           // there when the process ended with it open.
           if (moveTaskToBack(true)) return

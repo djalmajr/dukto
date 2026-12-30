@@ -6,6 +6,16 @@ const SETTINGS_FILE: &str = "settings.json";
 const UNFINISHED_FILE: &str = "settings.json.tmp";
 const UNREADABLE_COPY: &str = "settings.json.bak";
 
+/// The version of the usage-information list that the question shows.
+pub const USAGE_SHARING_VERSION: u32 = 1;
+
+/// What the question and the Settings switch show about usage sharing.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UsageSharing {
+    pub ask: bool,
+    pub enabled: bool,
+}
+
 /// Theme preference.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
@@ -35,6 +45,17 @@ pub struct Settings {
     /// Whether transfers show system notifications.
     #[serde(default = "default_true")]
     pub notifications: bool,
+    /// The usage-information list version the person last answered, or 0.
+    #[serde(default)]
+    pub usage_answered_version: u32,
+    /// The usage-information list version the person accepted, or 0 for not sharing.
+    #[serde(default)]
+    pub usage_accepted_version: u32,
+    /// The UTC day (`YYYY-MM-DD`) of the last daily usage report sent, or
+    /// none. It lives here, not in `usage.json`, so turning sharing off and
+    /// on in one day does not send again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub usage_last_sent_day: Option<String>,
 }
 
 fn default_true() -> bool {
@@ -71,7 +92,26 @@ impl Default for Settings {
             run_in_background: default_run_in_background(),
             language: None,
             notifications: true,
+            usage_answered_version: 0,
+            usage_accepted_version: 0,
+            usage_last_sent_day: None,
         }
+    }
+}
+
+impl Settings {
+    /// Whether to ask again, and whether sharing is on, for a list version.
+    pub fn usage_sharing_for(&self, version: u32) -> UsageSharing {
+        UsageSharing {
+            ask: self.usage_answered_version < version,
+            enabled: self.usage_accepted_version != 0,
+        }
+    }
+
+    /// Records an answer for a list version.
+    pub fn answer_usage_sharing(&mut self, enabled: bool, version: u32) {
+        self.usage_answered_version = version;
+        self.usage_accepted_version = if enabled { version } else { 0 };
     }
 }
 
@@ -226,6 +266,9 @@ mod tests {
             run_in_background: false,
             language: Some("es".into()),
             notifications: false,
+            usage_answered_version: 1,
+            usage_accepted_version: 1,
+            usage_last_sent_day: Some("2026-12-29".into()),
         };
 
         settings.save(&dir).unwrap();
@@ -237,6 +280,16 @@ mod tests {
         assert!(!loaded.run_in_background);
         assert_eq!(loaded.language.as_deref(), Some("es"));
         assert!(!loaded.notifications);
+        assert_eq!(loaded.usage_answered_version, 1);
+        assert_eq!(loaded.usage_accepted_version, 1);
+        assert_eq!(loaded.usage_last_sent_day.as_deref(), Some("2026-12-29"));
+        assert_eq!(
+            loaded.usage_sharing_for(USAGE_SHARING_VERSION),
+            UsageSharing {
+                ask: false,
+                enabled: true
+            }
+        );
 
         let settings = Settings {
             notifications: true,
@@ -401,6 +454,95 @@ mod tests {
         std::fs::create_dir(dir.join("settings.json.bak")).unwrap();
         let loaded = Settings::load(&dir);
         assert_eq!(loaded.destination_dir, Settings::default().destination_dir);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn usage_sharing_defaults_ask_and_not_enabled() {
+        let settings = Settings::default();
+        assert_eq!(
+            settings.usage_sharing_for(USAGE_SHARING_VERSION),
+            UsageSharing {
+                ask: true,
+                enabled: false
+            }
+        );
+        assert_eq!(
+            settings.usage_sharing_for(0),
+            UsageSharing {
+                ask: false,
+                enabled: false
+            }
+        );
+    }
+
+    #[test]
+    fn usage_sharing_answers_save_the_present_version() {
+        let mut settings = Settings::default();
+        settings.answer_usage_sharing(true, USAGE_SHARING_VERSION);
+        assert_eq!(
+            settings.usage_sharing_for(USAGE_SHARING_VERSION),
+            UsageSharing {
+                ask: false,
+                enabled: true
+            }
+        );
+        settings.answer_usage_sharing(false, USAGE_SHARING_VERSION);
+        assert_eq!(
+            settings.usage_sharing_for(USAGE_SHARING_VERSION),
+            UsageSharing {
+                ask: false,
+                enabled: false
+            }
+        );
+    }
+
+    #[test]
+    fn usage_sharing_asks_again_when_the_list_grows_and_keeps_the_old_acceptance() {
+        let mut settings = Settings::default();
+        settings.answer_usage_sharing(true, 1);
+        assert_eq!(
+            settings.usage_sharing_for(2),
+            UsageSharing {
+                ask: true,
+                enabled: true
+            }
+        );
+        assert_eq!(settings.usage_accepted_version, 1);
+        assert_eq!(settings.usage_answered_version, 1);
+    }
+
+    #[test]
+    fn load_old_settings_without_usage_versions_defaults_to_zero() {
+        let dir = temp_dir("no-usage");
+        std::fs::write(
+            dir.join(SETTINGS_FILE),
+            r#"{"destination_dir":"/tmp/kept","notifications":true}"#,
+        )
+        .unwrap();
+        let loaded = Settings::load(&dir);
+        assert_eq!(loaded.usage_answered_version, 0);
+        assert_eq!(loaded.usage_accepted_version, 0);
+        assert_eq!(
+            loaded.usage_sharing_for(USAGE_SHARING_VERSION),
+            UsageSharing {
+                ask: true,
+                enabled: false
+            }
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn load_old_settings_without_last_sent_day_defaults_to_none() {
+        let dir = temp_dir("no-last-sent");
+        std::fs::write(
+            dir.join(SETTINGS_FILE),
+            r#"{"destination_dir":"/tmp/kept","notifications":true}"#,
+        )
+        .unwrap();
+        let loaded = Settings::load(&dir);
+        assert_eq!(loaded.usage_last_sent_day, None);
         std::fs::remove_dir_all(&dir).ok();
     }
 

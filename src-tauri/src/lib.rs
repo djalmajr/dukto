@@ -12,6 +12,8 @@ pub mod platform;
 pub mod protocol;
 pub mod state;
 pub mod transfer;
+#[cfg(feature = "app-common")]
+pub mod usage;
 
 #[cfg(feature = "app-common")]
 mod app_runner {
@@ -114,6 +116,10 @@ mod app_runner {
             #[cfg(target_os = "android")]
             commands::set_system_bars_theme,
             commands::set_notifications,
+            commands::get_usage_sharing,
+            commands::set_usage_sharing,
+            #[cfg(feature = "e2e")]
+            commands::e2e_reset_usage_sharing,
             commands::notification_permission,
             commands::request_notification_permission,
             #[cfg(any(target_os = "android", target_os = "ios"))]
@@ -132,7 +138,6 @@ mod app_runner {
             commands::internet::send_to_internet_session,
             commands::internet::cancel_internet_invite,
             commands::internet::disconnect_internet_session,
-            commands::internet::confirm_internet_pairing_code,
             commands::updater::download_app_update,
             commands::updater::install_app_update,
         ]);
@@ -155,6 +160,10 @@ mod app_runner {
             #[cfg(target_os = "android")]
             commands::set_system_bars_theme,
             commands::set_notifications,
+            commands::get_usage_sharing,
+            commands::set_usage_sharing,
+            #[cfg(feature = "e2e")]
+            commands::e2e_reset_usage_sharing,
             commands::notification_permission,
             commands::request_notification_permission,
             #[cfg(any(target_os = "android", target_os = "ios"))]
@@ -173,7 +182,6 @@ mod app_runner {
             commands::internet::send_to_internet_session,
             commands::internet::cancel_internet_invite,
             commands::internet::disconnect_internet_session,
-            commands::internet::confirm_internet_pairing_code,
         ]);
 
         #[allow(unused_mut)]
@@ -204,11 +212,19 @@ mod app_runner {
                 let data_dir = e2e.data_dir;
                 let device = DeviceIdentity::load_or_create(&data_dir)
                     .expect("failed to load or create device identity");
+                #[cfg(target_os = "ios")]
+                if let Err(error) = crate::platform::ios_backup::exclude_from_backup(&data_dir) {
+                    tracing::warn!(%error, "Could not keep the data folder out of the backup");
+                }
 
                 let app_state = AppState::new(device, data_dir);
                 #[cfg(feature = "e2e")]
                 app_state.update_settings(|settings| {
                     settings.destination_dir = e2e.destination_dir.to_string_lossy().into_owned();
+                    // The end-to-end build starts with the question answered, so
+                    // the existing tests do not have to answer it first.
+                    settings.usage_answered_version = crate::state::settings::USAGE_SHARING_VERSION;
+                    settings.usage_accepted_version = 0;
                 })?;
                 let remote_sessions = app_state.remote_sessions.clone();
                 let device = app_state.get_device();
@@ -220,6 +236,10 @@ mod app_runner {
                     "Device identity loaded"
                 );
                 app.manage(app_state);
+
+                // The daily usage report runs in the background, only in
+                // a published release build, and never blocks startup.
+                crate::usage::send::start(app.handle().clone());
 
                 #[cfg(all(
                     feature = "desktop",

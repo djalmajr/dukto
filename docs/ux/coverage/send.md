@@ -24,6 +24,16 @@ See [how to read this map](README.md).
 | C8 | test | unit | `src/helpers/native-error.test.ts` | `native failures map to actionable translation keys` | Only the message |
 | C8 | gap | unit |  |  | Make send_to_peer fail and check that the selection remains and the message can be dismissed. |
 | C9 | test | e2e | `tests/e2e/double-tap.e2e.ts` | `send-files-from-menu: the second half of a double tap on the menu does not press the device behind it` |  |
+| C10 | test | unit | `src/helpers/menu-step.test.ts` | `Back never opens a menu that was closed` | The history step |
+| C10 | test | e2e | `tests/e2e/phone.e2e.ts` | `send-files-from-menu: Back closes the card menu and stays on the page` |  |
+| C10 | test | e2e | `tests/e2e/phone.e2e.ts` | `send-files-from-menu: Back after a menu closed by an item does not open it again` |  |
+| C10 | test | e2e | `tests/e2e/phone.e2e.ts` | `send-files-from-menu: Back after a tap outside the menu does not open it again` |  |
+| C10 | test | e2e | `tests/e2e/phone.e2e.ts` | `send-files-from-menu: Settings opened right after a menu closes closes with one Back` |  |
+| C10 | test | e2e | `tests/e2e/phone.e2e.ts` | `send-files-from-menu: Forward onto an old menu step does not open the menu` |  |
+| C10 | test | e2e | `tests/e2e/phone.e2e.ts` | `send-files-from-menu: a device that leaves with its menu open takes the step away` |  |
+| C11 | test | e2e | `tests/e2e/phone.e2e.ts` | `send-files-from-menu: chosen files sit above the transfers and Send is whole on a phone` |  |
+| C11 | test | e2e | `tests/e2e/phone.e2e.ts` | `send-files-from-menu: a card below the fold scrolls just enough to show Send` |  |
+| C12 | test | e2e | `tests/e2e/keyboard.e2e.ts` | `send-files-from-menu: the action of a screen reader opens the card menu and chooses an item` | A click with no pointer, like the one that macOS sends |
 
 ## send-by-drag-and-drop
 

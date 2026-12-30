@@ -128,7 +128,6 @@ test("invite-by-link-or-qr: the QR code keeps the size of its modules in every w
   const created = {
     ...session("invited"),
     peer: null,
-    manual_code: "12345678",
     qr_svg_data_url: `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`,
   };
   await answerWith(tauri, "create_internet_invite", { value: created });
@@ -141,17 +140,13 @@ test("invite-by-link-or-qr: the QR code keeps the size of its modules in every w
     tauri.evalJs(`(() => {
       const dialog = document.querySelector("[role=dialog]");
       const image = dialog.querySelector("img").getBoundingClientRect();
-      const code = dialog.querySelector("output");
-      const box = code.getBoundingClientRect();
-      const panel = image && code.parentElement.parentElement.getBoundingClientRect();
       return {
         image: [image.width, image.height],
-        codeFits: code.scrollWidth <= code.clientWidth + 1 && box.right <= panel.right,
-        overlaps: box.left < image.right && box.top < image.bottom,
+        hasCode: Boolean(dialog.querySelector("output")),
         scrolls: dialog.scrollHeight > dialog.clientHeight || dialog.scrollWidth > dialog.clientWidth,
       };
     })()`);
-  const fits = { image: [226, 226], codeFits: true, overlaps: false, scrolls: false };
+  const fits = { image: [226, 226], hasCode: false, scrolls: false };
   await expect.poll(layout).toEqual(fits);
   await tauri.resize(480, 600);
   await expect.poll(layout).toEqual(fits);
@@ -173,7 +168,6 @@ test("invite-by-link-or-qr: a screen reader gets the messages while the dialog i
     value: {
       ...session("invited"),
       peer: null,
-      manual_code: "12345678",
       qr_svg_data_url: "data:,",
     },
   });
@@ -373,4 +367,104 @@ test("join-by-link: a spent invitation leaves the field, and a network error kee
     screen.getByText("This invitation no longer works. Ask for a new one."),
   ).toBeVisible();
   await expect(field).toHaveValue("");
+});
+
+async function chooseFile(tauri: Tauri, screen: Screen, name = "notes.txt") {
+  const file = { name, path: `/chosen/${name}`, size: 4, is_dir: false };
+  await answerWith(tauri, encodeURIComponent("plugin:dialog|open"), { value: [file.path] });
+  await answerWith(tauri, "resolve_file_metadata", { value: [file] });
+  await card(screen).press("Enter");
+  await screen.getByRole("menuitem", "Add files").press("Enter");
+  await expect(screen.getByRole("button", "Send")).toBeVisible();
+}
+
+const waitingReason = "Wait for the current transfer to finish.";
+
+/** The Send button points at the reason, and the reason is a live region. */
+function reasonIsAnnounced(tauri: Tauri) {
+  return tauri.evalJs(`(() => {
+    const send = document.querySelector("[data-send]");
+    const reason = document.getElementById(send?.getAttribute("aria-describedby") ?? "");
+    return Boolean(reason) && Boolean(reason.closest("[aria-live=polite]")) &&
+      reason.textContent === ${JSON.stringify(waitingReason)};
+  })()`);
+}
+
+test("transfer-and-disconnect: Send waits while a transfer runs, and sends once when it ends", async ({
+  screen,
+  tauri,
+}) => {
+  await connect(tauri, screen);
+  await chooseFile(tauri, screen);
+
+  await screen.getByRole("button", "Send").focus();
+  await update(tauri, "transferring");
+
+  const send = screen.getByRole("button", "Send");
+  await expect(send).toBeDisabled();
+  await expect(screen.getByText(waitingReason)).toBeVisible();
+  expect(await reasonIsAnnounced(tauri)).toBe(true);
+  // The focus does not drop to the page when Send becomes disabled.
+  await expect.poll(() => tauri.evalJs("document.activeElement?.textContent")).toBe("Cancel");
+  await expect(screen.getByRole("button", "Cancel")).toBeEnabled();
+
+  // Removing a file keeps working while the transfer runs. By keyboard, because a tap
+  // that starts soon after the menu closes does nothing.
+  await screen.getByRole("button", "Remove notes.txt").press("Enter");
+  await expect(send).toBeHidden();
+
+  // The end of the transfer makes Send active again, with no action of the person.
+  await update(tauri, "ready");
+  await chooseFile(tauri, screen);
+  await expect(send).toBeEnabled();
+  await expect(screen.getByText(waitingReason)).toBeHidden();
+
+  // The native side says "transferring" before it answers. A second Enter then sends nothing twice,
+  // and does not press Cancel.
+  await answerWith(tauri, "send_to_internet_session", { value: "transfer-1" });
+  await tauri.evalJs(`(() => {
+    const previous = window.fetch;
+    window.e2eCalls = [];
+    const answer = new Promise((resolve) => (window.e2eAnswerSend = resolve));
+    window.fetch = async (input, init) => {
+      const command = String(input.url ?? input).split("/").pop();
+      window.e2eCalls.push(command);
+      if (command === "send_to_internet_session") await answer;
+      return previous(input, init);
+    };
+    return true;
+  })()`);
+  await send.press("Enter");
+  await expect
+    .poll(() => tauri.evalJs(`window.e2eCalls.includes("send_to_internet_session")`))
+    .toBe(true);
+  await update(tauri, "transferring");
+  await expect(card(screen)).toBeVisible();
+  await expect.poll(() => tauri.evalJs("document.activeElement?.textContent")).toBe("Send");
+  await tauri.evalJs("document.activeElement.click()");
+  await expect(screen.getByText(waitingReason)).toBeHidden();
+  await tauri.evalJs("window.e2eAnswerSend()");
+  await expect(send).toBeHidden();
+  const calls = (await tauri.evalJs("window.e2eCalls")) as string[];
+  expect(calls.filter((command) => command === "send_to_internet_session")).toHaveLength(1);
+  expect(calls).not.toContain("release_selected_files");
+});
+
+test("transfer-and-disconnect: Send waits while a transfer is received", async ({
+  screen,
+  tauri,
+}) => {
+  await connect(tauri, screen);
+  await chooseFile(tauri, screen);
+  await receiveFile(tauri, screen);
+
+  await update(tauri, "transferring");
+  const send = screen.getByRole("button", "Send");
+  await expect(send).toBeDisabled();
+  await expect(screen.getByText(waitingReason)).toBeVisible();
+  expect(await reasonIsAnnounced(tauri)).toBe(true);
+
+  await update(tauri, "ready");
+  await expect(send).toBeEnabled();
+  await expect(screen.getByText(waitingReason)).toBeHidden();
 });

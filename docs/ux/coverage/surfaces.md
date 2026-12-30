@@ -19,12 +19,12 @@ Every screen, dialog, and message that a person can reach. A new one needs a lin
 | Message when the folder cannot be opened, from the title bar | `src/routes/__root.tsx` | `open-the-received-files` |
 | Internet dialog: create or paste | `src/routes/-components/peers/remote-peer-entry.tsx` | `invite-by-link-or-qr`, `join-by-link` |
 | Internet dialog: invitation with QR code | `src/routes/-components/peers/remote-peer-entry.tsx` | `invite-by-link-or-qr`, `cancel-or-expire-an-invitation` |
-| Internet dialog: pairing code | `src/routes/-components/peers/remote-peer-entry.tsx` | `confirm-a-pairing-code` |
 | Internet dialog: already connected | `src/routes/-components/peers/remote-peer-entry.tsx` | `transfer-and-disconnect` |
 | State of the invitation | `src/routes/-components/peers/remote-session-status.tsx` | `cancel-or-expire-an-invitation` |
 | Internet card, with Direct or Via server | `src/routes/-components/peers/remote-peer-entry.tsx` | `join-by-link`, `transfer-and-disconnect`, `lose-the-internet-connection` |
 | Internet messages: copied, shared, failed, spent, disconnected | `src/routes/-components/peers/remote-peer-entry.tsx` | `invite-by-link-or-qr`, `join-by-link`, `transfer-and-disconnect`, `lose-the-internet-connection` |
-| Settings | `src/routes/-components/settings/settings-modal.tsx` | `change-the-device-name`, `change-the-destination-folder`, `change-the-look-and-language`, `turn-notifications-on-and-off`, `turn-background-receiving-on-and-off`, `read-the-privacy-policy`, `keep-dukto-open-on-iphone`, `use-settings-with-the-keyboard` |
+| Settings | `src/routes/-components/settings/settings-modal.tsx` | `change-the-device-name`, `change-the-destination-folder`, `change-the-look-and-language`, `turn-notifications-on-and-off`, `turn-background-receiving-on-and-off`, `read-the-privacy-policy`, `share-usage-information`, `keep-dukto-open-on-iphone`, `use-settings-with-the-keyboard` |
+| Usage-information question | `src/routes/-components/usage-question-dialog.tsx` | `share-usage-information` |
 | Messages of the switches | `src/routes/-components/settings/setting-switch.tsx` | `close-the-window-and-quit`, `allow-notifications-on-a-phone`, `receive-in-background-on-android` |
 | Message with the latest version | `src/routes/-components/settings/settings-modal.tsx` | `check-for-updates` |
 | Update dialog | `src/routes/-components/settings/update-available-dialog.tsx` | `install-an-update`, `postpone-an-update` |

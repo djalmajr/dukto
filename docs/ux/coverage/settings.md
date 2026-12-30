@@ -76,6 +76,37 @@ See [how to read this map](README.md).
 | C1 | test | e2e | `tests/e2e/settings.e2e.ts` | `turn-background-receiving-on-and-off: the choice is saved and shown again after a reload` |  |
 | C2 | test | e2e | `tests/e2e/settings.e2e.ts` | `turn-background-receiving-on-and-off: the choice is saved and shown again after a reload` |  |
 
+## share-usage-information
+
+[Share usage information](../flows/settings/share-usage-information.md)
+
+| Criterion | State | Layer | File | Test | Note |
+| --- | --- | --- | --- | --- | --- |
+| C1 | test | rust | `src-tauri/src/state/app_state.rs` | `usage_sharing_answers_persist_and_roundtrip` |  |
+| C1 | test | rust | `src-tauri/src/state/app_state.rs` | `usage_sharing_save_failure_keeps_the_previous_answer` |  |
+| C2 | test | unit | `src/helpers/usage-question.test.ts` | `the question shows only when asked and the startup check settled` | The rule |
+| C2 | test | unit | `src/helpers/usage-question.test.ts` | `a request, an update, or a route dialog comes before the question` | The rule |
+| C2 | test | e2e | `tests/e2e/usage.e2e.ts` | `share-usage-information: an incoming request comes first and the question returns after` |  |
+| C3 | test | e2e | `tests/e2e/usage.e2e.ts` | `share-usage-information: Escape answers no` |  |
+| C3 | gap | e2e |  |  | Back on a phone is not driven by the end-to-end runner. |
+| C4 | test | unit | `src/routes/-components/usage-question-dialog.test.ts` | `a failed save keeps the dialog with the operation message and the focus` | The markup |
+| C5 | test | e2e | `tests/e2e/usage.e2e.ts` | `share-usage-information: on a phone each reason sits below its item` |  |
+| C6 | test | e2e | `tests/e2e/usage.e2e.ts` | `share-usage-information: the question fits at 480 by 360 and only the middle scrolls` |  |
+| C7 | test | unit | `src/routes/-components/usage-question-dialog.test.ts` | `the privacy link opens the policy and does not answer` | The markup |
+| C7 | test | unit | `src/helpers/privacy-policy.test.ts` | `privacy policy uses the native Android intent and the desktop shell opener` | The opener |
+| C8 | test | e2e | `tests/e2e/usage.e2e.ts` | `share-usage-information: the switch follows the answer and saves again` |  |
+| C9 | test | rust | `src-tauri/src/state/settings.rs` | `usage_sharing_asks_again_when_the_list_grows_and_keeps_the_old_acceptance` |  |
+| C9 | test | rust | `src-tauri/src/state/settings.rs` | `usage_sharing_answers_save_the_present_version` |  |
+| C10 | test | e2e | `tests/e2e/usage.e2e.ts` | `share-usage-information: Share saves yes and the switch shows it after a reload` |  |
+| C10 | test | e2e | `tests/e2e/usage.e2e.ts` | `share-usage-information: No, thanks saves no and the question does not return` |  |
+| C11 | test | unit | `src/routes/-components/usage-question-dialog.test.ts` | `answers go through the reading-time guard and close in one place` | The guard markup |
+| C11 | test | unit | `src/routes/-components/transfers/answer-guard.test.ts` | `a press that starts on one request does not answer the next` | The shared guard |
+| C12 | test | unit | `src/helpers/history-step.test.ts` | `an answer takes away exactly one step and leaves an earlier one` |  |
+| C12 | test | e2e | `tests/e2e/usage.e2e.ts` | `share-usage-information: Back on a phone answers no and leaves no step` |  |
+| C13 | test | rust | `src-tauri/src/state/app_state.rs` | `usage_sharing_does_not_lose_a_change_made_at_the_same_time` | The lock is held for the whole change |
+| C14 | test | e2e | `tests/e2e/usage.e2e.ts` | `share-usage-information: a failed save keeps the dialog, the message, and the focus` |  |
+| C14 | test | unit | `src/routes/-components/usage-question-dialog.test.ts` | `a failed save keeps the dialog with the operation message and the focus` | No `disabled` button while saving |
+
 ## read-the-privacy-policy
 
 [Read the privacy policy](../flows/settings/read-the-privacy-policy.md)

@@ -21,6 +21,7 @@ import {
   DropdownMenuTrigger,
 } from "~/components/ui/dropdown-menu";
 import { t } from "~/helpers/i18n";
+import { createMenuHistory } from "~/helpers/menu-history";
 import { nativeErrorKey } from "~/helpers/native-error";
 import { formatDeviceHostname } from "~/utils/device-hostname";
 import { formatBytes, formatProgress } from "~/utils/format";
@@ -443,6 +444,7 @@ function PeerActionMenuItem(props: {
   children: JSX.Element;
   disabled: boolean;
   onActivate: () => void;
+  onClose: () => void;
 }) {
   let activated = false;
   const activate = () => {
@@ -463,7 +465,10 @@ function PeerActionMenuItem(props: {
       }}
       onClick={(event) => {
         event.stopPropagation();
+        if (activated || props.disabled) return;
+        // Only the click of a screen reader arrives here first, and Kobalte does not close for it.
         activate();
+        setTimeout(props.onClose);
       }}
     >
       {props.children}
@@ -534,6 +539,20 @@ function PeerCard(props: PeerCardProps) {
   };
   const hasError = () => slots().some((s) => s.status === "error");
   const isExpanded = () => !collapsed() && (hasAny() || Boolean(props.expandedContent));
+  const menu = createMenuHistory(props.peer.device_id);
+  let expanded: HTMLDivElement | undefined;
+  const hasExpanded = createMemo(() => !collapsed() && Boolean(props.expandedContent));
+  // Only the change from no chosen file to one or more reaches this, and only when Send is
+  // not whole in view: scrollIntoView with "nearest" does nothing when it already is.
+  // Without the Send button, nothing scrolls.
+  createEffect(
+    on(hasExpanded, (now, before) => {
+      if (!now || before) return;
+      const send = expanded?.querySelector<HTMLElement>("[data-send]");
+      if (!send) return;
+      send.scrollIntoView({ behavior: "instant", block: "nearest" });
+    }),
+  );
   const identity = () => (
     <PeerIdentity
       badge={props.badge}
@@ -605,7 +624,11 @@ function PeerCard(props: PeerCardProps) {
             </Button>
           </Show>
           <Show when={hasActions() || props.actionsDisabled}>
-            <DropdownMenu placement="bottom-end">
+            <DropdownMenu
+              open={menu.open()}
+              onOpenChange={menu.onOpenChange}
+              placement="bottom-end"
+            >
               <DropdownMenuTrigger
                 as={Button}
                 variant="ghost"
@@ -617,7 +640,14 @@ function PeerCard(props: PeerCardProps) {
                   host: formatDeviceHostname(props.peer.hostname),
                 })}
                 onPointerDown={(event) => event.stopPropagation()}
-                onClick={(event) => event.stopPropagation()}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  // A screen reader sends a click without a pointer, and Kobalte opens the menu only
+                  // for the click of a finger. If it is open, a pointer has just opened it.
+                  const trigger = event.currentTarget;
+                  if (event.detail === 0 && trigger.getAttribute("aria-expanded") !== "true")
+                    trigger.dataset.pointerType = "touch";
+                }}
               >
                 <CarbonOverflowMenuVertical aria-hidden="true" />
               </DropdownMenuTrigger>
@@ -625,6 +655,7 @@ function PeerCard(props: PeerCardProps) {
                 <DropdownMenuContent class="peer-actions-menu">
                   <Show when={props.onAddFiles}>
                     <PeerActionMenuItem
+                      onClose={() => menu.onOpenChange(false)}
                       disabled={actionsUnavailable() || Boolean(props.addingDisabled)}
                       onActivate={() => act(props.onAddFiles)}
                     >
@@ -634,6 +665,7 @@ function PeerCard(props: PeerCardProps) {
                   </Show>
                   <Show when={props.onAddFolders}>
                     <PeerActionMenuItem
+                      onClose={() => menu.onOpenChange(false)}
                       disabled={actionsUnavailable() || Boolean(props.addingDisabled)}
                       onActivate={() => act(props.onAddFolders)}
                     >
@@ -643,6 +675,7 @@ function PeerCard(props: PeerCardProps) {
                   </Show>
                   <Show when={props.onAddMedia}>
                     <PeerActionMenuItem
+                      onClose={() => menu.onOpenChange(false)}
                       disabled={actionsUnavailable() || Boolean(props.addingDisabled)}
                       onActivate={() => act(props.onAddMedia)}
                     >
@@ -652,6 +685,7 @@ function PeerCard(props: PeerCardProps) {
                   </Show>
                   <Show when={props.onDisconnect}>
                     <PeerActionMenuItem
+                      onClose={() => menu.onOpenChange(false)}
                       disabled={actionsUnavailable()}
                       onActivate={() => act(props.onDisconnect)}
                     >
@@ -669,6 +703,11 @@ function PeerCard(props: PeerCardProps) {
         {props.selectionSummary}
       </div>
       <Show when={summary()?.bar}>{(bar) => <ProgressBar {...bar()} />}</Show>
+      <Show when={!collapsed() && props.expandedContent}>
+        <div ref={expanded} class="px-3.5" classList={{ "pb-2": hasAny(), "pb-3.5": !hasAny() }}>
+          {props.expandedContent}
+        </div>
+      </Show>
       <Show when={hasAny() && !collapsed()}>
         <div class="space-y-2 px-3.5 pb-3.5">
           <For each={states().map(({ id }) => id)}>
@@ -702,9 +741,6 @@ function PeerCard(props: PeerCardProps) {
             </Button>
           </Show>
         </div>
-      </Show>
-      <Show when={!collapsed() && props.expandedContent}>
-        <div class="px-3.5 pb-3.5">{props.expandedContent}</div>
       </Show>
     </div>
   );

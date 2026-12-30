@@ -15,6 +15,20 @@ const internetRegistrySource = readFileSync(
   new URL("../../../../src-tauri/src/state/internet_session.rs", import.meta.url),
   "utf8",
 );
+const sendPreviewSource = readFileSync(
+  new URL("../transfers/send-preview.tsx", import.meta.url),
+  "utf8",
+);
+const homeSource = readFileSync(new URL("../../index.tsx", import.meta.url), "utf8");
+const enLocale = JSON.parse(
+  readFileSync(new URL("../../locales/en.json", import.meta.url), "utf8"),
+) as Record<string, string>;
+const ptLocale = JSON.parse(
+  readFileSync(new URL("../../locales/pt.json", import.meta.url), "utf8"),
+) as Record<string, string>;
+const esLocale = JSON.parse(
+  readFileSync(new URL("../../locales/es.json", import.meta.url), "utf8"),
+) as Record<string, string>;
 
 describe("remote peer entry contract", () => {
   test("keeps internet actions separate from LAN discovery", () => {
@@ -98,7 +112,6 @@ describe("remote peer entry contract", () => {
     expect(entrySource).toContain("isConnected() || connecting()");
     expect(entrySource).toContain('t("internetPeerConnecting")');
     expect(entrySource).not.toContain('status={{ state: "connecting" }}');
-    expect(entrySource).toContain('current().status.state !== "invited"');
   });
 
   test("does not reserve an empty expanded area without selected files", () => {
@@ -139,7 +152,7 @@ describe("remote peer entry contract", () => {
     expect(internetRegistrySource).toContain("can_send: true");
     expect(internetCommandSource).not.toContain("internet invitation owner is receive-only");
     const [productSource] = internetCommandSource.split("\nmod tests {");
-    expect(productSource?.match(/start_ready_internet_session\(/g)?.length ?? 0).toBe(3);
+    expect(productSource?.match(/start_ready_internet_session\(/g)?.length ?? 0).toBe(2);
     expect(entrySource).toContain("pickSendItems");
     expect(entrySource).toContain("supportsFolderSelection");
     expect(entrySource).toContain("sendToInternetSession");
@@ -182,15 +195,15 @@ describe("ephemeral invitation sharing contract", () => {
     expect(entrySource).not.toContain("history.");
   });
 
-  test("shows the invitation link, protects the pairing code, and clears both", () => {
+  test("shows only the invitation link field, with no pairing code field or command", () => {
     expect(entrySource).toMatch(/remoteInvitationLabel[\s\S]*?<TextFieldInput\s+type="text"/);
     expect(entrySource).toContain("readOnly={Boolean(session())}");
-    expect(entrySource).toMatch(/pairingCodeLabel[\s\S]*?<TextFieldInput\s+type="password"/);
-    expect(entrySource).toContain('autocomplete="off"');
     expect(entrySource).toContain('setInvitation("")');
-    expect(entrySource).toContain("manual_code");
-    expect(tauriSource).toContain('invoke<InternetInviteView>("confirm_internet_pairing_code"');
-    expect(entrySource).toContain('inputmode="numeric"');
+    for (const source of [entrySource, tauriSource]) {
+      expect(source).not.toMatch(/pairing.?code|manual.?code/i);
+    }
+    expect(entrySource).not.toContain('type="password"');
+    expect(entrySource).not.toContain('inputmode="numeric"');
   });
 
   test("consumes registered deep links without logging or storing their bearer value", () => {
@@ -216,5 +229,50 @@ describe("ephemeral invitation sharing contract", () => {
     expect(entrySource).not.toContain("error={localizedError()}");
     expect(entrySource).toContain('t("invitationLinkCopied")');
     expect(entrySource).toMatch(/variant="outline"[\s\S]*?t\("cancelInvitation"\)/);
+  });
+});
+
+describe("internet Send waits for a running transfer", () => {
+  test("passes a waiting reason only while the session transfers, and not for its own send", () => {
+    // Mutation captured: dropping the reason makes Send look active while it sends nothing.
+    expect(entrySource).toMatch(
+      /disabledReason=\{\s*session\(\)\?\.status\.state === "transferring" && pendingAction\(\) !== "send"\s*\? t\("waitForCurrentTransfer"\)\s*: undefined\s*\}/,
+    );
+    // The local-network card passes no reason, so its Send keeps working during a transfer.
+    expect(homeSource).not.toContain("disabledReason");
+    expect(sendPreviewSource).toContain("disabledReason?: string");
+  });
+
+  test("shows the reason above Cancel and Send, with the secondary-text style and a live region", () => {
+    expect(sendPreviewSource).toContain('id="send-waiting-reason"');
+    expect(sendPreviewSource).toContain('aria-live="polite"');
+    expect(sendPreviewSource).toContain(
+      'aria-describedby={props.disabledReason ? "send-waiting-reason" : undefined}',
+    );
+    expect(sendPreviewSource).toMatch(
+      /<div aria-live="polite">\s*<Show when=\{props\.disabledReason\}>[\s\S]*?text-xs leading-\[18px\] text-muted-foreground[\s\S]*?data-cancel/,
+    );
+    expect(sendPreviewSource).not.toContain("CarbonCircleDash");
+  });
+
+  test("disables Send for the reason, and keeps Cancel and removal available", () => {
+    expect(sendPreviewSource).toContain("disabled={isDisabled()}");
+    expect(sendPreviewSource).toContain('data-cancel=""');
+    expect(sendPreviewSource).toContain("onClick={props.onCancel}");
+    expect(sendPreviewSource).toContain("onClick={() => props.onRemoveFile?.(file.path)}");
+  });
+
+  test("moves focus to Cancel when Send becomes disabled, and never moves it back", () => {
+    // Mutation captured: disabling the focused Send drops the focus to the page.
+    expect(sendPreviewSource).toContain("createEffect");
+    expect(sendPreviewSource).toContain("setSendFocused(true)");
+    expect(sendPreviewSource).toContain('data-cancel=""');
+    expect(sendPreviewSource).toContain(".focus({ preventScroll: true })");
+  });
+
+  test("uses the exact waiting texts in English, Portuguese, and Spanish", () => {
+    expect(enLocale.waitForCurrentTransfer).toBe("Wait for the current transfer to finish.");
+    expect(ptLocale.waitForCurrentTransfer).toBe("Espere a transferência atual terminar.");
+    expect(esLocale.waitForCurrentTransfer).toBe("Espera a que termine la transferencia actual.");
   });
 });

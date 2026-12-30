@@ -1,7 +1,5 @@
 use std::fmt;
 
-use ring::rand::{SecureRandom, SystemRandom};
-use spake2::{Ed25519Group, Identity, Password, Spake2};
 use thiserror::Error;
 use uuid::Uuid;
 
@@ -17,8 +15,6 @@ const TRANSCRIPT_DOMAIN: &[u8] = b"dukto-pairing-transcript\0";
 const INITIATOR_CONFIRMATION_LABEL: &[u8] = b"dukto/internet/v1/initiator-confirmation";
 const RESPONDER_CONFIRMATION_LABEL: &[u8] = b"dukto/internet/v1/responder-confirmation";
 const NOISE_BINDING_LABEL: &[u8] = b"dukto/internet/v1/noise-binding";
-const MANUAL_CODE_DIGITS: usize = 8;
-const MANUAL_CODE_RANGE: u32 = 100_000_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PairingRole {
@@ -29,7 +25,6 @@ pub enum PairingRole {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PairingOrigin {
     InviteLink,
-    ManualCode,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
@@ -42,14 +37,6 @@ pub enum PairingError {
     Expired,
     #[error("pairing key derivation failed")]
     KeyDerivation,
-    #[error("the manual pairing code is invalid")]
-    InvalidCode,
-    #[error("the manual pairing exchange has already finished")]
-    AlreadyFinished,
-    #[error("the peer sent an invalid pairing message")]
-    InvalidPeerMessage,
-    #[error("secure manual pairing code generation failed")]
-    Randomness,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -175,96 +162,7 @@ impl PairingOrigin {
     const fn code(self) -> u8 {
         match self {
             Self::InviteLink => 1,
-            Self::ManualCode => 2,
         }
-    }
-}
-
-#[derive(Clone, PartialEq, Eq)]
-pub struct ManualPairingCode(String);
-
-impl ManualPairingCode {
-    pub fn parse(code: impl Into<String>) -> Result<Self, PairingError> {
-        let code = code.into();
-        if code.len() != MANUAL_CODE_DIGITS
-            || !code.bytes().all(|character| character.is_ascii_digit())
-        {
-            return Err(PairingError::InvalidCode);
-        }
-        Ok(Self(code))
-    }
-
-    pub fn generate() -> Result<Self, PairingError> {
-        let random = SystemRandom::new();
-        let unbiased_limit = u32::MAX - (u32::MAX % MANUAL_CODE_RANGE);
-        loop {
-            let mut bytes = [0_u8; std::mem::size_of::<u32>()];
-            random
-                .fill(&mut bytes)
-                .map_err(|_| PairingError::Randomness)?;
-            let value = u32::from_be_bytes(bytes);
-            if value < unbiased_limit {
-                return Ok(Self(format!(
-                    "{:0width$}",
-                    value % MANUAL_CODE_RANGE,
-                    width = MANUAL_CODE_DIGITS
-                )));
-            }
-        }
-    }
-
-    pub fn expose(&self) -> &str {
-        &self.0
-    }
-}
-
-impl fmt::Debug for ManualPairingCode {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str("ManualPairingCode([REDACTED])")
-    }
-}
-
-pub struct ManualCodePairing {
-    exchange: Option<Spake2<Ed25519Group>>,
-    transcript: PairingTranscript,
-}
-
-impl ManualCodePairing {
-    pub fn start(
-        role: PairingRole,
-        code: &ManualPairingCode,
-        transcript: &PairingTranscript,
-    ) -> Result<(Self, Vec<u8>), PairingError> {
-        if transcript.origin != PairingOrigin::ManualCode {
-            return Err(PairingError::InvalidTranscript);
-        }
-        let transcript_hash = sha256(&transcript.canonical_bytes()?);
-        let initiator_identity = pairing_identity(b"initiator", &transcript_hash);
-        let responder_identity = pairing_identity(b"responder", &transcript_hash);
-        let password = Password::new(code.expose());
-        let (exchange, message) = match role {
-            PairingRole::Initiator => {
-                Spake2::<Ed25519Group>::start_a(&password, &initiator_identity, &responder_identity)
-            }
-            PairingRole::Responder => {
-                Spake2::<Ed25519Group>::start_b(&password, &initiator_identity, &responder_identity)
-            }
-        };
-        Ok((
-            Self {
-                exchange: Some(exchange),
-                transcript: transcript.clone(),
-            },
-            message,
-        ))
-    }
-
-    pub fn finish(&mut self, peer_message: &[u8]) -> Result<PairingKeys, PairingError> {
-        let exchange = self.exchange.take().ok_or(PairingError::AlreadyFinished)?;
-        let shared_secret = exchange
-            .finish(peer_message)
-            .map_err(|_| PairingError::InvalidPeerMessage)?;
-        self.transcript.derive_keys(&shared_secret)
     }
 }
 
@@ -315,23 +213,13 @@ fn append_field(output: &mut Vec<u8>, label: &[u8], value: &[u8]) {
     output.extend_from_slice(value);
 }
 
-fn pairing_identity(role: &[u8], transcript_hash: &[u8; PAIRING_KEY_BYTES]) -> Identity {
-    let mut identity = Vec::with_capacity(role.len() + transcript_hash.len() + 1);
-    identity.extend_from_slice(b"dukto-manual-pairing");
-    identity.push(0);
-    identity.extend_from_slice(role);
-    identity.extend_from_slice(transcript_hash);
-    Identity::new(&identity)
-}
-
 #[cfg(test)]
 mod tests {
     use uuid::Uuid;
 
     use super::{
-        ManualCodePairing, ManualPairingCode, PairingError, PairingKeys, PairingOrigin,
-        PairingRole, PairingTranscript, DUKTO_INTERNET_ALPN, PAIRING_KEY_BYTES,
-        PAIRING_TRANSCRIPT_VERSION,
+        PairingError, PairingKeys, PairingOrigin, PairingRole, PairingTranscript,
+        DUKTO_INTERNET_ALPN, PAIRING_KEY_BYTES, PAIRING_TRANSCRIPT_VERSION,
     };
 
     const NOW: u64 = 1_800_000_000;
@@ -349,12 +237,6 @@ mod tests {
             NOW,
         )
         .expect("valid transcript")
-    }
-
-    fn manual_transcript() -> PairingTranscript {
-        let mut transcript = transcript();
-        transcript.origin = PairingOrigin::ManualCode;
-        transcript
     }
 
     #[test]
@@ -387,10 +269,6 @@ mod tests {
             .to_owned();
 
         let mut variants = Vec::new();
-
-        let mut changed = transcript();
-        changed.origin = PairingOrigin::ManualCode;
-        variants.push(changed);
 
         let mut changed = transcript();
         changed.session_id = Uuid::new_v4().to_string();
@@ -492,111 +370,22 @@ mod tests {
     }
 
     #[test]
-    fn matching_manual_codes_complete_pake_and_confirm_the_same_keys() {
-        let code = ManualPairingCode::parse("31415926").expect("valid code");
-        let transcript = manual_transcript();
-        let (mut initiator, initiator_message) =
-            ManualCodePairing::start(PairingRole::Initiator, &code, &transcript)
-                .expect("initiator exchange");
-        let (mut responder, responder_message) =
-            ManualCodePairing::start(PairingRole::Responder, &code, &transcript)
-                .expect("responder exchange");
-
-        let initiator_keys = initiator
-            .finish(&responder_message)
-            .expect("initiator keys");
-        let responder_keys = responder
-            .finish(&initiator_message)
-            .expect("responder keys");
-
-        assert_eq!(initiator_keys, responder_keys);
+    fn link_transcript_bytes_and_derived_keys_are_pinned() {
+        let transcript = transcript();
+        assert_eq!(hex(&transcript.canonical_bytes().expect("canonical transcript")), "64756b746f2d70616972696e672d7472616e7363726970740001010000000773657373696f6e0000002430313866316633612d373733302d376132662d393264382d33313432373835323362363700000012696e69746961746f722d656e64706f696e7400000012696e69746961746f722d656e64706f696e7400000012726573706f6e6465722d656e64706f696e7400000012726573706f6e6465722d656e64706f696e740000000f696e69746961746f722d6e6f6e63650000002011111111111111111111111111111111111111111111111111111111111111110000000f726573706f6e6465722d6e6f6e636500000020222222222222222222222222222222222222222222222222222222222222222200000004616c706e0000001064756b746f2f696e7465726e65742f310000000f657870697265732d61742d756e697800000008000000006b49d32c");
+        let keys = transcript.derive_keys(&SECRET).expect("pairing keys");
         assert_eq!(
-            initiator_keys.confirmation(PairingRole::Initiator),
-            responder_keys.confirmation(PairingRole::Initiator)
+            hex(keys.confirmation(PairingRole::Initiator)),
+            "3a292478a0b4b00bb7b2d0c896454502a57984ec9d2ed8d89240e67bf62ceccd"
         );
         assert_eq!(
-            initiator_keys.noise_binding(),
-            responder_keys.noise_binding()
+            hex(keys.confirmation(PairingRole::Responder)),
+            "412da5d41a11fecec7915d468a2aa65845ed8364f224f140c3292423439b806b"
         );
-    }
-
-    #[test]
-    fn wrong_code_or_changed_transcript_cannot_confirm() {
-        let transcript = manual_transcript();
-        let correct = ManualPairingCode::parse("31415926").expect("valid code");
-        let wrong = ManualPairingCode::parse("27182818").expect("valid code");
-
-        let (mut initiator, initiator_message) =
-            ManualCodePairing::start(PairingRole::Initiator, &correct, &transcript)
-                .expect("initiator exchange");
-        let (mut responder, responder_message) =
-            ManualCodePairing::start(PairingRole::Responder, &wrong, &transcript)
-                .expect("responder exchange");
-        let initiator_keys = initiator.finish(&responder_message).expect("SPAKE2 output");
-        let responder_keys = responder.finish(&initiator_message).expect("SPAKE2 output");
-        assert_ne!(
-            initiator_keys.confirmation(PairingRole::Initiator),
-            responder_keys.confirmation(PairingRole::Initiator)
-        );
-
-        let mut changed_transcript = transcript.clone();
-        changed_transcript.expires_at_unix += 1;
-        let (mut initiator, initiator_message) =
-            ManualCodePairing::start(PairingRole::Initiator, &correct, &transcript)
-                .expect("initiator exchange");
-        let (mut responder, responder_message) =
-            ManualCodePairing::start(PairingRole::Responder, &correct, &changed_transcript)
-                .expect("responder exchange");
-        let initiator_keys = initiator.finish(&responder_message).expect("SPAKE2 output");
-        let responder_keys = responder.finish(&initiator_message).expect("SPAKE2 output");
-        assert_ne!(
-            initiator_keys.confirmation(PairingRole::Responder),
-            responder_keys.confirmation(PairingRole::Responder)
-        );
-    }
-
-    #[test]
-    fn manual_pairing_state_is_single_use_and_rejects_replay() {
-        let code = ManualPairingCode::parse("31415926").expect("valid code");
-        let transcript = manual_transcript();
-        let (mut initiator, _) =
-            ManualCodePairing::start(PairingRole::Initiator, &code, &transcript)
-                .expect("initiator exchange");
-        let (_, responder_message) =
-            ManualCodePairing::start(PairingRole::Responder, &code, &transcript)
-                .expect("responder exchange");
-
-        initiator
-            .finish(&responder_message)
-            .expect("first completion succeeds");
         assert_eq!(
-            initiator.finish(&responder_message),
-            Err(PairingError::AlreadyFinished)
+            hex(keys.noise_binding()),
+            "9c2fcc8b32742941d8809517fabec301c3ce36a0b4e41c3a6b8f6cc7d7d65bef"
         );
-    }
-
-    #[test]
-    fn public_pake_messages_do_not_reveal_the_manual_code() {
-        let code = ManualPairingCode::parse("31415926").expect("valid code");
-        let generated = ManualPairingCode::generate().expect("generated code");
-        let transcript = manual_transcript();
-        let (_, first_message) =
-            ManualCodePairing::start(PairingRole::Initiator, &code, &transcript)
-                .expect("first exchange");
-        let (_, second_message) =
-            ManualCodePairing::start(PairingRole::Initiator, &code, &transcript)
-                .expect("second exchange");
-
-        assert_ne!(first_message, second_message);
-        assert!(!first_message
-            .windows(code.expose().len())
-            .any(|window| window == code.expose().as_bytes()));
-        assert!(format!("{code:?}").contains("[REDACTED]"));
-        assert!(!format!("{code:?}").contains(code.expose()));
-        assert_eq!(generated.expose().len(), 8);
-        assert!(generated.expose().bytes().all(|byte| byte.is_ascii_digit()));
-        assert!(ManualPairingCode::parse("1234").is_err());
-        assert!(ManualPairingCode::parse("abcdefgh").is_err());
     }
 
     fn hex(bytes: &[u8]) -> String {

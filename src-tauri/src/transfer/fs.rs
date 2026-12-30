@@ -14,9 +14,27 @@ pub struct WalkItem {
     pub size: u64,
 }
 
+/// The walk went deeper than the limit. The message is unchanged.
+#[derive(Debug, thiserror::Error)]
+#[error("Directory depth exceeds {max}")]
+pub struct DirectoryTooDeep {
+    pub max: usize,
+}
+
+/// A walked path was not under the root. The message is unchanged; the
+/// source keeps the error for the usage totals.
+#[derive(Debug, thiserror::Error)]
+#[error("strip_prefix failed: {source}")]
+pub struct StripPrefixFailure {
+    #[source]
+    pub source: std::path::StripPrefixError,
+}
+
 /// Walk a directory recursively and return a flat list of items.
 /// Symlinks are skipped, except documents staged by the Android picker. Max depth is 100.
-pub fn walk_directory(root: &Path) -> Result<Vec<WalkItem>, Box<dyn std::error::Error>> {
+pub fn walk_directory(
+    root: &Path,
+) -> Result<Vec<WalkItem>, Box<dyn std::error::Error + Send + Sync>> {
     let mut items = Vec::new();
     walk_recursive(root, root, 0, &mut items)?;
     Ok(items)
@@ -27,9 +45,9 @@ fn walk_recursive(
     current: &Path,
     depth: usize,
     items: &mut Vec<WalkItem>,
-) -> Result<(), Box<dyn std::error::Error>> {
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     if depth > MAX_DEPTH {
-        return Err(format!("Directory depth exceeds {}", MAX_DEPTH).into());
+        return Err(Box::new(DirectoryTooDeep { max: MAX_DEPTH }));
     }
 
     let mut entries: Vec<_> = std::fs::read_dir(current)?.filter_map(|e| e.ok()).collect();
@@ -51,7 +69,10 @@ fn walk_recursive(
 
         let rel = path
             .strip_prefix(root)
-            .map_err(|e| format!("strip_prefix failed: {}", e))?
+            .map_err(|error| {
+                Box::new(StripPrefixFailure { source: error })
+                    as Box<dyn std::error::Error + Send + Sync>
+            })?
             .to_string_lossy()
             .replace('\\', "/");
 
