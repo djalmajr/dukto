@@ -15,6 +15,7 @@ test("the Mac App Store version can save in Downloads, its default folder", () =
   expect(settings).toContain("dirs::download_dir()");
   for (const name of [
     "app-sandbox",
+    "files.bookmarks.app-scope",
     "files.downloads.read-write",
     "files.user-selected.read-write",
   ]) {
