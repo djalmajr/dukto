@@ -1,5 +1,6 @@
-# Dukto 0.3.1
+# Dukto 0.4.0
 
+- Choose if you want to share usage information. Dukto asks once, shows everything that it would send, and sends nothing without your yes. It never sends names, files, or an identifier of the device. You can change your answer in Settings.
 - Read the QR code of an internet invitation on any screen. On many computers, its squares were too small to read.
 - See each transfer in its own box, with its files and its actions, and collapse the boxes or the whole card of a device. A received transfer has a button that opens the folder.
 - See "The other device disconnected." when the person there ends an internet connection, if that device also has this version. Before, it looked like a lost connection.
@@ -8,6 +9,12 @@
 - On a phone that does not allow notifications, go from Settings to the notification settings of the system. When you return with them allowed, the option that you tried goes on.
 - On an iPhone or iPad that does not let Dukto use the local network, the empty list says so and has a button that opens the settings. When you return with Local Network on, your devices appear.
 - On Android, read the time, the battery, and the navigation buttons when Dukto and the phone use different themes. With the System theme, Dukto also changes at once with the phone.
+- Over the internet, see why Send waits while another transfer runs. Before, it looked active and did nothing.
+- On an iPhone, iPad, or Mac in Portuguese or Spanish, read in your language why Dukto asks for the local network.
+- The 8-digit code of the internet invitation is gone, because the other person had nowhere to type it. The link and the QR code connect as before.
+- Fixed: on a phone, the Send button could stay out of view after you chose the files.
+- Fixed: on Android, Back with the menu of a device open could leave Dukto. It now closes the menu.
+- Fixed: the menu of a device did not open with a screen reader on macOS and Linux.
 - Fixed: on Android, an internet connection could stay at "Connecting…" forever, from an invitation created or opened there.
 - Fixed: on a slow mobile network, Dukto could give up on an internet connection after a few seconds and lose the invitation. It now waits up to 30 seconds for each step.
 - Fixed: an internet transfer could stop with "Connection lost" when a phone changed between mobile networks or had a weak signal. It now waits up to 90 seconds for the network to return, when both devices have this version.

@@ -16,7 +16,7 @@ describe("report-from-app.json", () => {
     expect(report).not.toBeNull();
     expect(report).toEqual({
       list: 1,
-      version: "0.3.1",
+      version: "1.2.3",
       system: "macos",
       first_of_month: true,
       found_device: true,
