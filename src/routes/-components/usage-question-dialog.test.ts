@@ -64,6 +64,13 @@ describe("usage question dialog", () => {
     expect(footer).toContain("aria-disabled={saving()}");
   });
 
+  test("a second answer waits for the first one to be saved", () => {
+    const answer = source.slice(source.indexOf("async function answer"));
+    expect(answer.indexOf("if (saving()) return;")).toBeGreaterThan(0);
+    expect(answer.indexOf("if (saving()) return;")).toBeLessThan(answer.indexOf("setSaving(true)"));
+    expect(answer.indexOf("setSaving(true)")).toBeLessThan(answer.indexOf("await setUsageSharing"));
+  });
+
   test("Back answers no through the history step", () => {
     const step = source.slice(
       source.indexOf("createHistoryStep"),

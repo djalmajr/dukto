@@ -109,7 +109,7 @@ function UsageQuestionDialog(props: UsageQuestionDialogProps) {
     },
     // The keyboard also causes a click.
     onClick: (event: MouseEvent) => {
-      if (!saving() && guard.allows(event)) void answer(enabled);
+      if (guard.allows(event)) void answer(enabled);
     },
   });
   const decline = createAnswer(false);
