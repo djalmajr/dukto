@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { trackKeyboardInset } from "./mobile-platform";
+import { hasWindowButtonsAbovePage, trackKeyboardInset } from "./mobile-platform";
 
 const globals = globalThis as Record<string, unknown>;
 const original = { document: globals.document, window: globals.window };
@@ -70,4 +70,16 @@ test("the page covers the whole screen and does not zoom into focused fields", (
 
   expect(page).toContain("viewport-fit=cover");
   expect(page).toContain("maximum-scale=1.0");
+});
+
+test("only macOS draws the buttons of the window above the page", () => {
+  const above = (platform: string) => {
+    globals.window = { __TAURI_OS_PLUGIN_INTERNALS__: { platform } };
+    return hasWindowButtonsAbovePage();
+  };
+  expect(above("macos")).toBe(true);
+  for (const other of ["windows", "linux", "android", "ios"]) expect(above(other)).toBe(false);
+  // A preview in a browser has no Tauri.
+  globals.window = {};
+  expect(hasWindowButtonsAbovePage()).toBe(false);
 });
