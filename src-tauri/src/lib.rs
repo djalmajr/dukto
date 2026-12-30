@@ -232,6 +232,10 @@ mod app_runner {
                 );
                 app.manage(app_state);
 
+                // The daily usage report runs in the background, only in
+                // a published release build, and never blocks startup.
+                crate::usage::send::start(app.handle().clone());
+
                 #[cfg(all(
                     feature = "desktop",
                     not(any(target_os = "ios", target_os = "android"))

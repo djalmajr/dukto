@@ -1,6 +1,7 @@
 //! Local-only usage totals, kept in `usage.json` in the app data folder.
 //!
-//! Nothing here is sent. A later slice reads [`UsageStore::snapshot`] and
+//! The totals themselves are sent, at most once a UTC day and only after the
+//! person accepted, by [`send`], which reads [`UsageStore::snapshot`] and
 //! subtracts what it sent with [`UsageStore::subtract_sent`]. The file holds
 //! only counts: no name, address, device, file, size, time of day, or
 //! identifier, and no log line here prints its contents.
@@ -13,6 +14,8 @@
 //! always reads the current totals, so two transfers ending together are both
 //! counted and an older write can never replace a newer one. A failed write
 //! never fails or delays a transfer; the totals stay in memory.
+
+pub mod send;
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -494,7 +497,7 @@ fn utc_day_now() -> String {
     utc_day_from_unix_secs(secs)
 }
 
-fn utc_day_from_unix_secs(secs: u64) -> String {
+pub(crate) fn utc_day_from_unix_secs(secs: u64) -> String {
     let days = (secs / 86_400) as i64;
     // Civil-from-days algorithm (Howard Hinnant), days since 1970-01-01.
     let z = days + 719_468;
