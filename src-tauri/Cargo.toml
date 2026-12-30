@@ -52,7 +52,6 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 rcgen = "0.13"
 dirs = "6"
 ring = "0.17"
-spake2 = "0.4"
 iroh = { version = "1.2", default-features = false, features = ["tls-ring"] }
 zeroize = "1"
 base64 = "0.22"

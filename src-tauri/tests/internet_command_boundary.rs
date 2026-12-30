@@ -52,7 +52,6 @@ fn internet_commands_are_reachable_through_the_tauri_ipc_boundary() {
         .invoke_handler(tauri::generate_handler![
             dukto_lib::commands::internet::cancel_internet_invite,
             dukto_lib::commands::internet::import_internet_invite,
-            dukto_lib::commands::internet::confirm_internet_pairing_code
         ])
         .build(test::mock_context(test::noop_assets()))
         .unwrap();
@@ -94,7 +93,7 @@ fn internet_commands_are_reachable_through_the_tauri_ipc_boundary() {
     let slot = RendezvousSlot::generate().unwrap();
     let invite = InternetInvite::new(
         "ipc-remote-endpoint",
-        vec!["ip:203.0.113.20:4242".to_owned()],
+        vec!["ip:127.0.0.1:1".to_owned()],
         Some(slot.expose().to_owned()),
         now_unix,
         300,
@@ -102,7 +101,8 @@ fn internet_commands_are_reachable_through_the_tauri_ipc_boundary() {
     .unwrap();
     let previous_disable_operated_services = std::env::var_os("DUKTO_DISABLE_OPERATED_SERVICES");
     std::env::set_var("DUKTO_DISABLE_OPERATED_SERVICES", "1");
-    let imported = test::get_ipc_response(
+    // The internal JSON form is no longer accepted.
+    let json_import = test::get_ipc_response(
         &webview,
         request(
             "import_internet_invite",
@@ -111,29 +111,41 @@ fn internet_commands_are_reachable_through_the_tauri_ipc_boundary() {
     );
     restore_environment(
         "DUKTO_DISABLE_OPERATED_SERVICES",
-        previous_disable_operated_services,
+        previous_disable_operated_services.clone(),
     );
-    let imported = imported
-        .unwrap()
-        .deserialize::<serde_json::Value>()
-        .unwrap();
-    assert_eq!(imported["session_id"], invite.session_id());
-    assert_eq!(imported["status"]["state"], "invited");
-
-    let invalid_code = test::get_ipc_response(
-        &webview,
-        request(
-            "confirm_internet_pairing_code",
-            json!({ "sessionId": invite.session_id(), "code": "not-a-code" }),
-        ),
-    )
-    .unwrap_err();
-    assert_eq!(invalid_code, json!("manual pairing code is invalid"));
+    assert_eq!(
+        json_import.unwrap_err(),
+        json!("internet invitation is invalid")
+    );
     assert!(app
         .state::<AppState>()
         .remote_sessions
         .view(invite.session_id())
-        .is_some());
+        .is_none());
+
+    // A deep link connects at once, and this one has no peer listening.
+    let link = format!(
+        "dukto://connect#v1.{}",
+        base64::Engine::encode(
+            &base64::engine::general_purpose::URL_SAFE_NO_PAD,
+            invite.to_canonical_json().unwrap()
+        )
+    );
+    std::env::set_var("DUKTO_DISABLE_OPERATED_SERVICES", "1");
+    let link_import = test::get_ipc_response(
+        &webview,
+        request("import_internet_invite", json!({ "invitation": link })),
+    );
+    restore_environment(
+        "DUKTO_DISABLE_OPERATED_SERVICES",
+        previous_disable_operated_services,
+    );
+    assert!(link_import.is_err());
+    assert!(app
+        .state::<AppState>()
+        .remote_sessions
+        .view(invite.session_id())
+        .is_none());
 
     drop(webview);
     drop(app);
@@ -195,7 +207,6 @@ fn send_command_transfers_verified_bytes_through_the_tauri_ipc_boundary() {
                             expires_at_unix,
                             role: InternetSessionRole::InvitationOwner,
                             secret: Zeroizing::new(session_secret),
-                            manual_code: None,
                         })
                     },
                 )
@@ -218,7 +229,6 @@ fn send_command_transfers_verified_bytes_through_the_tauri_ipc_boundary() {
                     expires_at_unix,
                     role: InternetSessionRole::InvitationJoiner,
                     secret: Zeroizing::new(session_secret),
-                    manual_code: None,
                 },
                 now_unix,
             )
