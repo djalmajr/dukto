@@ -24,6 +24,8 @@ test("one file that may reach the native side is enough to run them", () => {
     "src-tauri/README.md",
     "crates/dukto-admission/src/lib.rs",
     "services/dukto-gateway/Cargo.lock",
+    "services/dukto-usage/src/lib.rs",
+    "services/dukto-usage/Cargo.toml",
     "src/routes/locales/pt.json",
     "scripts/test-cli.mjs",
     "package.json",

@@ -227,7 +227,7 @@ export const guides: Guide[] = [
       },
       {
         title: "Usage information (optional)",
-        text: "Sharing usage information is off until you accept it. The app asks once, and you can change your answer in Settings. If you accept, Dukto sends totals at most once a day: the app version and the operating system, that the app was used in the day and in the month, whether a device was found, how many transfers were completed, canceled, or failed and the general reason, and whether they used the local network, a direct internet connection, or our relay. We use the totals to decide what to test and fix first. They never include your name, files, file names, device names, or a code that identifies your device. The service runs on Cloudflare, which processes your IP address to deliver the request and to limit repeated requests. We do not store the IP address, and the totals of everyone are added together.",
+        text: "Sharing usage information is off until you accept it. The app asks once, and you can change your answer in Settings. If you accept, Dukto sends totals at most once a day: the app version and the operating system, that the app was used in the day and in the month, whether a device was found, how many transfers were completed, canceled, or failed and the general reason, and whether they used the local network, a direct internet connection, or our relay. We use the totals to decide what to test and fix first. They never include your name, files, file names, device names, or a code that identifies your device. The service runs on our own server, which uses your IP address only to answer the request and to limit repeated requests. We do not store the IP address, and the totals of everyone are added together.",
       },
       {
         title: "Encrypted transfer",
@@ -243,7 +243,7 @@ export const guides: Guide[] = [
       },
       {
         title: "Storage, retention, and deletion",
-        text: "Settings and received files remain on your devices until you change or delete them. You can delete received files with your operating system, clear local app data, or uninstall Dukto. Internet invitations, their encrypted connection envelopes, and relay admission records are temporary and expire or are consumed; they are not a cloud copy of your files. Dukto has no developer-side account or transfer history to delete. Usage totals are deleted after 24 months. Turning the option off erases the totals that were not sent yet. Totals that were already sent cannot be deleted one by one, because nothing connects them to you. For questions about service-side connection information, contact contato@djalmajr.dev.",
+        text: "Settings and received files remain on your devices until you change or delete them. You can delete received files with your operating system, clear local app data, or uninstall Dukto. Internet invitations, their encrypted connection envelopes, and relay admission records are temporary and expire or are consumed; they are not a cloud copy of your files. Dukto has no developer-side account or transfer history to delete. Usage totals are deleted after 24 months. Backup copies can keep them for up to 7 more months. Turning the option off erases the totals that were not sent yet. Totals that were already sent cannot be deleted one by one, because nothing connects them to you. For questions about service-side connection information, contact contato@djalmajr.dev.",
       },
       {
         title: "Children",
