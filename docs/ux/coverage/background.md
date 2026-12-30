@@ -17,6 +17,8 @@ See [how to read this map](README.md).
 | C3 | gap | e2e |  |  | Hide the window and look for the device from another one. |
 | C4 | test | e2e | `tests/e2e/background.e2e.ts` | `close-the-window-and-keep-receiving: a request that arrives with the window closed waits for its return` | Opens the window with the function of the tray menu, not with the menu |
 | C5 | gap | e2e |  |  | Read the active app after closing the window. |
+| C6 | test | rust | `src-tauri/src/platform/desktop_lifecycle.rs` | `closing_the_main_window_keeps_the_app_running_in_background` | What Dukto asks macOS, not the Dock itself |
+| C6 | gap | e2e |  |  | Look at the Dock after closing and opening the window. The screen tests never enter the Dock. |
 
 ## use-the-tray-menu
 
