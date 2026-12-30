@@ -761,7 +761,7 @@ mod tests {
         serde_json::json!({
             "list": 1,
             "version": env!("CARGO_PKG_VERSION"),
-            "system": "macos",
+            "system": std::env::consts::OS,
             "first_of_month": first_of_month,
             "found_device": found_device,
             "transfers": { "completed": 1, "canceled": 0, "failed": {} },
