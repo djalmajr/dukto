@@ -91,6 +91,9 @@ describe("website localization", () => {
     expect(english.join(" ")).toContain("source IP addresses");
     expect(portuguese.join(" ")).toContain("endereços IP de origem");
     expect(spanish.join(" ")).toContain("direcciones IP de origen");
+    expect(english.join(" ")).toContain("Sharing usage information is off until you accept it");
+    expect(portuguese.join(" ")).toContain("fica desligado até você aceitar");
+    expect(spanish.join(" ")).toContain("está desactivado hasta que lo aceptes");
     for (const content of [english, portuguese, spanish]) {
       expect(content.join(" ")).not.toContain(
         "Dukto does not route or retain this information through a developer-operated server",
