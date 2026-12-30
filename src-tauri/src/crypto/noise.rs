@@ -14,6 +14,13 @@ pub struct RemoteTransferCancelled;
 #[error("Transfer cancelled")]
 pub struct TransferCancelled;
 
+/// A frame longer than the Noise maximum. The message is unchanged.
+#[derive(Debug, thiserror::Error)]
+#[error("Frame too large: {len} bytes")]
+pub struct FrameTooLarge {
+    pub len: usize,
+}
+
 /// Close a QUIC connection with a stable application marker for transfer cancellation.
 pub fn close_for_transfer_cancellation(connection: &quinn::Connection) {
     connection.close(
@@ -298,7 +305,7 @@ where
     let len = u32::from_le_bytes(len_buf) as usize;
 
     if len > MAX_MSG_LEN {
-        return Err(format!("Frame too large: {} bytes", len).into());
+        return Err(Box::new(FrameTooLarge { len }));
     }
 
     let mut buf = vec![0u8; len];

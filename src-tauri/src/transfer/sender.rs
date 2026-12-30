@@ -22,6 +22,39 @@ use crate::transfer::source::{content_source, open_source};
 // Noise max message is 65535. Keep chunks under the limit with overhead.
 const CHUNK_SIZE: usize = 32 * 1024; // 32 KB
 
+/// The selected paths held no file or folder to send. Not a transfer.
+#[derive(Debug, thiserror::Error)]
+#[error("No transferable items selected")]
+pub struct NoTransferableItems;
+
+/// A selected path could not be read. The message is unchanged; the source
+/// keeps the `io` kind for the usage totals.
+#[derive(Debug, thiserror::Error)]
+#[error("Selected transfer input could not be read: {source}")]
+pub struct InputReadError {
+    #[source]
+    pub source: std::io::Error,
+}
+
+/// The peer answered with a different packet than expected.
+#[derive(Debug, thiserror::Error)]
+#[error("Expected AcceptReject, got {got:?}")]
+pub struct ExpectedPacketError {
+    pub got: PacketType,
+}
+
+/// The peer did not confirm the transfer with a Success packet.
+#[derive(Debug, thiserror::Error)]
+#[error("Receiver did not confirm completion: {got:?}")]
+pub struct CompletionMismatch {
+    pub got: PacketType,
+}
+
+/// The receipt did not match what was sent.
+#[derive(Debug, thiserror::Error)]
+#[error("Receiver acknowledgement does not match the transfer")]
+pub struct ReceiptMismatch;
+
 /// Local cancellation, progress, and acceptance callbacks for one sender operation.
 pub struct CancellableSendCallbacks<C, F, A = fn()> {
     pub cancelled: C,
@@ -115,7 +148,7 @@ where
     // 1. Build flat item list from all inputs
     let (items, selected_items) = collect_selected_items(inputs)?;
     if items.is_empty() {
-        return Err("No transferable items selected".into());
+        return Err(Box::new(NoTransferableItems));
     }
     let item_count = items.len() as u32;
     let total_size: u64 = items.iter().map(|i| i.size).sum();
@@ -140,7 +173,7 @@ where
     let response_data = recv_encrypted(recv, noise).await?;
     let (ptype, payload) = decode_packet_header(&response_data)?;
     if ptype != PacketType::AcceptReject {
-        return Err(format!("Expected AcceptReject, got {:?}", ptype).into());
+        return Err(Box::new(ExpectedPacketError { got: ptype }));
     }
     let response: AcceptRejectResponse = serde_json::from_slice(payload)?;
     tracing::info!(
@@ -210,14 +243,14 @@ where
     let data = recv_encrypted(recv, noise).await?;
     let (ptype, payload) = decode_packet_header(&data)?;
     if ptype != PacketType::Success {
-        return Err(format!("Receiver did not confirm completion: {:?}", ptype).into());
+        return Err(Box::new(CompletionMismatch { got: ptype }));
     }
     let receipt: TransferReceipt = serde_json::from_slice(payload)?;
     if receipt.transfer_id != transfer_id
         || receipt.items_received != item_count
         || receipt.bytes_received != total_sent
     {
-        return Err("Receiver acknowledgement does not match the transfer".into());
+        return Err(Box::new(ReceiptMismatch));
     }
 
     Ok(total_sent)
@@ -386,9 +419,6 @@ fn collect_selected_items(
 fn collect_items(
     inputs: &[PathBuf],
 ) -> Result<Vec<WalkItem>, Box<dyn std::error::Error + Send + Sync>> {
-    fn wrap(e: Box<dyn std::error::Error>) -> Box<dyn std::error::Error + Send + Sync> {
-        e.to_string().into()
-    }
     let mut all_items = Vec::new();
 
     for input in inputs {
@@ -406,8 +436,9 @@ fn collect_items(
             continue;
         }
 
-        let metadata = std::fs::metadata(input)
-            .map_err(|error| format!("Selected transfer input could not be read: {error}"))?;
+        let metadata = std::fs::metadata(input).map_err(|error| {
+            Box::new(InputReadError { source: error }) as Box<dyn std::error::Error + Send + Sync>
+        })?;
 
         if metadata.is_file() {
             let name = input
@@ -422,7 +453,7 @@ fn collect_items(
                 size: metadata.len(),
             });
         } else if metadata.is_dir() {
-            let walked = walk_directory(input).map_err(wrap)?;
+            let walked = walk_directory(input)?;
             let dir_name = input
                 .file_name()
                 .and_then(|n| n.to_str())

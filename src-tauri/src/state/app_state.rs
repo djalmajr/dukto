@@ -10,6 +10,7 @@ use super::settings::{Settings, UsageSharing, USAGE_SHARING_VERSION};
 use crate::discovery::types::PeerInfo;
 use crate::internet::endpoint::InternetEndpoint;
 use crate::transfer::cancellation::TransferRegistry;
+use crate::usage::UsageStore;
 
 /// Info about an active or completed transfer.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -30,6 +31,7 @@ pub struct AppState {
     pub remote_sessions: Arc<RemoteSessionRegistry>,
     pub internet_secret_key: SecretKey,
     pub internet_endpoint: tokio::sync::OnceCell<InternetEndpoint>,
+    pub usage: Arc<UsageStore>,
 }
 
 impl AppState {
@@ -43,6 +45,10 @@ impl AppState {
         {
             device.display_name = display_name.to_string();
         }
+        let usage = UsageStore::load(
+            &data_dir,
+            settings.usage_sharing_for(USAGE_SHARING_VERSION).enabled,
+        );
         Self {
             device: Mutex::new(device),
             peers: DashMap::new(),
@@ -55,7 +61,14 @@ impl AppState {
             remote_sessions: Arc::new(RemoteSessionRegistry::default()),
             internet_secret_key: SecretKey::generate(),
             internet_endpoint: tokio::sync::OnceCell::new(),
+            usage,
         }
+    }
+
+    /// A device other than this one was found. The store counts it only
+    /// while sharing is on.
+    pub fn record_found_device(&self) {
+        self.usage.record_found_device();
     }
 
     pub fn get_settings(&self) -> Settings {
@@ -114,13 +127,50 @@ impl AppState {
     /// between reading and writing cannot be lost. A failed save keeps the
     /// settings already in memory, so the answer is not shown as given until
     /// the file holds it.
+    ///
+    /// Turning it off erases the totals first and saves the answer second.
+    /// A crash between the two leaves the settings still on with no file,
+    /// which can only undercount; the other order could leave totals of a
+    /// person who said no for a later "yes" to pick up. A failed erase is
+    /// an error of the change and the answer stays on, so the switch never
+    /// says "off" with totals still on disk. A failed save after the erase
+    /// also leaves the answer on, so counting resumes from zero instead of
+    /// staying paused until the next start.
     pub fn set_usage_sharing(&self, enabled: bool) -> Result<UsageSharing, String> {
         let mut settings = self.settings.lock().unwrap();
+        // After a failed "no", counting goes on only for a person who said yes before.
+        let was_enabled = settings.usage_sharing_for(USAGE_SHARING_VERSION).enabled;
+        if !enabled {
+            self.usage.pause();
+            if let Err(error) = self.usage.erase_file() {
+                if was_enabled {
+                    self.usage.resume();
+                }
+                return Err(error.to_string());
+            }
+            self.usage.clear();
+        }
         let mut next = settings.clone();
         next.answer_usage_sharing(enabled, USAGE_SHARING_VERSION);
-        next.save(&self.data_dir)
-            .map_err(|error| error.to_string())?;
+        if let Err(error) = next.save(&self.data_dir) {
+            if !enabled && was_enabled {
+                self.usage.resume();
+            }
+            return Err(error.to_string());
+        }
         *settings = next;
+        if enabled {
+            self.usage.activate();
+            // A device found before the "yes" counts at once.
+            let own_id = self.get_device().device_id;
+            if self
+                .peers
+                .iter()
+                .any(|peer| peer.value().device_id != own_id)
+            {
+                self.record_found_device();
+            }
+        }
         Ok(settings.usage_sharing_for(USAGE_SHARING_VERSION))
     }
 
@@ -130,6 +180,9 @@ impl AppState {
             settings.usage_answered_version = 0;
             settings.usage_accepted_version = 0;
         });
+        self.usage.pause();
+        let _ = self.usage.erase_file();
+        self.usage.clear();
     }
 
     pub fn set_language(&self, language: String) -> Result<(), String> {
@@ -146,7 +199,8 @@ impl AppState {
 
     /// Insert or update a peer from discovery.
     pub fn upsert_peer(&self, mut peer: PeerInfo) {
-        match self.peers.entry(peer.device_id.clone()) {
+        let device_id = peer.device_id.clone();
+        match self.peers.entry(device_id.clone()) {
             dashmap::mapref::entry::Entry::Occupied(mut entry) => {
                 for address in &entry.get().addresses {
                     if !peer.addresses.contains(address) {
@@ -158,6 +212,9 @@ impl AppState {
             dashmap::mapref::entry::Entry::Vacant(entry) => {
                 entry.insert(peer);
             }
+        }
+        if device_id != self.get_device().device_id {
+            self.record_found_device();
         }
     }
 
@@ -419,6 +476,114 @@ mod tests {
         assert_eq!(loaded.usage_answered_version, 1);
         assert!(loaded.usage_accepted_version == 0 || loaded.usage_accepted_version == 1);
         assert_eq!(state.get_settings().destination_dir, "/concurrent/3");
+    }
+
+    #[test]
+    fn turning_usage_off_erases_the_totals_and_a_turn_back_starts_from_zero() {
+        let state = make_state();
+        state.set_usage_sharing(true).unwrap();
+        state.usage.record_completed();
+        state.usage.flush().unwrap();
+        assert_eq!(state.usage.snapshot().totals.transfers.completed, 1);
+        assert!(state.data_dir.join("usage.json").exists());
+
+        state.set_usage_sharing(false).unwrap();
+        assert_eq!(
+            state.usage.snapshot(),
+            crate::usage::UsageSnapshot::default()
+        );
+        assert!(!state.data_dir.join("usage.json").exists());
+
+        state.set_usage_sharing(true).unwrap();
+        assert_eq!(
+            state.usage.snapshot(),
+            crate::usage::UsageSnapshot::default()
+        );
+    }
+
+    #[test]
+    fn a_failed_erase_keeps_the_answer_on() {
+        let state = make_state();
+        state.set_usage_sharing(true).unwrap();
+        // A folder in the way makes the erase fail on every system.
+        std::fs::create_dir(state.data_dir.join("usage.json")).unwrap();
+        assert!(state.set_usage_sharing(false).is_err());
+        assert_eq!(
+            state.usage_sharing(),
+            UsageSharing {
+                ask: false,
+                enabled: true
+            }
+        );
+        assert_eq!(Settings::load(&state.data_dir).usage_accepted_version, 1);
+    }
+
+    #[test]
+    fn a_failed_save_after_the_erase_resumes_counting_from_zero() {
+        let state = make_state();
+        state.set_usage_sharing(true).unwrap();
+        state.usage.record_completed();
+        state.usage.flush().unwrap();
+        assert_eq!(state.usage.snapshot().totals.transfers.completed, 1);
+        // A folder in the way makes the settings save fail on every system.
+        std::fs::create_dir(state.data_dir.join("settings.json.tmp")).unwrap();
+        assert!(state.set_usage_sharing(false).is_err());
+        assert!(state.usage_sharing().enabled);
+        // The totals were erased and the answer stayed "yes": counting
+        // goes on, from zero.
+        state.usage.record_completed();
+        assert_eq!(state.usage.snapshot().totals.transfers.completed, 1);
+        std::fs::remove_dir(state.data_dir.join("settings.json.tmp")).ok();
+    }
+
+    #[test]
+    fn a_first_no_that_fails_to_save_never_starts_the_counting() {
+        // The settings cannot be saved, and then the totals cannot be erased.
+        for in_the_way in ["settings.json.tmp", "usage.json"] {
+            let state = make_state();
+            std::fs::create_dir_all(state.data_dir.join(in_the_way)).unwrap();
+            assert!(state.set_usage_sharing(false).is_err());
+            assert!(!state.usage_sharing().enabled);
+            state.usage.record_completed();
+            assert_eq!(
+                state.usage.snapshot(),
+                crate::usage::UsageSnapshot::default()
+            );
+        }
+    }
+
+    #[test]
+    fn enabling_with_a_device_already_listed_counts_it_at_once() {
+        let state = make_state();
+        state.upsert_peer(make_peer("peer-1", "Alice"));
+        assert_eq!(
+            state.usage.snapshot(),
+            crate::usage::UsageSnapshot::default()
+        );
+        state.set_usage_sharing(true).unwrap();
+        assert!(state.usage.snapshot().totals.found_device);
+    }
+
+    #[test]
+    fn discovery_counts_only_other_devices_and_only_while_enabled() {
+        let state = make_state();
+        state.upsert_peer(make_peer("peer-1", "Alice"));
+        assert_eq!(
+            state.usage.snapshot(),
+            crate::usage::UsageSnapshot::default()
+        );
+
+        // Enabling counts the device already listed, not the next one.
+        state.set_usage_sharing(true).unwrap();
+        assert!(state.usage.snapshot().totals.found_device);
+    }
+
+    #[test]
+    fn this_devices_own_announcement_is_not_a_found_device() {
+        let state = make_state();
+        state.set_usage_sharing(true).unwrap();
+        state.upsert_peer(make_peer("test-id", "Me"));
+        assert!(!state.usage.snapshot().totals.found_device);
     }
 
     #[test]

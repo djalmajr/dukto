@@ -29,6 +29,7 @@ use crate::transfer::receiver::is_transfer_rejected;
 use crate::transfer::sender::{send_transfer_with_cancellation, CancellableSendCallbacks};
 use crate::transfer::server::TransferServer;
 use crate::transfer::silence::SilenceWatch;
+use crate::usage::{classify_send_error, UsageRoute};
 
 const INVITE_TTL_SECS: u64 = 5 * 60;
 /// Connections of devices that did not prove yet that they have an invitation.
@@ -446,6 +447,7 @@ fn start_ready_internet_session<R: tauri::Runtime>(
     registry: Arc<RemoteSessionRegistry>,
     ready: InternetInviteView,
 ) {
+    app_handle.state::<AppState>().record_found_device();
     monitor_internet_session(app_handle.clone(), Arc::clone(&registry), ready.clone());
     tauri::async_runtime::spawn(async move {
         if let Err(error) = receive_ready_internet_session(app_handle, registry, ready).await {
@@ -731,6 +733,8 @@ pub async fn send_to_internet_session<R: tauri::Runtime>(
             }
         };
 
+    // A connection was got: count its route once, whatever the transfer ends as.
+    state.usage.record_route(UsageRoute::from(route));
     let transferring = with_status(&ready, RemoteSessionStatus::Transferring { route });
     let _ = app_handle.emit("internet:session-updated", &transferring);
     let _ = app_handle.emit(
@@ -751,6 +755,7 @@ pub async fn send_to_internet_session<R: tauri::Runtime>(
     let sender = state.get_device();
     let transfer_registry = Arc::clone(&state.transfer_registry);
     let remote_sessions = Arc::clone(&state.remote_sessions);
+    let usage = state.usage.clone();
     let handle = app_handle.clone();
     let tid = transfer_id.clone();
     tauri::async_runtime::spawn(async move {
@@ -782,6 +787,15 @@ pub async fn send_to_internet_session<R: tauri::Runtime>(
             },
         )
         .await;
+        // Count before the cancelled early return below, which skips emitting.
+        match &result {
+            Ok(_) => usage.record_completed(),
+            Err(error) => {
+                if let Some(outcome) = classify_send_error(error.as_ref(), control.is_cancelled()) {
+                    usage.record_outcome(outcome);
+                }
+            }
+        }
         drop(silence);
 
         transfer_registry.remove(&tid, &control).await;
