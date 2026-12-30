@@ -1779,21 +1779,26 @@ mod tests {
         for (shared, accepted) in [(false, true), (true, true), (true, false)] {
             let state = devices.app.state::<AppState>();
             state.set_usage_sharing(shared).unwrap();
-            // From the second sending on, each device waits for the other to start it.
-            let (started, incoming) = tokio::join!(
-                send_to_internet_session(
-                    devices.app.handle().clone(),
-                    devices.app.state::<AppState>(),
-                    devices.joiner_ready.session_id.clone(),
-                    vec![file.to_string_lossy().into_owned()],
-                ),
-                established.next_incoming_transfer_parts()
-            );
-            started.unwrap();
-            let (_channel, mut send, mut receive, mut noise) = incoming.unwrap();
             let received = devices.root.join("received");
-            let result =
-                receive_transfer(&mut send, &mut receive, &mut noise, &received, accepted).await;
+            // From the second sending on, each device waits for the other to start it. If one of
+            // them fails, the other waits for ever, so the whole exchange has a limit.
+            let exchange = async {
+                let (started, incoming) = tokio::join!(
+                    send_to_internet_session(
+                        devices.app.handle().clone(),
+                        devices.app.state::<AppState>(),
+                        devices.joiner_ready.session_id.clone(),
+                        vec![file.to_string_lossy().into_owned()],
+                    ),
+                    established.next_incoming_transfer_parts()
+                );
+                started.unwrap();
+                let (_channel, mut send, mut receive, mut noise) = incoming.unwrap();
+                receive_transfer(&mut send, &mut receive, &mut noise, &received, accepted).await
+            };
+            let result = tokio::time::timeout(Duration::from_secs(20), exchange)
+                .await
+                .expect("the sending should start and end");
             assert_eq!(result.is_ok(), accepted);
             assert_eq!(devices.next_state().await, "transferring");
             assert_eq!(devices.next_state().await, "ready");
