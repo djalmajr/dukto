@@ -192,6 +192,7 @@ describe("buildRows", () => {
   test("keeps every dimension in its own row and skips zero counts", () => {
     const rows = buildRows(validReport(), "2026-12-29");
     expect(rows).toEqual([
+      { day: "2026-12-29", name: "system", value: "macos", count: 1 },
       { day: "2026-12-29", name: "day_use", value: "all", count: 1 },
       { day: "2026-12-29", name: "month_use", value: "all", count: 1 },
       { day: "2026-12-29", name: "found_device", value: "yes", count: 1 },
@@ -225,6 +226,7 @@ describe("buildRows", () => {
     report.routes = { local: 0, direct: 0, relay: 0 };
     const rows = buildRows(report, "2026-12-29");
     expect(rows).toEqual([
+      { day: "2026-12-29", name: "system", value: "macos", count: 1 },
       { day: "2026-12-29", name: "day_use", value: "all", count: 1 },
       { day: "2026-12-29", name: "month_use", value: "all", count: 1 },
       { day: "2026-12-29", name: "found_device", value: "yes", count: 1 },

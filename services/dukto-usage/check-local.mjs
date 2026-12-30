@@ -151,6 +151,7 @@ async function main() {
       { day, name: "month_use", value: "all", count: 1 },
       { day, name: "route", value: "direct", count: 1 },
       { day, name: "route", value: "local", count: 3 },
+      { day, name: "system", value: "macos", count: 1 },
       { day, name: "transfers", value: "canceled", count: 1 },
       { day, name: "transfers", value: "completed", count: 3 },
       { day, name: "version", value: "0.4.0", count: 1 },

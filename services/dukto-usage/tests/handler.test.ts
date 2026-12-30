@@ -86,11 +86,38 @@ describe("routing and methods", () => {
       { day: "2026-12-29", name: "month_use", value: "all", count: 1 },
       { day: "2026-12-29", name: "route", value: "direct", count: 1 },
       { day: "2026-12-29", name: "route", value: "local", count: 3 },
+      { day: "2026-12-29", name: "system", value: "macos", count: 1 },
       { day: "2026-12-29", name: "transfers", value: "canceled", count: 1 },
       { day: "2026-12-29", name: "transfers", value: "completed", count: 3 },
       { day: "2026-12-29", name: "version", value: "0.4.0", count: 1 },
     ]);
     db.close();
+  });
+
+  test("every field of a report changes what is written", async () => {
+    const written = async (body: unknown) => {
+      const { env, db } = await setup();
+      expect((await handleRequest(request({}, body), env, NOW)).status).toBe(204);
+      const rows = JSON.stringify(await readAll(db));
+      db.close();
+      return rows;
+    };
+    const { transfers, routes } = VALID_BODY;
+    const changes = [
+      { version: "0.4.1" },
+      ...["windows", "linux", "android", "ios"].map((system) => ({ system })),
+      { first_of_month: false },
+      { found_device: false },
+      { transfers: { ...transfers, completed: 4 } },
+      { transfers: { ...transfers, canceled: 2 } },
+      { transfers: { ...transfers, failed: { timeout: 1 } } },
+      { routes: { ...routes, local: 4 } },
+      { routes: { ...routes, direct: 2 } },
+      { routes: { ...routes, relay: 1 } },
+    ];
+    const results = [await written(VALID_BODY)];
+    for (const change of changes) results.push(await written({ ...VALID_BODY, ...change }));
+    expect(new Set(results).size).toBe(changes.length + 1);
   });
 
   test("any other path gives 404", async () => {

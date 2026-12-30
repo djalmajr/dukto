@@ -132,7 +132,10 @@ export function validateReport(value: unknown): DailyReport | null {
  * cap atomically; see db.ts. Rows whose count is 0 are not produced.
  */
 export function buildRows(report: DailyReport, day: string): UsageRow[] {
-  const rows: UsageRow[] = [{ day, name: "day_use", value: "all", count: 1 }];
+  const rows: UsageRow[] = [
+    { day, name: "system", value: report.system, count: 1 },
+    { day, name: "day_use", value: "all", count: 1 },
+  ];
   if (report.first_of_month) {
     rows.push({ day, name: "month_use", value: "all", count: 1 });
   }

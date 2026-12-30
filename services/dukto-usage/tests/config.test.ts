@@ -56,8 +56,8 @@ describe("wrangler.jsonc", () => {
     expect(ratelimits).toHaveLength(1);
     expect(ratelimits[0].name).toBe("RATE_LIMITER");
     const { limit, period } = ratelimits[0].simple as { limit: number; period: number };
-    // version, day_use, month_use, found_device, 2 transfers, 9 failures, and 3 routes.
-    const rowsOfLargestReport = 18;
+    // version, system, day_use, month_use, found_device, 2 transfers, 9 failures, and 3 routes.
+    const rowsOfLargestReport = 19;
     expect(((limit * 86400) / period) * rowsOfLargestReport).toBeLessThanOrEqual(100_000);
     expect(limit).toBeGreaterThan(0);
   });
