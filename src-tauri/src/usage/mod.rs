@@ -237,9 +237,28 @@ impl UsageStore {
         });
     }
 
-    /// Count the end of an outgoing transfer. `None` outcomes (nothing
-    /// selected) count nothing.
-    pub fn record_outcome(&self, outcome: TransferOutcome) {
+    /// Count the end of an outgoing transfer, and its `route` if it got a
+    /// connection. A sending with nothing to send counts neither.
+    pub fn record_sending(
+        &self,
+        route: Option<UsageRoute>,
+        result: &Result<u64, Box<dyn Error + Send + Sync>>,
+        locally_cancelled: bool,
+    ) {
+        let outcome = match result {
+            Ok(_) => TransferOutcome::Completed,
+            Err(error) => match classify_send_error(error.as_ref(), locally_cancelled) {
+                Some(outcome) => outcome,
+                None => return,
+            },
+        };
+        if let Some(route) = route {
+            self.record_route(route);
+        }
+        self.record_outcome(outcome);
+    }
+
+    fn record_outcome(&self, outcome: TransferOutcome) {
         match outcome {
             TransferOutcome::Completed => self.record_completed(),
             TransferOutcome::Canceled => self.record_canceled(),
@@ -557,6 +576,7 @@ pub fn classify_send_error(
         if error.is::<snow::Error>()
             || error.is::<serde_json::Error>()
             || error.is::<crate::crypto::noise::FrameTooLarge>()
+            || error.is::<crate::protocol::framing::InvalidPacketHeader>()
             || error.is::<crate::transfer::sender::ExpectedPacketError>()
             || error.is::<crate::transfer::sender::CompletionMismatch>()
             || error.is::<crate::transfer::sender::ReceiptMismatch>()
@@ -1003,8 +1023,29 @@ mod tests {
 
     #[test]
     fn nothing_selected_counts_nothing() {
-        let error = crate::transfer::sender::NoTransferableItems;
-        assert_eq!(classify_send_error(&error, false), None);
+        let dir = temp_dir("nothing");
+        let store = enabled_store(&dir);
+        let error = Box::new(crate::transfer::sender::NoTransferableItems);
+        store.record_sending(Some(UsageRoute::Local), &Err(error), false);
+        assert_eq!(store.snapshot(), UsageSnapshot::default());
+        store.record_sending(Some(UsageRoute::Local), &Err("lost".into()), false);
+        assert_eq!(store.snapshot().totals.routes.local, 1);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_packet_without_a_known_type_is_invalid_data() {
+        for (packet, message) in [
+            (&[][..], "Empty packet"),
+            (&[255], "Unknown packet type: 255"),
+        ] {
+            let error = crate::protocol::framing::decode_packet_header(packet).unwrap_err();
+            assert_eq!(error.to_string(), message);
+            assert_eq!(
+                classify_send_error(&error, false),
+                Some(TransferOutcome::Failed(FailureReason::InvalidData))
+            );
+        }
     }
 
     #[tokio::test]

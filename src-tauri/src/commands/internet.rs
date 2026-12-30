@@ -29,7 +29,7 @@ use crate::transfer::receiver::is_transfer_rejected;
 use crate::transfer::sender::{send_transfer_with_cancellation, CancellableSendCallbacks};
 use crate::transfer::server::TransferServer;
 use crate::transfer::silence::SilenceWatch;
-use crate::usage::{classify_send_error, UsageRoute};
+use crate::usage::UsageRoute;
 
 const INVITE_TTL_SECS: u64 = 5 * 60;
 /// Connections of devices that did not prove yet that they have an invitation.
@@ -733,8 +733,6 @@ pub async fn send_to_internet_session<R: tauri::Runtime>(
             }
         };
 
-    // A connection was got: count its route once, whatever the transfer ends as.
-    state.usage.record_route(UsageRoute::from(route));
     let transferring = with_status(&ready, RemoteSessionStatus::Transferring { route });
     let _ = app_handle.emit("internet:session-updated", &transferring);
     let _ = app_handle.emit(
@@ -788,14 +786,11 @@ pub async fn send_to_internet_session<R: tauri::Runtime>(
         )
         .await;
         // Count before the cancelled early return below, which skips emitting.
-        match &result {
-            Ok(_) => usage.record_completed(),
-            Err(error) => {
-                if let Some(outcome) = classify_send_error(error.as_ref(), control.is_cancelled()) {
-                    usage.record_outcome(outcome);
-                }
-            }
-        }
+        usage.record_sending(
+            Some(UsageRoute::from(route)),
+            &result,
+            control.is_cancelled(),
+        );
         drop(silence);
 
         transfer_registry.remove(&tid, &control).await;
@@ -1784,16 +1779,18 @@ mod tests {
         for (shared, accepted) in [(false, true), (true, true), (true, false)] {
             let state = devices.app.state::<AppState>();
             state.set_usage_sharing(shared).unwrap();
-            send_to_internet_session(
-                devices.app.handle().clone(),
-                devices.app.state::<AppState>(),
-                devices.joiner_ready.session_id.clone(),
-                vec![file.to_string_lossy().into_owned()],
-            )
-            .await
-            .unwrap();
-            let (_channel, mut send, mut receive, mut noise) =
-                established.next_incoming_transfer_parts().await.unwrap();
+            // From the second sending on, each device waits for the other to start it.
+            let (started, incoming) = tokio::join!(
+                send_to_internet_session(
+                    devices.app.handle().clone(),
+                    devices.app.state::<AppState>(),
+                    devices.joiner_ready.session_id.clone(),
+                    vec![file.to_string_lossy().into_owned()],
+                ),
+                established.next_incoming_transfer_parts()
+            );
+            started.unwrap();
+            let (_channel, mut send, mut receive, mut noise) = incoming.unwrap();
             let received = devices.root.join("received");
             let result =
                 receive_transfer(&mut send, &mut receive, &mut noise, &received, accepted).await;

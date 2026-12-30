@@ -22,7 +22,7 @@ use crate::transfer::quic::create_endpoint;
 use crate::transfer::sender::{send_transfer_with_cancellation, CancellableSendCallbacks};
 use crate::transfer::server::TransferServer;
 use crate::transfer::silence::SilenceWatch;
-use crate::usage::{classify_send_error, FailureReason, UsageRoute};
+use crate::usage::{FailureReason, UsageRoute};
 
 #[tauri::command]
 pub fn get_device_info(state: State<'_, AppState>) -> DeviceIdentity {
@@ -723,8 +723,7 @@ pub async fn send_to_peer(
 
     let tid = transfer_id.clone();
     let handle = app_handle.clone();
-    let usage_in = state.usage.clone();
-    let usage_out = state.usage.clone();
+    let usage = state.usage.clone();
 
     tracing::info!(
         transfer_id = %transfer_id,
@@ -736,6 +735,7 @@ pub async fn send_to_peer(
 
     // Each outgoing transfer owns its endpoint and cancellation control.
     tauri::async_runtime::spawn(async move {
+        let route = std::sync::OnceLock::new();
         let result = async {
             let endpoint = create_endpoint("0.0.0.0:0".parse().unwrap())
                 .map_err(|e| message_only(format!("Endpoint creation failed: {}", e)))?;
@@ -745,7 +745,7 @@ pub async fn send_to_peer(
                 result = async {
                     let (selected_addr, (conn, send, recv, noise)) =
                         connect_to_peer_candidates(&endpoint, &socket_addrs).await?;
-                    usage_in.record_route(UsageRoute::Local);
+                    route.set(UsageRoute::Local).ok();
                     if !control.attach_connection(conn.clone()).await {
                         return Err(message_only("Transfer cancelled"));
                     }
@@ -810,14 +810,7 @@ pub async fn send_to_peer(
         }
         .await;
         // Count before the cancelled early return below, which skips emitting.
-        match &result {
-            Ok(_) => usage_out.record_completed(),
-            Err(error) => {
-                if let Some(outcome) = classify_send_error(error.as_ref(), control.is_cancelled()) {
-                    usage_out.record_outcome(outcome);
-                }
-            }
-        }
+        usage.record_sending(route.get().copied(), &result, control.is_cancelled());
         registry.remove(&tid, &control).await;
         control.close_connection().await;
 
