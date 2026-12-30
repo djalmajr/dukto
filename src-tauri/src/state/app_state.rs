@@ -134,10 +134,10 @@ impl AppState {
     }
 
     /// Put back the value the last day sent had before an attempt saved
-    /// today. Returns false when the save fails: the day is then lost,
-    /// which is accepted over sending the day twice.
-    pub fn restore_usage_last_sent_day(&self, previous: Option<String>) -> bool {
-        self.save_usage_last_sent_day(previous)
+    /// today. If the save fails, the day is lost, which is accepted over
+    /// sending the day twice.
+    pub fn restore_usage_last_sent_day(&self, previous: Option<String>) {
+        self.save_usage_last_sent_day(previous);
     }
 
     fn save_usage_last_sent_day(&self, day: Option<String>) -> bool {

@@ -69,7 +69,7 @@ pub fn system_name(os: &str) -> Option<&'static str> {
 pub fn is_first_of_month(last_sent_day: Option<&str>, today: &str) -> bool {
     match last_sent_day {
         None => true,
-        Some(day) => !(day.len() >= 7 && today.len() >= 7 && &day[..7] == &today[..7]),
+        Some(day) => day.get(..7) != today.get(..7),
     }
 }
 
@@ -318,9 +318,7 @@ impl UsageSender {
         if outcome == Outcome::Retry {
             // Put the previous value back and keep the totals. If this
             // save fails, the day is lost: accepted.
-            if !state.restore_usage_last_sent_day(previous) {
-                tracing::debug!("Could not restore the usage last-sent day");
-            }
+            state.restore_usage_last_sent_day(previous);
             return AttemptOutcome::Retry;
         }
         // No consent check after the request: the day is already saved,
@@ -456,7 +454,9 @@ mod tests {
         assert!(!is_first_of_month(Some("2026-12-01"), "2026-12-29"));
         assert!(is_first_of_month(Some("2026-11-30"), "2026-12-29"));
         assert!(is_first_of_month(Some("2025-12-29"), "2026-12-29"));
-        assert!(is_first_of_month(Some("bad"), "2026-12-29"));
+        for damaged in ["bad", "éééé"] {
+            assert!(is_first_of_month(Some(damaged), "2026-12-29"));
+        }
     }
 
     #[test]
@@ -630,8 +630,12 @@ mod tests {
                 if !spec.hang.is_zero() {
                     tokio::time::sleep(spec.hang).await;
                 }
+                let location = match spec.status {
+                    300..=399 => "Location: /elsewhere\r\n",
+                    _ => "",
+                };
                 let response = format!(
-                    "HTTP/1.1 {} {}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                    "HTTP/1.1 {} {}\r\n{location}Content-Length: 0\r\nConnection: close\r\n\r\n",
                     spec.status,
                     reason_phrase(spec.status)
                 );
@@ -646,7 +650,7 @@ mod tests {
         match status {
             200 => "OK",
             204 => "No Content",
-            302 => "Found",
+            307 => "Temporary Redirect",
             400 => "Bad Request",
             404 => "Not Found",
             405 => "Method Not Allowed",
@@ -733,7 +737,7 @@ mod tests {
             platform: "macos".into(),
         };
         let state = Arc::new(AppState::new(device, dir.clone()));
-        let client = build_client(Duration::from_secs(1), Duration::from_millis(200)).unwrap();
+        let client = build_client(Duration::from_secs(1), Duration::from_secs(2)).unwrap();
         Harness {
             state,
             sender: UsageSender::new(url, client),
@@ -865,11 +869,14 @@ mod tests {
         let harness = harness(&format!("http://{address}/v1/daily"));
         enable(&harness);
         count_one(&harness);
-        assert!(harness.state.record_usage_sent_day("2026-12-29"));
-        assert_eq!(
-            harness.sender.attempt(&harness.state, NOW).await,
-            AttemptOutcome::AlreadySentToday
-        );
+        // The second one is a clock that went back after a report.
+        for sent in ["2026-12-29", "2026-12-30"] {
+            assert!(harness.state.record_usage_sent_day(sent));
+            assert_eq!(
+                harness.sender.attempt(&harness.state, NOW).await,
+                AttemptOutcome::AlreadySentToday
+            );
+        }
         assert!(requests.lock().unwrap().is_empty());
         assert_eq!(harness.state.usage.snapshot().totals.transfers.completed, 1);
         server.abort();
@@ -1039,7 +1046,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_redirect_is_not_followed_and_counts_as_final() {
-        let (address, requests, server) = serve(1, Arc::new(|_, _| reply(302))).await;
+        let (address, requests, server) = serve(2, Arc::new(|_, _| reply(307))).await;
         let harness = harness(&format!("http://{address}/v1/daily"));
         enable(&harness);
         count_one(&harness);
@@ -1047,12 +1054,13 @@ mod tests {
             harness.sender.attempt(&harness.state, NOW).await,
             AttemptOutcome::Accepted
         );
-        server.await.unwrap();
+        // A 307 sends the same body again, to any address that the answer names.
         assert_eq!(requests.lock().unwrap().len(), 1);
         assert_eq!(
             harness.state.usage.snapshot(),
             crate::usage::UsageSnapshot::default()
         );
+        server.abort();
         std::fs::remove_dir_all(&harness.dir).ok();
     }
 
