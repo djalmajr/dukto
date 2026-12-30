@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 
 use super::device::DeviceIdentity;
 use super::internet_session::RemoteSessionRegistry;
-use super::settings::Settings;
+use super::settings::{Settings, UsageSharing, USAGE_SHARING_VERSION};
 use crate::discovery::types::PeerInfo;
 use crate::internet::endpoint::InternetEndpoint;
 use crate::transfer::cancellation::TransferRegistry;
@@ -103,6 +103,33 @@ impl AppState {
     pub fn set_run_in_background(&self, enabled: bool) -> Result<(), String> {
         self.update_settings(|settings| settings.run_in_background = enabled)
             .map_err(|error| error.to_string())
+    }
+
+    pub fn usage_sharing(&self) -> UsageSharing {
+        self.get_settings().usage_sharing_for(USAGE_SHARING_VERSION)
+    }
+
+    /// Saves an answer for the present list version and returns what it saved.
+    /// The lock is held for the whole change, so a change of another setting
+    /// between reading and writing cannot be lost. A failed save keeps the
+    /// settings already in memory, so the answer is not shown as given until
+    /// the file holds it.
+    pub fn set_usage_sharing(&self, enabled: bool) -> Result<UsageSharing, String> {
+        let mut settings = self.settings.lock().unwrap();
+        let mut next = settings.clone();
+        next.answer_usage_sharing(enabled, USAGE_SHARING_VERSION);
+        next.save(&self.data_dir)
+            .map_err(|error| error.to_string())?;
+        *settings = next;
+        Ok(settings.usage_sharing_for(USAGE_SHARING_VERSION))
+    }
+
+    #[cfg(feature = "e2e")]
+    pub fn reset_usage_sharing_for_e2e(&self) {
+        let _ = self.update_settings(|settings| {
+            settings.usage_answered_version = 0;
+            settings.usage_accepted_version = 0;
+        });
     }
 
     pub fn set_language(&self, language: String) -> Result<(), String> {
@@ -306,6 +333,92 @@ mod tests {
             assert_eq!(state.get_settings().run_in_background, enabled);
             assert_eq!(Settings::load(&state.data_dir).run_in_background, enabled);
         }
+    }
+
+    #[test]
+    fn usage_sharing_answers_persist_and_roundtrip() {
+        let state = make_state();
+        assert_eq!(
+            state.usage_sharing(),
+            UsageSharing {
+                ask: true,
+                enabled: false
+            }
+        );
+        assert_eq!(
+            state.set_usage_sharing(true).unwrap(),
+            UsageSharing {
+                ask: false,
+                enabled: true
+            }
+        );
+        assert_eq!(
+            Settings::load(&state.data_dir).usage_sharing_for(1),
+            UsageSharing {
+                ask: false,
+                enabled: true
+            }
+        );
+        assert_eq!(
+            state.set_usage_sharing(false).unwrap(),
+            UsageSharing {
+                ask: false,
+                enabled: false
+            }
+        );
+        assert_eq!(Settings::load(&state.data_dir).usage_accepted_version, 0);
+        assert_eq!(Settings::load(&state.data_dir).usage_answered_version, 1);
+    }
+
+    #[test]
+    fn usage_sharing_save_failure_keeps_the_previous_answer() {
+        let state = make_state();
+        state.set_usage_sharing(true).unwrap();
+        // A folder in the way makes the next save fail on every system.
+        std::fs::create_dir(state.data_dir.join("settings.json.tmp")).unwrap();
+        assert!(state.set_usage_sharing(false).is_err());
+        assert_eq!(
+            state.usage_sharing(),
+            UsageSharing {
+                ask: false,
+                enabled: true
+            }
+        );
+        assert_eq!(Settings::load(&state.data_dir).usage_accepted_version, 1);
+    }
+
+    #[test]
+    fn usage_sharing_does_not_lose_a_change_made_at_the_same_time() {
+        // The lock is held for the whole read, save, and write-back, so the
+        // threads below cannot interleave between them. What the threads
+        // exercise is that every change lands in the file, not only the last.
+        let state = std::sync::Arc::new(make_state());
+        let mut handles = Vec::new();
+        for round in 0..4 {
+            for enabled in [true, false] {
+                let state = std::sync::Arc::clone(&state);
+                handles.push(std::thread::spawn(move || {
+                    state.set_usage_sharing(enabled).unwrap();
+                }));
+            }
+            let state = std::sync::Arc::clone(&state);
+            handles.push(std::thread::spawn(move || {
+                state
+                    .update_settings(|settings| {
+                        settings.destination_dir = format!("/concurrent/{round}")
+                    })
+                    .unwrap();
+            }));
+        }
+        for handle in handles {
+            handle.join().unwrap();
+        }
+        let loaded = Settings::load(&state.data_dir);
+        assert_eq!(loaded.destination_dir, "/concurrent/3");
+        // The last usage answer wins, whichever thread it was.
+        assert_eq!(loaded.usage_answered_version, 1);
+        assert!(loaded.usage_accepted_version == 0 || loaded.usage_accepted_version == 1);
+        assert_eq!(state.get_settings().destination_dir, "/concurrent/3");
     }
 
     #[test]

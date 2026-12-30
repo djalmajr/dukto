@@ -114,6 +114,10 @@ mod app_runner {
             #[cfg(target_os = "android")]
             commands::set_system_bars_theme,
             commands::set_notifications,
+            commands::get_usage_sharing,
+            commands::set_usage_sharing,
+            #[cfg(feature = "e2e")]
+            commands::e2e_reset_usage_sharing,
             commands::notification_permission,
             commands::request_notification_permission,
             #[cfg(any(target_os = "android", target_os = "ios"))]
@@ -155,6 +159,10 @@ mod app_runner {
             #[cfg(target_os = "android")]
             commands::set_system_bars_theme,
             commands::set_notifications,
+            commands::get_usage_sharing,
+            commands::set_usage_sharing,
+            #[cfg(feature = "e2e")]
+            commands::e2e_reset_usage_sharing,
             commands::notification_permission,
             commands::request_notification_permission,
             #[cfg(any(target_os = "android", target_os = "ios"))]
@@ -209,6 +217,10 @@ mod app_runner {
                 #[cfg(feature = "e2e")]
                 app_state.update_settings(|settings| {
                     settings.destination_dir = e2e.destination_dir.to_string_lossy().into_owned();
+                    // The end-to-end build starts with the question answered, so
+                    // the existing tests do not have to answer it first.
+                    settings.usage_answered_version = crate::state::settings::USAGE_SHARING_VERSION;
+                    settings.usage_accepted_version = 0;
                 })?;
                 let remote_sessions = app_state.remote_sessions.clone();
                 let device = app_state.get_device();

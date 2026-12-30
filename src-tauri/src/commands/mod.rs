@@ -16,7 +16,7 @@ use crate::crypto::noise::handshake_initiator;
 use crate::discovery::mdns::DiscoveryHandle;
 use crate::state::app_state::AppState;
 use crate::state::device::DeviceIdentity;
-use crate::state::settings::Settings;
+use crate::state::settings::{Settings, UsageSharing};
 use crate::transfer::quic::create_endpoint;
 use crate::transfer::sender::{send_transfer_with_cancellation, CancellableSendCallbacks};
 use crate::transfer::server::TransferServer;
@@ -444,6 +444,25 @@ pub fn set_notifications(state: State<'_, AppState>, enabled: bool) -> Result<()
     state
         .update_settings(|settings| settings.notifications = enabled)
         .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn get_usage_sharing(state: State<'_, AppState>) -> UsageSharing {
+    state.usage_sharing()
+}
+
+#[tauri::command]
+pub fn set_usage_sharing(
+    state: State<'_, AppState>,
+    enabled: bool,
+) -> Result<UsageSharing, String> {
+    state.set_usage_sharing(enabled)
+}
+
+#[cfg(feature = "e2e")]
+#[tauri::command]
+pub fn e2e_reset_usage_sharing(state: State<'_, AppState>) {
+    state.reset_usage_sharing_for_e2e();
 }
 
 /// `granted`, `denied`, or `prompt`.

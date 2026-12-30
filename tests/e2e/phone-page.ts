@@ -10,6 +10,8 @@ interface PhoneOptions {
   permission?: "granted" | "denied" | "prompt";
   /** Whether iOS refused the local network before the page opened. */
   localNetworkDenied?: boolean;
+  /** Whether the usage question still asks when the page opens. */
+  usagePending?: boolean;
   width?: number;
   height?: number;
 }
@@ -23,6 +25,7 @@ async function installPhone({
   platform,
   permission = "granted",
   localNetworkDenied = false,
+  usagePending = false,
   width = 360,
   height = 600,
 }: PhoneOptions) {
@@ -44,6 +47,7 @@ async function installPhone({
   const listeners: { event: string; handler: number }[] = [];
   const phone = {
     calls: [] as string[],
+    usage: { ask: usagePending, enabled: false },
     /** Sends an event of the native side to the page. */
     emit(event: string, payload: unknown) {
       for (const listener of listeners) {
@@ -82,6 +86,11 @@ async function installPhone({
       phone.calls.push("enabled" in args ? `${command} ${args.enabled}` : command);
     }
     if (command === phone.failing) throw "failed";
+    if (command === "get_usage_sharing") return { ...phone.usage };
+    if (command === "set_usage_sharing") {
+      phone.usage = { ask: false, enabled: args.enabled === true };
+      return { ...phone.usage };
+    }
     if (command === "get_settings") return { ...settings };
     if (command === "get_peers") return [];
     if (command === "import_internet_invite") {

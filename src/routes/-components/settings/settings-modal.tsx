@@ -58,6 +58,10 @@ interface SettingsModalProps {
   runInBackground: boolean | undefined;
   /** Whether the saved background option has no effect without a tray icon. */
   trayUnavailable: boolean;
+  /** What the usage-sharing switch shows, or `undefined` while it is not known. */
+  usageSharing: boolean | undefined;
+  /** Saves the usage-sharing answer. */
+  onChangeUsageSharing: (enabled: boolean) => Promise<void>;
   onChangeDisplayName: (displayName: string) => Promise<void>;
   onChangeDestination: () => Promise<void>;
   onChangeTheme: (theme: ThemeMode) => void;
@@ -102,6 +106,10 @@ function SettingsModal(props: SettingsModalProps) {
   const backgroundToggle = createSettingToggle(async (enabled) =>
     blockedKey(await props.onChangeRunInBackground(enabled)),
   );
+  const usageToggle = createSettingToggle(async (enabled) => {
+    await props.onChangeUsageSharing(enabled);
+    return null;
+  });
   /** Whether only the settings of the system can allow the change. */
   const needsSystemSettings = (toggle: SettingToggle) =>
     toggle.blocked() && !toggle.pending() && !props.notificationsAllowed;
@@ -160,6 +168,7 @@ function SettingsModal(props: SettingsModalProps) {
         setPrivacyError(false);
         notificationsToggle.reset();
         backgroundToggle.reset();
+        usageToggle.reset();
       },
     ),
   );
@@ -239,7 +248,8 @@ function SettingsModal(props: SettingsModalProps) {
   return (
     <>
       <Dialog open={props.open} onOpenChange={(open) => !open && props.onClose()}>
-        <DialogContent class="w-4/5 max-w-none">
+        {/* A little higher than the other dialogs, so that it fits in the window as it opens. */}
+        <DialogContent class="max-h-[calc(100dvh-0.75rem)] w-4/5 max-w-none">
           <DialogTitle class="min-h-7 pr-10">{t("settings")}</DialogTitle>
           <div class="grid gap-4 touch:gap-5">
             <div class="space-y-1.5">
@@ -378,6 +388,14 @@ function SettingsModal(props: SettingsModalProps) {
                 onChange={(enabled) => void backgroundToggle.change(enabled)}
               />
             </Show>
+            <SettingSwitch
+              title={t("usageSharing")}
+              description={t("usageSharingDescription")}
+              checked={props.usageSharing}
+              messageKey={usageToggle.messageKey()}
+              pending={usageToggle.pending()}
+              onChange={(enabled) => void usageToggle.change(enabled)}
+            />
             <Show when={props.showAppUpdates}>
               <div class="space-y-1.5">
                 <Button
