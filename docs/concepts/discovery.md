@@ -23,7 +23,7 @@ iOS asks once whether Dukto may use the local network. When the person refuses, 
 
 ## Identity and Advertised Information
 
-The device ID is generated and stored locally to distinguish Dukto instances between sessions. Display names and host names help people recognize peers, but they can change and are not verified identity credentials. A peer can advertise arbitrary labels.
+The device ID is generated and stored locally to distinguish Dukto instances between sessions. A device ignores a peer with its own ID, so two devices must never share one: on Android and iOS, the data folder stays out of the backups of the system. Display names and host names help people recognize peers, but they can change and are not verified identity credentials. A peer can advertise arbitrary labels.
 
 The receiver address and UDP port are resolved through the service record. The service type identifies Dukto on the network; it does not authenticate the device.
 

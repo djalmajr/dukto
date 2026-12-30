@@ -102,7 +102,7 @@ tauri-winrt-notification = { version = "0.7", optional = true }
 [target.'cfg(target_os = "ios")'.dependencies]
 block2 = "0.6"
 objc2 = "0.6"
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSDictionary", "NSString", "NSURL"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSDictionary", "NSError", "NSString", "NSURL", "NSValue"] }
 objc2-ui-kit = { version = "0.3", default-features = false, features = ["UIApplication", "UIDevice", "block2"] }
 
 [build-dependencies]
