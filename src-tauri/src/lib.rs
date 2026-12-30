@@ -12,6 +12,7 @@ pub mod platform;
 pub mod protocol;
 pub mod state;
 pub mod transfer;
+pub mod usage;
 
 #[cfg(feature = "app-common")]
 mod app_runner {

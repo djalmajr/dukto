@@ -29,6 +29,7 @@ use crate::transfer::receiver::is_transfer_rejected;
 use crate::transfer::sender::{send_transfer_with_cancellation, CancellableSendCallbacks};
 use crate::transfer::server::TransferServer;
 use crate::transfer::silence::SilenceWatch;
+use crate::usage::UsageRoute;
 
 const INVITE_TTL_SECS: u64 = 5 * 60;
 /// Connections of devices that did not prove yet that they have an invitation.
@@ -446,6 +447,7 @@ fn start_ready_internet_session<R: tauri::Runtime>(
     registry: Arc<RemoteSessionRegistry>,
     ready: InternetInviteView,
 ) {
+    app_handle.state::<AppState>().record_found_device();
     monitor_internet_session(app_handle.clone(), Arc::clone(&registry), ready.clone());
     tauri::async_runtime::spawn(async move {
         if let Err(error) = receive_ready_internet_session(app_handle, registry, ready).await {
@@ -751,6 +753,7 @@ pub async fn send_to_internet_session<R: tauri::Runtime>(
     let sender = state.get_device();
     let transfer_registry = Arc::clone(&state.transfer_registry);
     let remote_sessions = Arc::clone(&state.remote_sessions);
+    let usage = state.usage.clone();
     let handle = app_handle.clone();
     let tid = transfer_id.clone();
     tauri::async_runtime::spawn(async move {
@@ -782,6 +785,12 @@ pub async fn send_to_internet_session<R: tauri::Runtime>(
             },
         )
         .await;
+        // Count before the cancelled early return below, which skips emitting.
+        usage.record_sending(
+            Some(UsageRoute::from(route)),
+            &result,
+            control.is_cancelled(),
+        );
         drop(silence);
 
         transfer_registry.remove(&tid, &control).await;
@@ -1751,6 +1760,62 @@ mod tests {
             .unwrap();
 
         assert_eq!(devices.next_state().await, "disconnected");
+        devices.finish().await;
+    }
+
+    /// Mutation captured: without the call at the end of a sending, or without the one for its
+    /// route, the totals stay at zero and nothing else shows it.
+    #[tokio::test]
+    async fn a_sending_counts_once_with_its_end_and_route_and_only_after_the_yes() {
+        let mut devices = Connected::new().await;
+        std::fs::create_dir_all(&devices.root).unwrap();
+        let file = devices.root.join("counted.bin");
+        std::fs::write(&file, b"counted").unwrap();
+        let established = devices
+            .owner_registry
+            .established(&devices.owner_ready.session_id)
+            .unwrap();
+
+        for (shared, accepted) in [(false, true), (true, true), (true, false)] {
+            let state = devices.app.state::<AppState>();
+            state.set_usage_sharing(shared).unwrap();
+            let received = devices.root.join("received");
+            // From the second sending on, each device waits for the other to start it. If one of
+            // them fails, the other waits for ever, so the whole exchange has a limit.
+            let exchange = async {
+                let (started, incoming) = tokio::join!(
+                    send_to_internet_session(
+                        devices.app.handle().clone(),
+                        devices.app.state::<AppState>(),
+                        devices.joiner_ready.session_id.clone(),
+                        vec![file.to_string_lossy().into_owned()],
+                    ),
+                    established.next_incoming_transfer_parts()
+                );
+                started.unwrap();
+                let (_channel, mut send, mut receive, mut noise) = incoming.unwrap();
+                receive_transfer(&mut send, &mut receive, &mut noise, &received, accepted).await
+            };
+            let result = tokio::time::timeout(Duration::from_secs(20), exchange)
+                .await
+                .expect("the sending should start and end");
+            assert_eq!(result.is_ok(), accepted);
+            assert_eq!(devices.next_state().await, "transferring");
+            assert_eq!(devices.next_state().await, "ready");
+        }
+
+        let totals = devices.app.state::<AppState>().usage.snapshot().totals;
+        assert_eq!(totals.transfers.completed, 1);
+        assert_eq!(totals.transfers.canceled, 1);
+        assert!(totals.transfers.failed.is_empty());
+        assert_eq!(
+            (
+                totals.routes.local,
+                totals.routes.direct,
+                totals.routes.relay
+            ),
+            (0, 2, 0)
+        );
         devices.finish().await;
     }
 

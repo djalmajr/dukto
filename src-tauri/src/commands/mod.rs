@@ -2,6 +2,7 @@ pub mod internet;
 #[cfg(feature = "desktop")]
 pub mod updater;
 
+use std::error::Error;
 use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -21,6 +22,7 @@ use crate::transfer::quic::create_endpoint;
 use crate::transfer::sender::{send_transfer_with_cancellation, CancellableSendCallbacks};
 use crate::transfer::server::TransferServer;
 use crate::transfer::silence::SilenceWatch;
+use crate::usage::{FailureReason, UsageRoute};
 
 #[tauri::command]
 pub fn get_device_info(state: State<'_, AppState>) -> DeviceIdentity {
@@ -492,30 +494,74 @@ type LanSetup = (
     quinn::RecvStream,
     snow::TransportState,
 );
+type SendError = Box<dyn Error + Send + Sync>;
+
+/// An error whose message the interface reads, with the typed cause kept
+/// as its source so the usage totals can classify it by type.
+struct MessageError {
+    message: String,
+    source: Option<SendError>,
+}
+
+impl std::fmt::Debug for MessageError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("MessageError")
+            .field("message", &self.message)
+            .finish_non_exhaustive()
+    }
+}
+
+impl std::fmt::Display for MessageError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+impl Error for MessageError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        self.source
+            .as_deref()
+            .map(|error| error as &(dyn Error + 'static))
+    }
+}
+
+fn message_error(message: String, error: SendError) -> SendError {
+    Box::new(MessageError {
+        message,
+        source: Some(error),
+    })
+}
+
+fn message_only(message: impl Into<String>) -> SendError {
+    Box::new(MessageError {
+        message: message.into(),
+        source: None,
+    })
+}
 
 async fn connect_lan_candidate(
     endpoint: quinn::Endpoint,
     address: SocketAddr,
-) -> Result<LanSetup, String> {
+) -> Result<LanSetup, SendError> {
     let conn = endpoint
         .connect(address, "localhost")
-        .map_err(|error| format!("Connect call failed: {error}"))?
+        .map_err(|error| message_error(format!("Connect call failed: {error}"), Box::new(error)))?
         .await
-        .map_err(|error| format!("Connection failed: {error}"))?;
+        .map_err(|error| message_error(format!("Connection failed: {error}"), Box::new(error)))?;
     let (mut send, mut recv) = conn
         .open_bi()
         .await
-        .map_err(|error| format!("Open bi failed: {error}"))?;
+        .map_err(|error| message_error(format!("Open bi failed: {error}"), Box::new(error)))?;
     let noise = handshake_initiator(&mut send, &mut recv)
         .await
-        .map_err(|error| format!("Noise handshake failed: {error}"))?;
+        .map_err(|error| message_error(format!("Noise handshake failed: {error}"), error))?;
     Ok((conn, send, recv, noise))
 }
 
 async fn race_lan_candidates(
     endpoint: &quinn::Endpoint,
     candidates: &[SocketAddr],
-) -> Result<(SocketAddr, LanSetup), String> {
+) -> Result<(SocketAddr, LanSetup), SendError> {
     let mut attempts = futures_util::stream::FuturesUnordered::new();
     for &address in candidates {
         let endpoint = endpoint.clone();
@@ -526,7 +572,9 @@ async fn race_lan_candidates(
                 connect_lan_candidate(endpoint, address),
             )
             .await
-            .map_err(|_| "Connection setup timed out".to_string())
+            .map_err(|elapsed| {
+                message_error("Connection setup timed out".to_owned(), Box::new(elapsed))
+            })
             .and_then(|result| result);
             (address, started.elapsed(), result)
         });
@@ -584,13 +632,13 @@ async fn race_lan_candidates(
     if let Some((address, setup, _, _)) = best {
         return Ok((address, setup));
     }
-    Err(last_error.unwrap_or_else(|| "Peer has no usable IPv4 route".into()))
+    Err(last_error.unwrap_or_else(|| message_only("Peer has no usable IPv4 route")))
 }
 
 async fn connect_to_peer_candidates(
     endpoint: &quinn::Endpoint,
     candidates: &[SocketAddr],
-) -> Result<(SocketAddr, LanSetup), String> {
+) -> Result<(SocketAddr, LanSetup), SendError> {
     let (lan, usb): (Vec<_>, Vec<_>) = candidates
         .iter()
         .copied()
@@ -621,10 +669,14 @@ pub async fn send_to_peer(
     // Try backend state first, fall back to frontend-provided address
     let socket_addrs = if let Some(peer) = state.peers.get(&device_id) {
         if peer.protocol_version != crate::discovery::types::PROTOCOL_VERSION {
+            state
+                .usage
+                .record_failed(FailureReason::IncompatibleVersion);
             return Err("Peer uses an incompatible protocol. Update both Dukto apps.".into());
         }
         let addresses = crate::discovery::types::ipv4_candidate_addresses(&peer.addresses);
         if addresses.is_empty() {
+            state.usage.record_failed(FailureReason::DeviceUnavailable);
             return Err("Peer has no usable IPv4 address".into());
         }
         addresses
@@ -632,11 +684,16 @@ pub async fn send_to_peer(
             .map(|address| SocketAddr::new(address, peer.port))
             .collect::<Vec<_>>()
     } else if let (Some(addr_str), Some(port)) = (&peer_address, peer_port) {
-        let addr: std::net::IpAddr = addr_str
-            .parse()
-            .map_err(|e| format!("Invalid address: {}", e))?;
+        let addr: std::net::IpAddr = match addr_str.parse() {
+            Ok(addr) => addr,
+            Err(e) => {
+                state.usage.record_failed(FailureReason::DeviceUnavailable);
+                return Err(format!("Invalid address: {}", e));
+            }
+        };
         vec![SocketAddr::new(addr, port)]
     } else {
+        state.usage.record_failed(FailureReason::DeviceUnavailable);
         return Err(format!("Peer {} not found", device_id));
     };
 
@@ -666,6 +723,7 @@ pub async fn send_to_peer(
 
     let tid = transfer_id.clone();
     let handle = app_handle.clone();
+    let usage = state.usage.clone();
 
     tracing::info!(
         transfer_id = %transfer_id,
@@ -677,23 +735,25 @@ pub async fn send_to_peer(
 
     // Each outgoing transfer owns its endpoint and cancellation control.
     tauri::async_runtime::spawn(async move {
+        let route = std::sync::OnceLock::new();
         let result = async {
             let endpoint = create_endpoint("0.0.0.0:0".parse().unwrap())
-                .map_err(|e| format!("Endpoint creation failed: {}", e))?;
+                .map_err(|e| message_only(format!("Endpoint creation failed: {}", e)))?;
             let setup = tokio::select! {
                 biased;
-                _ = control.cancelled() => Err("Transfer cancelled".to_string()),
+                _ = control.cancelled() => Err(message_only("Transfer cancelled")),
                 result = async {
                     let (selected_addr, (conn, send, recv, noise)) =
                         connect_to_peer_candidates(&endpoint, &socket_addrs).await?;
+                    route.set(UsageRoute::Local).ok();
                     if !control.attach_connection(conn.clone()).await {
-                        return Err("Transfer cancelled".to_string());
+                        return Err(message_only("Transfer cancelled"));
                     }
                     tracing::info!(transfer_id = %tid, addr = %selected_addr, "Noise handshake done, sending files");
                     let silence = SilenceWatch::start(&handle, &tid, move || {
                         conn.stats().udp_rx.datagrams
                     });
-                    Ok::<_, String>((send, recv, noise, silence))
+                    Ok::<_, SendError>((send, recv, noise, silence))
                 } => result,
             };
             let result = match setup {
@@ -731,7 +791,7 @@ pub async fn send_to_peer(
                     .await
                     .map_err(|e| {
                         tracing::error!(transfer_id = %tid, error = ?e, "Transfer protocol failed");
-                        format!("Transfer failed: {}", e)
+                        message_error(format!("Transfer failed: {}", e), e)
                     })
                 }
                 Err(error) => Err(error),
@@ -749,6 +809,8 @@ pub async fn send_to_peer(
             result
         }
         .await;
+        // Count before the cancelled early return below, which skips emitting.
+        usage.record_sending(route.get().copied(), &result, control.is_cancelled());
         registry.remove(&tid, &control).await;
         control.close_connection().await;
 
@@ -796,7 +858,7 @@ pub async fn send_to_peer(
                     "transfer:send-error",
                     &SendError {
                         transfer_id: tid,
-                        error: e,
+                        error: e.to_string(),
                     },
                 );
             }
