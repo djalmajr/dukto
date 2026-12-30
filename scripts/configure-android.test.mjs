@@ -139,6 +139,33 @@ describe("Android project configuration", () => {
     }
   });
 
+  test("no backup copies the data of Dukto to another device", async () => {
+    const file = path.join(main, "AndroidManifest.xml");
+    await writeFile(
+      file,
+      (await manifest()).replace(
+        "<application",
+        '<application\n        android:allowBackup="true"',
+      ),
+    );
+    for (let round = 0; round < 2; round += 1) {
+      expect(configure().ok).toBe(true);
+      const xml = await manifest();
+      expect(xml.match(/android:allowBackup="[^"]*"/g)).toEqual(['android:allowBackup="false"']);
+      expect(xml.split('android:fullBackupContent="false"')).toHaveLength(2);
+      expect(xml.split('android:dataExtractionRules="@xml/data_extraction_rules"')).toHaveLength(2);
+    }
+    const rules = await readLines(path.join(main, "res/xml/data_extraction_rules.xml"));
+    for (const way of ["cloud-backup", "device-transfer"]) {
+      const section = rules.match(new RegExp(`<${way}>([\\s\\S]*?)</${way}>`))?.[1];
+      // `root` has the identity, the settings, and the totals.
+      for (const domain of ["root", "file", "database", "sharedpref", "external"]) {
+        expect(section).toContain(`<exclude domain="${domain}" path="." />`);
+      }
+      expect(section).not.toContain("<include");
+    }
+  });
+
   test("rejects a background service with other attributes", async () => {
     const file = path.join(main, "AndroidManifest.xml");
     const exposed = '    <service android:name=".BackgroundService" android:exported="true" />\n';
@@ -179,7 +206,7 @@ describe("Android project configuration", () => {
     // First what is open on the page, because Tauri can miss it with a mouse. Then the task, with
     // true, or a window left under Dukto makes Back close it.
     expect(back).toMatch(
-      /handleOnBackPressed\(\) \{\s*(?:\/\/[^\n]*\s*)*val webView = page\s+if \(webView != null && webView\.canGoBack\(\)\) \{\s+webView\.goBack\(\)\s+return\s+\}\s+(?:\/\/[^\n]*\s*)*if \(moveTaskToBack\(true\)\) return\n/,
+      /handleOnBackPressed\(\) \{\s*(?:\/\/[^\n]*\s*)*val webView = page\s+if \(webView != null && webView\.canGoBack\(\)\) \{\s+webView\.goBack\(\)\s+return\s+\}\s+(?:\/\/[^\n]*\s*)*if \(webView != null && webView\.copyBackForwardList\(\)\.currentIndex > 0\) \{\s+webView\.evaluateJavascript\("history\.back\(\)", null\)\s+return\s+\}\s+(?:\/\/[^\n]*\s*)*if \(moveTaskToBack\(true\)\) return\n/,
     );
     expect(activity).toMatch(
       /override fun onWebViewCreate\(webView: WebView\) \{\s+super\.onWebViewCreate\(webView\)\s+page = webView\s+\}/,

@@ -13,6 +13,9 @@ pub mod android_system_bars;
 pub mod ios_app_state;
 
 #[cfg(target_os = "ios")]
+pub mod ios_backup;
+
+#[cfg(target_os = "ios")]
 pub mod ios_power;
 
 #[cfg(any(target_os = "ios", all(test, unix)))]

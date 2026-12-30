@@ -212,6 +212,10 @@ mod app_runner {
                 let data_dir = e2e.data_dir;
                 let device = DeviceIdentity::load_or_create(&data_dir)
                     .expect("failed to load or create device identity");
+                #[cfg(target_os = "ios")]
+                if let Err(error) = crate::platform::ios_backup::exclude_from_backup(&data_dir) {
+                    tracing::warn!(%error, "Could not keep the data folder out of the backup");
+                }
 
                 let app_state = AppState::new(device, data_dir);
                 #[cfg(feature = "e2e")]
