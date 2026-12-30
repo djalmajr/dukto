@@ -368,6 +368,29 @@ test("share-usage-information: Portuguese and Spanish fit at 480 by 360", async 
   await tauri.resize(600, 600);
 });
 
+test("share-usage-information: a phone with room shows the whole list without scrolling", async ({
+  app,
+  tauri,
+}) => {
+  await app.open();
+  await openPhone(tauri, { platform: "android", usagePending: true, width: 412, height: 780 });
+  await expect
+    .poll(() => onPhone(tauri, "phone.text().includes('Share usage information?')"))
+    .toBe(true);
+  // The area for the finger around the link must not count as content to scroll.
+  await expect
+    .poll(() =>
+      onPhone(
+        tauri,
+        `(() => {
+          const area = phone.button("Settings")[0].ownerDocument.querySelector("[role=dialog] section");
+          return area.scrollHeight - area.clientHeight;
+        })()`,
+      ),
+    )
+    .toBe(0);
+});
+
 test("share-usage-information: Settings fits in the window as it opens", async ({
   app,
   screen,

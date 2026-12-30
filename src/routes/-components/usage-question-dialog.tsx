@@ -213,7 +213,7 @@ function UsageQuestionDialog(props: UsageQuestionDialogProps) {
             {t("usageSharingNoteBefore")}
             <Button
               variant="link"
-              class="relative inline h-auto p-0 align-baseline font-normal whitespace-normal text-foreground underline underline-offset-2 touch:h-auto touch:p-0 touch:text-xs touch:leading-[18px] touch:after:absolute touch:after:-inset-3"
+              class="relative inline h-auto p-0 align-baseline font-normal whitespace-normal text-foreground underline underline-offset-2 touch:h-auto touch:p-0 touch:text-xs touch:leading-[18px] touch:after:absolute touch:after:-inset-x-3 touch:after:-top-3 touch:after:bottom-0"
               onClick={handlePrivacyPolicy}
             >
               {t("usageSharingNoteLink")}
