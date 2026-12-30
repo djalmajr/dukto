@@ -54,7 +54,9 @@ test("on macOS, every dialog stays below the title bar, where the system draws i
   const titleBar = rootSource.match(/app-drag-region[^"]*? h-\[calc\((\d+px)\+/)?.[1];
   expect(titleBar).toBe("45px");
   expect(styles).toMatch(/:root \{[^}]*--dialog-top: 0px;/);
-  expect(styles).toContain(`:root[data-window-buttons] {\n  --dialog-top: ${titleBar};\n}`);
+  expect(styles.match(/:root\[data-window-buttons\] \{\s*--dialog-top: (\w+);\s*\}/)?.[1]).toBe(
+    titleBar,
+  );
   expect(dialogSource).toContain(
     "fixed left-1/2 top-[calc(50%+var(--dialog-top)/2)] max-h-[calc(100dvh-var(--dialog-top)-2rem)] -translate-x-1/2 -translate-y-1/2",
   );
