@@ -22,8 +22,16 @@ describe("who gets updates from Dukto itself", () => {
     expect(offersAppUpdates("android", false)).toBe(false);
   });
 
-  test("a build is not a store build by default", () => {
-    expect(offersAppUpdates("macos")).toBe(true);
+  test("only the mark of the build makes it a store version", () => {
+    const before = process.env.VITE_DUKTO_STORE ?? "";
+    try {
+      process.env.VITE_DUKTO_STORE = "";
+      expect(offersAppUpdates("macos")).toBe(true);
+      process.env.VITE_DUKTO_STORE = "1";
+      expect(offersAppUpdates("macos")).toBe(false);
+    } finally {
+      process.env.VITE_DUKTO_STORE = before;
+    }
   });
 
   test("the check and the button in Settings follow the same rule", () => {
