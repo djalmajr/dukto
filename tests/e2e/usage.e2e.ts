@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { expect } from "e2e";
 import type { TauriFixtures } from "e2e-tauri";
@@ -389,6 +389,34 @@ test("share-usage-information: a phone with room shows the whole list without sc
       ),
     )
     .toBe(0);
+});
+
+test("share-usage-information: a sending counts after yes, and no erases the totals", async ({
+  app,
+  destination,
+  receiver,
+  tauri,
+}) => {
+  await app.open();
+  const file = path.join(destination, "../usage.json");
+  expect(existsSync(file)).toBe(false);
+  await tauri.invoke("set_usage_sharing", { enabled: true });
+
+  await receiver.receive(1024);
+  await expect
+    .poll(() => {
+      if (!existsSync(file)) return undefined;
+      // A real device of the network can change `found_device`.
+      const { transfers, routes } = JSON.parse(readFileSync(file, "utf8"));
+      return { transfers, routes };
+    })
+    .toEqual({
+      transfers: { completed: 1, canceled: 0, failed: {} },
+      routes: { local: 1, direct: 0, relay: 0 },
+    });
+
+  await tauri.invoke("set_usage_sharing", { enabled: false });
+  expect(existsSync(file)).toBe(false);
 });
 
 test("share-usage-information: Settings fits in the window as it opens", async ({

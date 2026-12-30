@@ -1768,6 +1768,55 @@ mod tests {
         devices.finish().await;
     }
 
+    /// Mutation captured: without the call at the end of a sending, or without the one for its
+    /// route, the totals stay at zero and nothing else shows it.
+    #[tokio::test]
+    async fn a_sending_counts_once_with_its_end_and_route_and_only_after_the_yes() {
+        let mut devices = Connected::new().await;
+        std::fs::create_dir_all(&devices.root).unwrap();
+        let file = devices.root.join("counted.bin");
+        std::fs::write(&file, b"counted").unwrap();
+        let established = devices
+            .owner_registry
+            .established(&devices.owner_ready.session_id)
+            .unwrap();
+
+        for (shared, accepted) in [(false, true), (true, true), (true, false)] {
+            let state = devices.app.state::<AppState>();
+            state.set_usage_sharing(shared).unwrap();
+            send_to_internet_session(
+                devices.app.handle().clone(),
+                devices.app.state::<AppState>(),
+                devices.joiner_ready.session_id.clone(),
+                vec![file.to_string_lossy().into_owned()],
+            )
+            .await
+            .unwrap();
+            let (_channel, mut send, mut receive, mut noise) =
+                established.next_incoming_transfer_parts().await.unwrap();
+            let received = devices.root.join("received");
+            let result =
+                receive_transfer(&mut send, &mut receive, &mut noise, &received, accepted).await;
+            assert_eq!(result.is_ok(), accepted);
+            assert_eq!(devices.next_state().await, "transferring");
+            assert_eq!(devices.next_state().await, "ready");
+        }
+
+        let totals = devices.app.state::<AppState>().usage.snapshot().totals;
+        assert_eq!(totals.transfers.completed, 1);
+        assert_eq!(totals.transfers.canceled, 1);
+        assert!(totals.transfers.failed.is_empty());
+        assert_eq!(
+            (
+                totals.routes.local,
+                totals.routes.direct,
+                totals.routes.relay
+            ),
+            (0, 2, 0)
+        );
+        devices.finish().await;
+    }
+
     #[tokio::test]
     async fn disconnect_during_a_receive_is_not_a_lost_connection() {
         let mut devices = Connected::new().await;
