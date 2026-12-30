@@ -81,7 +81,7 @@ libc = "0.2"
 [target.'cfg(target_os = "macos")'.dependencies]
 block2 = "0.6"
 objc2 = "0.6"
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "bitflags", "block2", "NSNotification", "NSOperation", "NSProcessInfo", "NSString"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "bitflags", "block2", "NSArray", "NSData", "NSError", "NSNotification", "NSOperation", "NSProcessInfo", "NSString", "NSURL"] }
 
 [target.'cfg(any(target_os = "windows", target_os = "linux"))'.dependencies]
 tauri-plugin-single-instance = { version = "2.4.5", features = ["deep-link"], optional = true }

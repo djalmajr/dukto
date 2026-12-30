@@ -21,6 +21,9 @@ pub mod ios_power;
 #[cfg(any(target_os = "ios", all(test, unix)))]
 pub mod ios_screens;
 
+#[cfg(all(target_os = "macos", feature = "desktop"))]
+pub mod mac_folder_access;
+
 #[cfg(all(
     feature = "desktop",
     not(any(target_os = "ios", target_os = "android"))
