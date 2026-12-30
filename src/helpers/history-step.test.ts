@@ -10,7 +10,7 @@ let close: (() => void) | undefined;
 function fakeRouter() {
   const entries: Record<string, unknown>[] = [{}];
   let at = 0;
-  let notify: (() => void) | undefined;
+  let notify: ((type: string) => void) | undefined;
   const backs: number[] = [];
   return {
     backs,
@@ -25,6 +25,11 @@ function fakeRouter() {
         return { href: "/", state: entries[at] };
       },
       canGoBack: () => at > 0,
+      /** Back of the system: a browser reports it as GO when the step is not the next one. */
+      go(steps: number) {
+        at = Math.max(0, at + steps);
+        notify?.("GO");
+      },
       push(_href: string, state: Record<string, unknown>) {
         entries.splice(at + 1, entries.length);
         entries.push(state);
@@ -38,13 +43,13 @@ function fakeRouter() {
         // The step leaves after the call returns, as in a browser.
         queueMicrotask(() => {
           if (at > 0) at -= 1;
-          notify?.();
+          notify?.("BACK");
         });
       },
       subscribe(
         listener: (event: { location: { state: unknown }; action: { type: string } }) => void,
       ) {
-        notify = () => listener({ location: { state: entries[at] }, action: { type: "BACK" } });
+        notify = (type) => listener({ location: { state: entries[at] }, action: { type } });
         return () => {
           notify = undefined;
         };
@@ -104,4 +109,17 @@ test("Back takes the step away and a later remove does nothing more", async () =
   expect(router.at).toBe(0);
   step.remove();
   expect(router.backs).toHaveLength(1);
+});
+
+test("a jump over the step closes it too", async () => {
+  let external = 0;
+  router.history.push("/", { earlier: true });
+  const step = await open("usageSharing", () => {
+    external += 1;
+  });
+  step.push();
+  router.history.go(-2);
+  expect(external).toBe(1);
+  step.remove();
+  expect(router.backs).toHaveLength(0);
 });
