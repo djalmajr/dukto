@@ -462,10 +462,35 @@ fn show_window_on_activation<R: Runtime>(app: &AppHandle<R>) {
     }
 }
 
+/// Whether macOS shows Dukto in the Dock. `set_dock_visibility` does not serve
+/// here: it also keeps the windows from hiding with Command-H, for good.
+#[cfg(target_os = "macos")]
+fn show_in_dock<R: Runtime>(app: &AppHandle<R>, visible: bool) {
+    #[cfg(test)]
+    if let Some(changes) = app.try_state::<test_support::DockChanges>() {
+        changes.0.lock().unwrap().push(visible);
+    }
+    // The screen tests keep the app out of the way of the person for the whole run.
+    if cfg!(feature = "e2e") {
+        return;
+    }
+    let policy = if visible {
+        tauri::ActivationPolicy::Regular
+    } else {
+        tauri::ActivationPolicy::Accessory
+    };
+    if let Err(error) = app.set_activation_policy(policy) {
+        tracing::warn!(%error, visible, "Could not change the Dock icon");
+    }
+}
+
 pub fn show_main_window<R: Runtime>(app: &AppHandle<R>) {
     let Some(window) = app.get_webview_window(MAIN_WINDOW) else {
         return;
     };
+    // Before the window, so that it opens with the menus of Dukto.
+    #[cfg(target_os = "macos")]
+    show_in_dock(app, true);
     #[cfg(target_os = "macos")]
     if let Err(error) = app.show() {
         tracing::warn!(%error, "Could not unhide the app");
@@ -558,6 +583,9 @@ pub fn handle_run_event<R: Runtime>(app: &AppHandle<R>, event: &RunEvent) {
                     if let Err(error) = app.hide() {
                         tracing::warn!(%error, "Could not return the focus to the previous app");
                     }
+                    // After the previous app has the focus again.
+                    #[cfg(target_os = "macos")]
+                    show_in_dock(app, false);
                 }
                 Err(error) => tracing::warn!(%error, "Could not hide the main window"),
             }
@@ -575,6 +603,11 @@ pub(crate) mod test_support {
     /// tokens.
     #[derive(Default)]
     pub(crate) struct ShownWindows(pub(crate) std::sync::Mutex<Vec<Option<String>>>);
+
+    /// Managed by a test app to see when Dukto enters and leaves the Dock.
+    #[cfg(target_os = "macos")]
+    #[derive(Default)]
+    pub(crate) struct DockChanges(pub(crate) std::sync::Arc<std::sync::Mutex<Vec<bool>>>);
 }
 
 #[cfg(test)]
@@ -945,22 +978,41 @@ mod tests {
             .hides_on_close
             .store(hides_on_close, Ordering::SeqCst);
         app.manage(lifecycle);
+        #[cfg(target_os = "macos")]
+        let dock_changes = {
+            let changes = test_support::DockChanges::default();
+            app.manage(test_support::DockChanges(changes.0.clone()));
+            changes.0
+        };
         let window = WebviewWindowBuilder::new(&app, label, Default::default())
             .build()
             .unwrap();
 
         let survived = Arc::new(AtomicBool::new(false));
         let observed = survived.clone();
+        #[cfg(target_os = "macos")]
+        let hides = label == MAIN_WINDOW && hides_on_close;
         app.run(move |app, event| {
             handle_run_event(app, &event);
             match event {
                 RunEvent::Ready => window.close().unwrap(),
                 RunEvent::MainEventsCleared if !observed.swap(true, Ordering::SeqCst) => {
+                    #[cfg(target_os = "macos")]
+                    if hides {
+                        show_main_window(app);
+                    }
                     window.destroy().unwrap();
                 }
                 _ => {}
             }
         });
+        // Dukto leaves the Dock only when closing hides the window, and comes
+        // back with it. Without the option, the app ends before a round of events.
+        #[cfg(target_os = "macos")]
+        {
+            let expected: &[bool] = if hides { &[false, true] } else { &[] };
+            assert_eq!(*dock_changes.lock().unwrap(), expected);
+        }
         !survived.load(Ordering::SeqCst)
     }
 

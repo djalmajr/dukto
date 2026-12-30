@@ -31,3 +31,4 @@ The request can be answered although the window was closed.
 - **C3** The device stays visible to others and receives while the window is hidden.
 - **C4** The window returns with the request that is waiting.
 - **C5** On macOS, closing the window gives the focus back to the previous app.
+- **C6** On macOS, Dukto leaves the Dock while the window is closed, and comes back with the window.

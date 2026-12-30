@@ -34,7 +34,7 @@
   "notificationsBlocked": "Permite las notificaciones de Dukto en los ajustes del sistema.",
   "openSystemSettings": "Abrir ajustes",
   "keepReceiving": "Seguir recibiendo con la ventana cerrada",
-  "keepReceivingMac": "Dukto permanece en la barra de menús después de cerrar la ventana.",
+  "keepReceivingMac": "Al cerrar la ventana, Dukto sale del Dock y queda en la barra de menús.",
   "keepReceivingWindows": "Dukto permanece en la bandeja del sistema después de cerrar la ventana.",
   "keepReceivingLinux": "Necesita un escritorio con bandeja del sistema.",
   "trayUnavailable": "El icono de la bandeja no está disponible, así que Dukto se cerrará al cerrar la ventana.",

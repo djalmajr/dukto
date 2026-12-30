@@ -34,7 +34,7 @@
   "notificationsBlocked": "Allow notifications for Dukto in the system settings.",
   "openSystemSettings": "Open settings",
   "keepReceiving": "Keep receiving when the window is closed",
-  "keepReceivingMac": "Dukto stays in the menu bar after you close the window.",
+  "keepReceivingMac": "When you close the window, Dukto leaves the Dock and stays in the menu bar.",
   "keepReceivingWindows": "Dukto stays in the system tray after you close the window.",
   "keepReceivingLinux": "Needs a desktop with a system tray.",
   "trayUnavailable": "The tray icon is not available, so closing the window still quits Dukto.",
