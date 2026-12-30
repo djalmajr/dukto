@@ -1,8 +1,8 @@
 # dukto-usage
 
-The service that receives daily usage totals from people who agree to
-share them. It is not published yet: until then, the app keeps the totals and
-tries again later.
+A small Rust program that receives daily usage totals from people who agree
+to share them. It runs on a server behind a reverse proxy, next to the
+gateway, and stores the totals in a SQLite file.
 
 The promise in the app is: "We never keep your name, files, file names,
 devices or IP address." This service makes that true by its structure:
@@ -16,8 +16,8 @@ One `usage` table, one row per dimension of a report, never combined:
 | --- | --- | --- |
 | `version` | the app version, or `other` | one row per version, at most 40 distinct versions per day; later new versions go under `other` |
 | `system` | `macos`, `windows`, `linux`, `android`, `ios` | operating system |
-| `day_use` | `all` | reports on that day, at most one for each device |
-| `month_use` | `all` | the first report of a device in a month |
+| `day_use` | `all` | reports on that day |
+| `month_use` | `all` | reports that the app marks as its first of the month |
 | `found_device` | `yes` or `no` | whether a device was found |
 | `transfers` | `completed` or `canceled` | transfer counts; the failed ones are in `failure` |
 | `failure` | the failure reason | failure counts by reason |
@@ -25,21 +25,25 @@ One `usage` table, one row per dimension of a report, never combined:
 
 `day` is the server date in UTC. No time of day is kept. Rows are added
 together in one transaction, and rows older than 24 months are deleted
-every day by a scheduled task.
-
-D1 can restore the database to any minute of the last days ([Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/)).
-That is a function of Cloudflare for the owner of the account, and it holds the same totals.
+at startup and once a day.
 
 ## What it never keeps
 
 - Names, file names, file contents, device identifiers, or IP addresses.
-  The address is used only as the key of the rate-limit call; it is never
-  written, logged, or returned, not even as a hash.
+  The address is used only in memory, as the key of the request limit;
+  it is never written, logged, or returned, not even as a hash. The
+  address is kept in memory for at most 2 minutes after the last request.
 - Anything that combines two dimensions into one row.
-- Logs: `wrangler.jsonc` turns observability off, and the code has no
-  `console` call.
+- Logs of requests. The program logs only its start, its stop, and
+  failures of the storage, and never a body, a header, a request path,
+  or an address.
 - Data about anyone who did not agree. The numbers sent can be invented
   by anybody who sends requests, because the service identifies nobody.
+
+The reverse proxy in front must not write an access log for this address,
+and it must set the `X-Real-Ip` header itself, replacing what the client
+sends. A request with no `X-Real-Ip`, or with one that is not an
+address, shares one key with every other such request.
 
 ## The address
 
@@ -57,39 +61,49 @@ That is a function of Cloudflare for the owner of the account, and it holds the 
 }
 ```
 
-Any other path is 404 and any other method is 405. A success is 204 with
-no body. Errors are a short fixed text and nothing else.
+Any other path is 404 and any other method is 405. `GET /healthz`
+answers 200 `ok`. A success is 204 with no body. Errors are a short
+fixed text and nothing else.
 
-One address can send 3 requests in 60 seconds, and more than that gives 429.
-The count is approximate and separate in each location of Cloudflare. Devices
-that share an address must try again later.
+One address can send 3 requests in 60 seconds, and more than that
+gives 429. Clients that share an address must try again later.
 
-## Run and test on a computer
+## Run
 
 ```sh
-bunx bun@1.4.0 test --isolate services/dukto-usage
-bunx tsc -p services/dukto-usage
-node services/dukto-usage/check-local.mjs
+DUKTO_USAGE_DATABASE=/path/to/usage.db cargo run --manifest-path services/dukto-usage/Cargo.toml
 ```
 
-`check-local.mjs` starts `wrangler dev --local` with its own temporary
-state and a free port, applies the migration, sends valid, invalid, and
-oversized reports, reads the rows back, runs the scheduled task, and
-checks the request limit. It needs no Cloudflare account and is not part
-of CI.
+The database folder must exist. Settings:
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `DUKTO_USAGE_BIND` | `127.0.0.1:8091` | address and port the program listens on |
+| `DUKTO_USAGE_ALLOW_PROXY_BIND` | unset | set to `1` or `true` only when the address is not loopback, behind a proxy |
+| `DUKTO_USAGE_DATABASE` | required | path of the SQLite file |
+
+A person can read the file with `sqlite3` while the program runs.
+
+## Test
+
+```sh
+cargo test --manifest-path services/dukto-usage/Cargo.toml --locked
+cargo fmt --manifest-path services/dukto-usage/Cargo.toml -- --check
+cargo clippy --manifest-path services/dukto-usage/Cargo.toml --locked --all-targets -- -D warnings
+```
 
 ## Read the totals
 
-There is no address that returns the totals. The owner of the account reads
-them in the D1 console of the Cloudflare dashboard, for example:
+There is no address that returns the totals. The owner reads them with
+`sqlite3`, for example:
 
 ```sql
--- Devices in each month
-SELECT substr(day, 1, 7) AS month, SUM(count) AS devices
+-- Reports in each month
+SELECT substr(day, 1, 7) AS month, SUM(count) AS reports
 FROM usage WHERE name = 'month_use' GROUP BY month ORDER BY month DESC;
 
--- Devices in each day of the last 30 days
-SELECT day, count AS devices
+-- Reports in each day of the last 30 days
+SELECT day, count AS reports
 FROM usage WHERE name = 'day_use' AND day >= date('now', '-30 days') ORDER BY day DESC;
 
 -- Any other total of the last 30 days: 'version', 'system', 'found_device',
@@ -99,10 +113,6 @@ FROM usage WHERE name = 'failure' AND day >= date('now', '-30 days')
 GROUP BY value ORDER BY total DESC;
 ```
 
-`version`, `system`, and `found_device` count reports, not devices: a device
-that is used on 10 days counts 10 times.
-
-## Publishing
-
-Publishing needs the owner. The `database_id` in `wrangler.jsonc` is a
-placeholder: no report can be stored until the owner creates the database.
+`version`, `system`, and `found_device` count reports, not devices:
+the service identifies nobody, so a person who sends reports on 10
+days counts 10 times.

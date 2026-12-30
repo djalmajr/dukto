@@ -17,7 +17,7 @@
     "cli:build": "cargo build --manifest-path src-tauri/Cargo.toml --no-default-features --features cli --bin dukto-cli --release",
     "dev": "bunx @tauri-apps/cli dev",
     "build": "bunx @tauri-apps/cli build",
-    "lint": "biome check . && tsc --noEmit && tsc -p tests/e2e && tsc -p services/dukto-usage",
+    "lint": "biome check . && tsc --noEmit && tsc -p tests/e2e",
     "lint:fix": "biome check --write .",
     "test": "bun test --isolate",
     "test:e2e": "e2e run",

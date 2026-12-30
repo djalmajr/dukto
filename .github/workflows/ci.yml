@@ -69,6 +69,7 @@ jobs:
         run: |
           cargo test --manifest-path crates/dukto-admission/Cargo.toml --locked
           cargo test --manifest-path services/dukto-gateway/Cargo.toml --locked
+          cargo test --manifest-path services/dukto-usage/Cargo.toml --locked
 
   desktop-platforms:
     name: Desktop (${{ matrix.os }})

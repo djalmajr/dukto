@@ -8,7 +8,7 @@ The repository separates the cross-platform application frontend, its Rust backe
 - `src/routes/` contains the main screen and route-scoped features. TanStack Router ignores directories and files prefixed with `-`, so `-components/`, `-stores/`, and `-helpers/` can colocate route implementation without becoming routes.
 - `src-tauri/` contains the Rust backend, commands exposed to the frontend, and the CLI binary. Transfer protocol and filesystem behavior live in the backend. `src-tauri/src/usage/` keeps only anonymous local totals in `usage.json` when the person accepts usage sharing; nothing is sent from there.
 - `site/` contains the public Solid/Vite website. English is canonical; complete Spanish and Portuguese translations use `/es/` and `/pt/` routes with English route segments.
-- `services/dukto-usage/` contains the Cloudflare Worker that receives daily usage totals into a D1 database. It runs locally only for now; see its `README.md`.
+- `services/dukto-usage/` contains the Rust service that receives daily usage totals into a SQLite database. It runs on the server behind a reverse proxy; see its `README.md`.
 
 ## State and side effects
 
