@@ -204,7 +204,7 @@
   "usageSharingWhyDesktop": "Muestra cuántos ordenadores usan Dukto y qué debemos corregir.",
   "usageSharingWhyTouch": "Muestra cuántos dispositivos usan Dukto y qué debemos corregir.",
   "usageSharingNever": "Nunca guardamos tu nombre, archivos, nombres de archivos, dispositivos ni dirección IP.",
-  "usageSharingWhatSentDesktop": "Qué se envía, una vez al día",
+  "usageSharingWhatSentDesktop": "Qué se envía, hasta 1 vez al día",
   "usageSharingDesktopItem1": "Versión de Dukto y sistema",
   "usageSharingDesktopReason1": "Saber qué probar primero",
   "usageSharingDesktopItem2": "Uso en el día y en el mes",

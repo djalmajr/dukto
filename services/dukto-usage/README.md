@@ -78,8 +78,31 @@ oversized reports, reads the rows back, runs the scheduled task, and
 checks the request limit. It needs no Cloudflare account and is not part
 of CI.
 
+## Read the totals
+
+There is no address that returns the totals. The owner of the account reads
+them in the D1 console of the Cloudflare dashboard, for example:
+
+```sql
+-- Devices in each month
+SELECT substr(day, 1, 7) AS month, SUM(count) AS devices
+FROM usage WHERE name = 'month_use' GROUP BY month ORDER BY month DESC;
+
+-- Devices in each day of the last 30 days
+SELECT day, count AS devices
+FROM usage WHERE name = 'day_use' AND day >= date('now', '-30 days') ORDER BY day DESC;
+
+-- Any other total of the last 30 days: 'version', 'system', 'found_device',
+-- 'transfers', 'failure', or 'route'
+SELECT value, SUM(count) AS total
+FROM usage WHERE name = 'failure' AND day >= date('now', '-30 days')
+GROUP BY value ORDER BY total DESC;
+```
+
+`version`, `system`, and `found_device` count reports, not devices: a device
+that is used on 10 days counts 10 times.
+
 ## Publishing
 
 Publishing needs the owner. The `database_id` in `wrangler.jsonc` is a
-placeholder: no report can be stored until the owner creates the database. No deploy, login, or account
-change is part of this slice.
+placeholder: no report can be stored until the owner creates the database.
