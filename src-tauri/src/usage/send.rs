@@ -1133,7 +1133,7 @@ mod tests {
                 },
             },
         };
-        let report = build_report(&snapshot, env!("CARGO_PKG_VERSION"), "macos", true, false);
+        let report = build_report(&snapshot, "1.2.3", "macos", true, false);
         let fixture: serde_json::Value = serde_json::from_str(include_str!(
             "../../../services/dukto-usage/tests/report-from-app.json"
         ))
