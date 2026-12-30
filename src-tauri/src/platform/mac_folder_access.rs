@@ -155,6 +155,15 @@ pub(crate) fn restore_destination_bookmark_with(
         return;
     }
     let moved = resolved.path != settings.destination_dir;
+    if moved {
+        settings.destination_dir = resolved.path.clone();
+        if let Err(error) = settings.save(data_dir) {
+            // The older setting and bookmark still agree on the disk, so the
+            // next launch follows the folder again.
+            tracing::warn!(%error, "Could not save the moved destination folder");
+            return;
+        }
+    }
     if resolved.stale || moved {
         // A stale bookmark is created again, and a moved folder needs a
         // bookmark that names its new path, or the next launch would reject
@@ -170,12 +179,6 @@ pub(crate) fn restore_destination_bookmark_with(
         };
         if write_bookmark_file(data_dir, &resolved.path, &bytes).is_err() {
             tracing::warn!("Could not save the bookmark for the destination folder");
-        }
-    }
-    if moved {
-        settings.destination_dir = resolved.path;
-        if let Err(error) = settings.save(data_dir) {
-            tracing::warn!(%error, "Could not save the moved destination folder");
         }
     }
 }
@@ -601,6 +604,35 @@ mod tests {
             fake.shared.started.lock().unwrap().as_slice(),
             ["/Users/someone/Moved"]
         );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_moved_folder_is_followed_again_when_the_setting_cannot_be_saved() {
+        let dir = temp_dir("moved-not-saved");
+        settings_for("/Users/someone/Received").save(&dir).unwrap();
+        write_stored(&dir, "/Users/someone/Received", b"older bytes");
+        // A folder in the place of the unfinished file makes the save fail.
+        let blocked = dir.join("settings.json.tmp");
+        std::fs::create_dir(&blocked).unwrap();
+        let fake = FakeSystem::resolving("/Users/someone/Moved", false);
+        let mut settings = Settings::load(&dir);
+
+        restore_destination_bookmark_with(&fake, &dir, &mut settings, true);
+
+        // This run uses the new place, and the disk still holds a pair that agrees.
+        assert_eq!(settings.destination_dir, "/Users/someone/Moved");
+        assert_eq!(
+            Settings::load(&dir).destination_dir,
+            "/Users/someone/Received"
+        );
+        assert_eq!(read_stored(&dir).saved_path, "/Users/someone/Received");
+
+        std::fs::remove_dir(&blocked).unwrap();
+        let mut settings = Settings::load(&dir);
+        restore_destination_bookmark_with(&fake, &dir, &mut settings, true);
+        assert_eq!(Settings::load(&dir).destination_dir, "/Users/someone/Moved");
+        assert_eq!(read_stored(&dir).saved_path, "/Users/someone/Moved");
         std::fs::remove_dir_all(&dir).ok();
     }
 
