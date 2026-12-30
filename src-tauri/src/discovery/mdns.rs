@@ -259,6 +259,16 @@ fn forward_service_event(
                     .active_services
                     .insert(info.get_fullname().to_owned(), peer.device_id.clone());
                 state.pending_removals.remove(&peer.device_id);
+                // Files go only over IPv4. A device with several network adapters can answer with
+                // its IPv6 addresses first, so it waits for an address that can receive files.
+                if preferred_ipv4_address(&peer.addresses).is_none() {
+                    tracing::debug!(
+                        device_id = %peer.device_id,
+                        fullname = %info.get_fullname(),
+                        "Peer has no usable IPv4 address yet"
+                    );
+                    return false;
+                }
                 tracing::info!(
                     device_id = %peer.device_id,
                     display_name = %peer.display_name,
@@ -366,7 +376,7 @@ mod tests {
                 SERVICE_TYPE,
                 name,
                 "alias-host.local.",
-                "127.0.0.1",
+                "192.168.1.10",
                 4242,
                 &properties[..],
             )
@@ -421,6 +431,63 @@ mod tests {
     }
 
     #[test]
+    fn a_device_is_found_only_with_an_address_that_can_receive_files() {
+        let (tx, mut rx) = broadcast::channel(16);
+        let mut state = DiscoveryState::default();
+        let properties = [
+            (TXT_DEVICE_ID, "many-adapters"),
+            (TXT_DISPLAY_NAME, "Ana"),
+            (TXT_HOSTNAME, "laptop"),
+            (TXT_PLATFORM, "linux"),
+        ];
+        let service = |name: &str, addresses: &str| {
+            ServiceInfo::new(
+                SERVICE_TYPE,
+                name,
+                "laptop.local.",
+                addresses,
+                4242,
+                &properties[..],
+            )
+            .unwrap()
+        };
+        let first = service("many-adapters", "fe80::1,2001:db8::1");
+        let fullname = first.get_fullname().to_owned();
+        let resolve = |service, state: &mut DiscoveryState| {
+            forward_service_event(ServiceEvent::ServiceResolved(service), "me", state, &tx)
+        };
+
+        resolve(first, &mut state);
+        assert!(rx.try_recv().is_err(), "no file can be sent to it yet");
+
+        resolve(service("many-adapters", "fe80::1,192.168.1.20"), &mut state);
+        let Ok(DiscoveryEvent::PeerFound(peer)) = rx.try_recv() else {
+            panic!("the device has an IPv4 address now");
+        };
+        assert!(peer.addresses.contains(&"192.168.1.20".parse().unwrap()));
+
+        // Another name of the same device, with IPv6 only, keeps it in the list.
+        assert!(forward_service_event(
+            ServiceEvent::ServiceRemoved(SERVICE_TYPE.into(), fullname),
+            "me",
+            &mut state,
+            &tx,
+        ));
+        forward_service_event(
+            ServiceEvent::ServiceResolved(service("many-adapters (2)", "fe80::1")),
+            "me",
+            &mut state,
+            &tx,
+        );
+        emit_expired_removals(
+            &mut state,
+            &tx,
+            Instant::now() + PEER_REMOVAL_GRACE + Duration::from_millis(1),
+        );
+        assert!(rx.try_recv().is_err(), "the device did not leave");
+    }
+
+    #[test]
     fn replacement_alias_cancels_pending_removal() {
         let (tx, mut rx) = broadcast::channel(16);
         let mut state = DiscoveryState::default();
@@ -436,7 +503,7 @@ mod tests {
                 SERVICE_TYPE,
                 name,
                 "restart-host.local.",
-                "127.0.0.1",
+                "192.168.1.10",
                 4242,
                 &properties[..],
             )
