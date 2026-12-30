@@ -122,6 +122,44 @@ impl AppState {
         self.get_settings().usage_sharing_for(USAGE_SHARING_VERSION)
     }
 
+    pub fn usage_last_sent_day(&self) -> Option<String> {
+        self.get_settings().usage_last_sent_day
+    }
+
+    /// Save the UTC day of a report that was sent. The settings lock is held
+    /// for the whole read, save, and write-back, like `set_usage_sharing`.
+    /// Returns false when the save fails, so the caller does not send.
+    pub fn record_usage_sent_day(&self, day: &str) -> bool {
+        self.save_usage_last_sent_day(Some(day.to_owned()))
+    }
+
+    /// Put back the value the last day sent had before an attempt saved
+    /// today. If the save fails, the day is lost, which is accepted over
+    /// sending the day twice.
+    pub fn restore_usage_last_sent_day(&self, previous: Option<String>) {
+        self.save_usage_last_sent_day(previous);
+    }
+
+    fn save_usage_last_sent_day(&self, day: Option<String>) -> bool {
+        let mut settings = self.settings.lock().unwrap();
+        let mut next = settings.clone();
+        next.usage_last_sent_day = day;
+        if let Err(error) = next.save(&self.data_dir) {
+            tracing::debug!(%error, "Could not save the usage last-sent day");
+            return false;
+        }
+        *settings = next;
+        true
+    }
+
+    /// Whether a device other than this one is listed at this moment.
+    pub fn has_other_peer(&self) -> bool {
+        let own_id = self.get_device().device_id;
+        self.peers
+            .iter()
+            .any(|peer| peer.value().device_id != own_id)
+    }
+
     /// Saves an answer for the present list version and returns what it saved.
     /// The lock is held for the whole change, so a change of another setting
     /// between reading and writing cannot be lost. A failed save keeps the
@@ -428,6 +466,24 @@ mod tests {
     }
 
     #[test]
+    fn last_sent_day_survives_a_turn_off_and_on_in_the_same_day() {
+        let state = make_state();
+        state.set_usage_sharing(true).unwrap();
+        assert!(state.record_usage_sent_day("2026-12-29"));
+        assert_eq!(state.usage_last_sent_day().as_deref(), Some("2026-12-29"));
+        state.set_usage_sharing(false).unwrap();
+        assert_eq!(state.usage_last_sent_day().as_deref(), Some("2026-12-29"));
+        state.set_usage_sharing(true).unwrap();
+        assert_eq!(state.usage_last_sent_day().as_deref(), Some("2026-12-29"));
+        assert_eq!(
+            Settings::load(&state.data_dir)
+                .usage_last_sent_day
+                .as_deref(),
+            Some("2026-12-29")
+        );
+    }
+
+    #[test]
     fn usage_sharing_save_failure_keeps_the_previous_answer() {
         let state = make_state();
         state.set_usage_sharing(true).unwrap();
@@ -446,36 +502,42 @@ mod tests {
 
     #[test]
     fn usage_sharing_does_not_lose_a_change_made_at_the_same_time() {
-        // The lock is held for the whole read, save, and write-back, so the
-        // threads below cannot interleave between them. What the threads
-        // exercise is that every change lands in the file, not only the last.
+        // One thread writes the folder many times in order; the others
+        // only change the answer. The lock is held for the whole read,
+        // save, and write-back of each change, so no folder write can be
+        // lost between them and the writer's last value always lands.
         let state = std::sync::Arc::new(make_state());
-        let mut handles = Vec::new();
-        for round in 0..4 {
-            for enabled in [true, false] {
-                let state = std::sync::Arc::clone(&state);
-                handles.push(std::thread::spawn(move || {
-                    state.set_usage_sharing(enabled).unwrap();
-                }));
-            }
+        let writer = {
             let state = std::sync::Arc::clone(&state);
-            handles.push(std::thread::spawn(move || {
-                state
-                    .update_settings(|settings| {
-                        settings.destination_dir = format!("/concurrent/{round}")
-                    })
-                    .unwrap();
+            std::thread::spawn(move || {
+                for round in 0..200 {
+                    state
+                        .update_settings(|settings| {
+                            settings.destination_dir = format!("/concurrent/{round}")
+                        })
+                        .unwrap();
+                }
+            })
+        };
+        let mut toggles = Vec::new();
+        for _ in 0..8 {
+            let state = std::sync::Arc::clone(&state);
+            toggles.push(std::thread::spawn(move || {
+                for round in 0..200 {
+                    state.set_usage_sharing(round % 2 == 0).unwrap();
+                }
             }));
         }
-        for handle in handles {
+        writer.join().unwrap();
+        for handle in toggles {
             handle.join().unwrap();
         }
         let loaded = Settings::load(&state.data_dir);
-        assert_eq!(loaded.destination_dir, "/concurrent/3");
+        assert_eq!(loaded.destination_dir, "/concurrent/199");
         // The last usage answer wins, whichever thread it was.
         assert_eq!(loaded.usage_answered_version, 1);
         assert!(loaded.usage_accepted_version == 0 || loaded.usage_accepted_version == 1);
-        assert_eq!(state.get_settings().destination_dir, "/concurrent/3");
+        assert_eq!(state.get_settings().destination_dir, "/concurrent/199");
     }
 
     #[test]

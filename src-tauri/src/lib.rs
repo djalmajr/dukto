@@ -12,6 +12,7 @@ pub mod platform;
 pub mod protocol;
 pub mod state;
 pub mod transfer;
+#[cfg(feature = "app-common")]
 pub mod usage;
 
 #[cfg(feature = "app-common")]
@@ -231,6 +232,10 @@ mod app_runner {
                     "Device identity loaded"
                 );
                 app.manage(app_state);
+
+                // The daily usage report runs in the background, only in
+                // a published release build, and never blocks startup.
+                crate::usage::send::start(app.handle().clone());
 
                 #[cfg(all(
                     feature = "desktop",

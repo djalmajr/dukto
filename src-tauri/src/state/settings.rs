@@ -51,6 +51,11 @@ pub struct Settings {
     /// The usage-information list version the person accepted, or 0 for not sharing.
     #[serde(default)]
     pub usage_accepted_version: u32,
+    /// The UTC day (`YYYY-MM-DD`) of the last daily usage report sent, or
+    /// none. It lives here, not in `usage.json`, so turning sharing off and
+    /// on in one day does not send again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub usage_last_sent_day: Option<String>,
 }
 
 fn default_true() -> bool {
@@ -89,6 +94,7 @@ impl Default for Settings {
             notifications: true,
             usage_answered_version: 0,
             usage_accepted_version: 0,
+            usage_last_sent_day: None,
         }
     }
 }
@@ -262,6 +268,7 @@ mod tests {
             notifications: false,
             usage_answered_version: 1,
             usage_accepted_version: 1,
+            usage_last_sent_day: Some("2026-12-29".into()),
         };
 
         settings.save(&dir).unwrap();
@@ -275,6 +282,7 @@ mod tests {
         assert!(!loaded.notifications);
         assert_eq!(loaded.usage_answered_version, 1);
         assert_eq!(loaded.usage_accepted_version, 1);
+        assert_eq!(loaded.usage_last_sent_day.as_deref(), Some("2026-12-29"));
         assert_eq!(
             loaded.usage_sharing_for(USAGE_SHARING_VERSION),
             UsageSharing {
@@ -522,6 +530,19 @@ mod tests {
                 enabled: false
             }
         );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn load_old_settings_without_last_sent_day_defaults_to_none() {
+        let dir = temp_dir("no-last-sent");
+        std::fs::write(
+            dir.join(SETTINGS_FILE),
+            r#"{"destination_dir":"/tmp/kept","notifications":true}"#,
+        )
+        .unwrap();
+        let loaded = Settings::load(&dir);
+        assert_eq!(loaded.usage_last_sent_day, None);
         std::fs::remove_dir_all(&dir).ok();
     }
 

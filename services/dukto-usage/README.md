@@ -1,8 +1,8 @@
 # dukto-usage
 
 The service that receives daily usage totals from people who agree to
-share them. It runs only on a local computer for now: nothing is published,
-and the app does not send anything yet.
+share them. It is not published yet: until then, the app keeps the totals and
+tries again later.
 
 The promise in the app is: "We never keep your name, files, file names,
 devices or IP address." This service makes that true by its structure:
