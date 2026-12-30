@@ -193,8 +193,9 @@ async function main() {
       else fail(`rate-limit probe gave ${response.status}`);
     }
     assert(saw429, "rate limit never returned 429");
-    assert(successes > 0 && successes <= 10, `unexpected successes: ${successes}`);
-    console.log(`check-local: rate limit OK (429 after ${successes} more successes)`);
+    // The three requests above already count.
+    assert(successes < 3, `unexpected successes: ${successes}`);
+    console.log("check-local: rate limit OK");
     console.log("check-local: PASS");
   } finally {
     if (child !== null && child.exitCode === null) {

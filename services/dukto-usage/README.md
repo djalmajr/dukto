@@ -60,6 +60,10 @@ That is a function of Cloudflare for the owner of the account, and it holds the 
 Any other path is 404 and any other method is 405. A success is 204 with
 no body. Errors are a short fixed text and nothing else.
 
+One address can send 3 requests in 60 seconds, and more than that gives 429.
+The count is approximate and separate in each location of Cloudflare. Devices
+that share an address must try again later.
+
 ## Run and test on a computer
 
 ```sh
@@ -76,6 +80,6 @@ of CI.
 
 ## Publishing
 
-Publishing needs the owner: the `database_id` in `wrangler.jsonc` is a
-placeholder, so a deploy by mistake fails. No deploy, login, or account
+Publishing needs the owner. The `database_id` in `wrangler.jsonc` is a
+placeholder: no report can be stored until the owner creates the database. No deploy, login, or account
 change is part of this slice.

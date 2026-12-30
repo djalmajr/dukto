@@ -19,11 +19,13 @@
       "migrations_dir": "./migrations"
     }
   ],
+  // A report writes at most 18 rows. With 3 a minute, one address alone writes fewer than 100,000 a
+  // day, which is the limit of the free plan and costs less than 10 cents on the paid one.
   "ratelimits": [
     {
       "name": "RATE_LIMITER",
       "namespace_id": "1001",
-      "simple": { "limit": 10, "period": 60 }
+      "simple": { "limit": 3, "period": 60 }
     }
   ],
   "triggers": { "crons": ["0 0 * * *"] }

@@ -13,7 +13,7 @@ function errorResponse(status: number, text: string): Response {
 
 async function readBodyWithLimit(
   body: ReadableStream<Uint8Array> | null,
-): Promise<{ bytes: Uint8Array } | { tooLarge: true }> {
+): Promise<{ bytes: Uint8Array } | { status: 400 | 413 }> {
   if (body === null) return { bytes: new Uint8Array() };
   const reader = body.getReader();
   const chunks: Uint8Array[] = [];
@@ -25,10 +25,13 @@ async function readBodyWithLimit(
       total += value.byteLength;
       if (total > MAX_BODY_BYTES) {
         await reader.cancel().catch(() => undefined);
-        return { tooLarge: true };
+        return { status: 413 };
       }
       chunks.push(value);
     }
+  } catch {
+    // The connection ended in the middle of the body.
+    return { status: 400 };
   } finally {
     reader.releaseLock();
   }
@@ -80,8 +83,11 @@ export async function handleRequest(
   }
 
   const body = await readBodyWithLimit(request.body);
-  if ("tooLarge" in body) {
-    return errorResponse(413, "Payload too large");
+  if ("status" in body) {
+    return errorResponse(
+      body.status,
+      body.status === 413 ? "Payload too large" : "Invalid request",
+    );
   }
 
   const report = readReport(body.bytes);

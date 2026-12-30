@@ -194,6 +194,26 @@ describe("content checks", () => {
     db.close();
   });
 
+  test("a connection that ends in the middle of the body gives 400", async () => {
+    const { env, db } = await setup();
+    const broken = {
+      url: "https://usage.dukto.app/v1/daily",
+      method: "POST",
+      headers: new Headers({ "Content-Type": "application/json" }),
+      body: new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode('{"list":1'));
+        },
+        pull(controller) {
+          controller.error(new Error("connection reset by peer"));
+        },
+      }),
+    } as unknown as Request;
+    expect((await handleRequest(broken, env, NOW)).status).toBe(400);
+    expect(await readAll(db)).toEqual([]);
+    db.close();
+  });
+
   test("an empty body gives 400", async () => {
     const { env, db } = await setup();
     const response = await handleRequest(request({}, ""), env, NOW);
@@ -253,6 +273,18 @@ describe("rate limiting", () => {
 });
 
 describe("database failures", () => {
+  test("a report that fails at its last row writes none of them", async () => {
+    const { env, db } = await setup();
+    await db
+      .prepare(
+        "CREATE TRIGGER fail_last BEFORE INSERT ON usage WHEN NEW.name = 'route' AND NEW.value = 'direct' BEGIN SELECT RAISE(ABORT, 'full'); END",
+      )
+      .run();
+    expect((await handleRequest(request(), env, NOW)).status).toBe(503);
+    expect(await readAll(db)).toEqual([]);
+    db.close();
+  });
+
   test("a failing database gives 503 without details", async () => {
     const { env, db } = await setup();
     const broken: D1Database = {

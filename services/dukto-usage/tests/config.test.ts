@@ -6,7 +6,8 @@ import { fileURLToPath } from "node:url";
 const root = fileURLToPath(new URL("..", import.meta.url));
 
 function readJson(path: string): Record<string, unknown> {
-  return JSON.parse(readFileSync(join(root, path), "utf8")) as Record<string, unknown>;
+  const text = readFileSync(join(root, path), "utf8").replace(/^\s*\/\/.*$/gm, "");
+  return JSON.parse(text) as Record<string, unknown>;
 }
 
 function listSources(dir: string): string[] {
@@ -50,11 +51,15 @@ describe("wrangler.jsonc", () => {
     expect(databases[0].database_id).toBe("00000000-0000-0000-0000-000000000000");
   });
 
-  test("rate limiting allows 10 requests in 60 seconds", () => {
+  test("one address alone cannot use the rows that the free plan allows in a day", () => {
     const ratelimits = config.ratelimits as Array<Record<string, unknown>>;
     expect(ratelimits).toHaveLength(1);
     expect(ratelimits[0].name).toBe("RATE_LIMITER");
-    expect(ratelimits[0].simple).toEqual({ limit: 10, period: 60 });
+    const { limit, period } = ratelimits[0].simple as { limit: number; period: number };
+    // version, day_use, month_use, found_device, 2 transfers, 9 failures, and 3 routes.
+    const rowsOfLargestReport = 18;
+    expect(((limit * 86400) / period) * rowsOfLargestReport).toBeLessThanOrEqual(100_000);
+    expect(limit).toBeGreaterThan(0);
   });
 
   test("a daily cron triggers the purge", () => {
