@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { collectDesktopAssets, releaseTargets } from "./collect-release.mjs";
-import { generateUpdaterManifest } from "./generate-updater-manifest.mjs";
+import { generateUpdaterManifest, updaterNotes } from "./generate-updater-manifest.mjs";
 
 const version = "0.1.0";
 const minisignAvailable = spawnSync("minisign", ["-v"], { stdio: "ignore" }).status === 0;
@@ -249,7 +249,10 @@ describe.skipIf(!minisignAvailable)("generateUpdaterManifest", () => {
 
   test("creates a complete, checksummed feed for all five target triples", async () => {
     await writeFixture();
-    const manifest = await generateUpdaterManifest(manifestInput());
+    const manifest = await generateUpdaterManifest({
+      ...manifestInput(),
+      notes: "# Dukto 0.1.0\n\nDukto 0.1.0 release notes\n\n## Downloads\n\nInstallers here.\n",
+    });
     expect(manifest.version).toBe(version);
     expect(manifest.notes).toBe("Dukto 0.1.0 release notes");
     expect(manifest.pub_date).toBe("2026-09-14T12:00:00.000Z");
@@ -326,5 +329,63 @@ describe.skipIf(!minisignAvailable)("generateUpdaterManifest", () => {
         tag: "v0.1.0-rc.1",
       }),
     ).rejects.toThrow("Only stable semantic versions can generate latest.json: 0.1.0-rc.1");
+  });
+});
+
+describe("updaterNotes", () => {
+  test("drops the level-one title line and keeps the body", () => {
+    // Mutation captured: keeping the title line duplicates the version heading inside the dialog.
+    expect(updaterNotes("# Dukto 0.1.0\n\nFixed: a crash.\n\n- One item\n")).toBe(
+      "Fixed: a crash.\n\n- One item",
+    );
+  });
+
+  test("keeps a first line that is not a level-one heading", () => {
+    // Mutation captured: dropping the first line unconditionally loses real content.
+    expect(updaterNotes("## Notes\n\nBody text.\n")).toBe("## Notes\n\nBody text.");
+    expect(updaterNotes("Plain body text.\n")).toBe("Plain body text.");
+  });
+
+  test("cuts the Downloads section to the end of the file", () => {
+    // Mutation captured: not matching the section leaves download prose in the update dialog.
+    const notes = updaterNotes(
+      "# Dukto 0.1.0\n\nBody text.\n\n## Downloads\n\nInstallers for every system.\n",
+    );
+    expect(notes).toBe("Body text.");
+    expect(notes).not.toContain("Installers for every system.");
+  });
+
+  test("keeps the section that follows Downloads", () => {
+    // Mutation captured: deleting to the end of the file also deletes What's next.
+    const notes = updaterNotes(
+      "# Dukto 0.1.0\n\nBody text.\n\n## Downloads\n\nInstallers here.\n\n## What's next\n\nMore soon.\n",
+    );
+    expect(notes).toBe("Body text.\n\n## What's next\n\nMore soon.");
+    expect(notes).not.toContain("Installers here.");
+  });
+
+  test("keeps a deeper heading inside Downloads as part of the section", () => {
+    // Mutation captured: stopping at any heading leaks "### Mirrors" content into the dialog.
+    const notes = updaterNotes(
+      "Body text.\n\n## Downloads\n\nInstallers here.\n\n### Mirrors\n\nMirror list.\n\n## After\n\nKept.\n",
+    );
+    expect(notes).toBe("Body text.\n\n## After\n\nKept.");
+  });
+
+  test("treats crlf line endings as lf", () => {
+    expect(updaterNotes("# Dukto 0.1.0\r\n\r\nBody text.\r\n")).toBe("Body text.");
+  });
+
+  test("rejects the manifest when nothing is left after trimming", async () => {
+    await expect(
+      generateUpdaterManifest({
+        artifactsDir: "/unused",
+        notes: "# Dukto 0.1.0\n\n## Downloads\n\nInstallers here.\n",
+        repo: "djalmajr/dukto",
+        tag: "v0.1.0",
+        version,
+        publicKey: "cHVi bWluaXNpZ24gcHVibGljIGtleQ==",
+      }),
+    ).rejects.toThrow("Release notes are required to generate latest.json");
   });
 });

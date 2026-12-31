@@ -13,6 +13,28 @@ function fail(message) {
   throw new Error(message);
 }
 
+/**
+ * Trims the release notes down to what the in-app updater shows: the level-one
+ * title line and the `## Downloads` section do not belong in latest.json, while
+ * the full file and the GitHub release page keep them.
+ */
+export function updaterNotes(text) {
+  if (typeof text !== "string") return "";
+  const lines = text.replace(/\r\n/g, "\n").split("\n");
+  if (lines.length > 0 && /^# /.test(lines[0])) lines.shift();
+  const kept = [];
+  let inDownloads = false;
+  for (const line of lines) {
+    if (inDownloads && /^#{1,2} /.test(line)) inDownloads = false;
+    if (!inDownloads && line === "## Downloads") {
+      inDownloads = true;
+      continue;
+    }
+    if (!inDownloads) kept.push(line);
+  }
+  return kept.join("\n").trim();
+}
+
 function installerAsset({ target, targetConfig, version }) {
   if (target.startsWith("x86_64-pc-windows")) return targetConfig.updaterAsset(version);
   const arch = targetConfig.assetGroup.endsWith("arm64") ? "arm64" : "x64";
@@ -148,8 +170,9 @@ export async function generateUpdaterManifest({
   }
   if (tag !== `v${version}`) fail(`Release tag ${tag} must match configured version v${version}`);
   if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo)) fail(`Invalid GitHub repository: ${repo}`);
-  if (typeof notes !== "string" || !notes.trim())
-    fail("Release notes are required to generate latest.json");
+  if (typeof notes !== "string") fail("Release notes are required to generate latest.json");
+  const feedNotes = updaterNotes(notes);
+  if (!feedNotes) fail("Release notes are required to generate latest.json");
   if (typeof publicKey !== "string" || !publicKey.trim())
     fail("Tauri updater public key is required to verify latest.json artifacts");
   const publishedAt = pubDate ?? new Date().toISOString();
@@ -185,7 +208,7 @@ export async function generateUpdaterManifest({
   } finally {
     await rm(verificationDir, { recursive: true, force: true });
   }
-  return { version, notes: notes.trim(), pub_date: publishedAt, platforms };
+  return { version, notes: feedNotes, pub_date: publishedAt, platforms };
 }
 
 function parseArguments(args) {

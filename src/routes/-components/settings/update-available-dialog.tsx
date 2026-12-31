@@ -12,6 +12,7 @@ import { t } from "~/helpers/i18n";
 import { nativeErrorKey } from "~/helpers/native-error";
 import { appUpdates } from "~/stores/app-updates";
 import { formatBytes, formatProgress } from "~/utils/format";
+import ReleaseNotes from "./release-notes";
 
 function UpdateAvailableDialog() {
   const state = appUpdates.state;
@@ -70,7 +71,7 @@ function UpdateAvailableDialog() {
             when={state.releaseNotes}
             fallback={<p class="text-muted-foreground">{t("updateNoReleaseNotes")}</p>}
           >
-            <p class="whitespace-pre-wrap">{state.releaseNotes}</p>
+            <ReleaseNotes text={state.releaseNotes} />
           </Show>
         </div>
         <div class="shrink-0 space-y-4">
