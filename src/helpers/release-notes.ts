@@ -16,7 +16,7 @@ const INDENT = /^\s/;
 // next "[", and an address holds at most one level of parentheses, so an unclosed
 // one is never read to the end of the text again and again.
 const INLINE_TOKEN =
-  /!\[[^[\]]*\]\([^()]*\)|\[([^[\]]*)\]\((?:[^()]|\([^()]*\))*\)|`([^`]+)`|`{2,}|\*\*(.+?)\*\*|[`*[\]]/g;
+  /!\[[^[\]]*\]\((?:[^()]|\([^()]*\))*\)|\[([^[\]]*)\]\((?:[^()]|\([^()]*\))*\)|`([^`]+)`|`{2,}|\*\*(.+?)\*\*|[`*[\]]/g;
 const LINK = /(!?)\[([^[\]]*)\]\((?:[^()]|\([^()]*\))*\)/g;
 
 /** The label of each link, without its address. An image stays as written. */

@@ -168,7 +168,13 @@ describe("parseReleaseNotes", () => {
 
   test("keeps an image and empty marks as they were written", () => {
     // Mutation captured: reading the label of an image, or an empty bold run or code span, loses text.
-    for (const text of ["![logo](https://example.com/a.png)", "a **** b", "a `` b", "```"]) {
+    for (const text of [
+      "![logo](https://example.com/a.png)",
+      "![logo](a_(b).png)",
+      "a **** b",
+      "a `` b",
+      "```",
+    ]) {
       expect(parseReleaseNotes(text)).toEqual([
         { kind: "paragraph", content: [{ kind: "text", text }] },
       ]);
