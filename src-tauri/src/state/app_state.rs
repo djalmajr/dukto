@@ -36,11 +36,18 @@ pub struct AppState {
 
 impl AppState {
     pub fn new(mut device: DeviceIdentity, data_dir: PathBuf) -> Self {
-        let mut settings = Settings::load(&data_dir);
+        let settings = Settings::load(&data_dir);
         // Before the receiver starts: restore the security-scoped access
         // for the saved folder on the sandboxed Mac App Store version.
         #[cfg(all(target_os = "macos", feature = "desktop"))]
-        crate::platform::mac_folder_access::restore_destination_bookmark(&data_dir, &mut settings);
+        let settings = {
+            let mut settings = settings;
+            crate::platform::mac_folder_access::restore_destination_bookmark(
+                &data_dir,
+                &mut settings,
+            );
+            settings
+        };
         if let Some(display_name) = settings
             .display_name
             .as_deref()
