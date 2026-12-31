@@ -48,9 +48,12 @@ pub fn set_destination_dir(state: State<'_, AppState>, path: String) -> Result<(
     tracing::debug!("Saving destination directory");
     state
         .update_settings(|s| {
-            s.destination_dir = path;
+            s.destination_dir = path.clone();
         })
         .map_err(|e| e.to_string())?;
+    // The setting is saved; a bookmark failure only warns inside.
+    #[cfg(all(target_os = "macos", feature = "desktop"))]
+    crate::platform::mac_folder_access::save_destination_bookmark(&state.data_dir, &path);
     tracing::debug!("Destination directory saved");
     Ok(())
 }

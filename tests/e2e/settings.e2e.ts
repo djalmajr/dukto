@@ -167,3 +167,29 @@ function savedSettings(destination: string) {
   // `e2e.config.ts` puts both in the folder of the run.
   return JSON.parse(readFileSync(path.join(destination, "../settings.json"), "utf8"));
 }
+
+test("window-buttons: a dialog never goes under the buttons that macOS draws above the page", async ({
+  app,
+  screen,
+  tauri,
+}) => {
+  await app.open();
+  const titleBar = process.platform === "darwin" ? 45 : 0;
+  try {
+    await screen.getByRole("button", "Settings").tap();
+    await expect(screen.getByRole("dialog", "Settings")).toBeVisible();
+    for (const height of [600, 360]) {
+      await tauri.resize(480, height);
+      await expect
+        .poll(() =>
+          tauri.evalJs(`(() => {
+            const { top, bottom } = document.querySelector("[role=dialog]").getBoundingClientRect();
+            return innerHeight === ${height} && top >= ${titleBar} && bottom <= innerHeight;
+          })()`),
+        )
+        .toBe(true);
+    }
+  } finally {
+    await tauri.resize(600, 600);
+  }
+});

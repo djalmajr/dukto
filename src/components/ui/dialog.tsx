@@ -115,7 +115,7 @@ const DialogContent = <T extends ValidComponent = "div">(
             "z-50 grid w-full grid-cols-[minmax(0,1fr)] max-w-lg gap-4 overflow-y-auto rounded-xl border bg-background p-5 text-foreground shadow-dialog outline-none",
             isContained()
               ? "absolute left-1/2 top-1/2 max-h-full -translate-x-1/2 -translate-y-1/2"
-              : "fixed left-1/2 top-1/2 max-h-[calc(100dvh-2rem)] -translate-x-1/2 -translate-y-1/2",
+              : "fixed left-1/2 top-[calc(50%+var(--dialog-top)/2)] max-h-[calc(100dvh-var(--dialog-top)-2rem)] -translate-x-1/2 -translate-y-1/2",
             sheetClass,
             local.class,
           )}

@@ -9,6 +9,15 @@ export function isMobilePlatform(): boolean {
   }
 }
 
+/** macOS draws the buttons of the window above the page, so nothing of a dialog can be under them. */
+export function hasWindowButtonsAbovePage(): boolean {
+  try {
+    return platform() === "macos";
+  } catch {
+    return false;
+  }
+}
+
 /**
  * On iOS the on-screen keyboard covers the page and scrolls it to reveal the focused field.
  * Publishes the covered height, so that bottom sheets rise above the keyboard, and keeps the page

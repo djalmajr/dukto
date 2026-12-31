@@ -3,7 +3,7 @@
   "productName": "Dukto Share",
   "bundle": {
     "macOS": {
-      "bundleVersion": "2027",
+      "bundleVersion": "2028",
       "files": {
         "Resources/en.lproj/InfoPlist.strings": "apple/en.lproj/InfoPlist.strings",
         "Resources/es.lproj/InfoPlist.strings": "apple/es.lproj/InfoPlist.strings",

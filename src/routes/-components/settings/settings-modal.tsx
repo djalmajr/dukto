@@ -249,7 +249,7 @@ function SettingsModal(props: SettingsModalProps) {
     <>
       <Dialog open={props.open} onOpenChange={(open) => !open && props.onClose()}>
         {/* A little higher than the other dialogs, so that it fits in the window as it opens. */}
-        <DialogContent class="max-h-[calc(100dvh-0.75rem)] w-4/5 max-w-none">
+        <DialogContent class="max-h-[calc(100dvh-var(--dialog-top)-0.75rem)] w-4/5 max-w-none">
           <DialogTitle class="min-h-7 pr-10">{t("settings")}</DialogTitle>
           <div class="grid gap-4 touch:gap-5">
             <div class="space-y-1.5">
