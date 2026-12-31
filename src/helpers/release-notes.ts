@@ -12,11 +12,16 @@ const HEADING_LINE = /^(#{1,6}) (.*)$/;
 const LIST_MARKER_LINE = /^(?:([-*])|(\d+)\.) (.*)$/;
 const INDENT = /^\s/;
 // One pass over the text: an image, which stays as written, a link, a code span,
-// a strong run, or special characters that stay plain text. A label stops at
-// the next "[" and an address at the next "(", so an unclosed one is never read
-// to the end of the text again and again.
+// a strong run, or special characters that stay plain text. A label stops at the
+// next "[", and an address holds at most one level of parentheses, so an unclosed
+// one is never read to the end of the text again and again.
 const INLINE_TOKEN =
-  /!\[[^[\]]*\]\([^()]*\)|\[([^[\]]*)\]\(([^()]*)\)|`([^`]+)`|`{2,}|\*\*(.+?)\*\*|[`*[\]]/g;
+  /!\[[^[\]]*\]\([^()]*\)|\[([^[\]]*)\]\((?:[^()]|\([^()]*\))*\)|`([^`]+)`|`{2,}|\*\*(.+?)\*\*|[`*[\]]/g;
+const LINK = /(!?)\[([^[\]]*)\]\((?:[^()]|\([^()]*\))*\)/g;
+
+/** The label of each link, without its address. An image stays as written. */
+const withoutAddresses = (text: string) =>
+  text.replace(LINK, (written, image: string, label: string) => (image ? written : label));
 
 function parseInline(text: string): InlinePart[] {
   const parts: InlinePart[] = [];
@@ -32,12 +37,12 @@ function parseInline(text: string): InlinePart[] {
     if (match.index > consumed) plain += text.slice(consumed, match.index);
     consumed = match.index + match[0].length;
     if (match[1] !== undefined) plain += match[1];
-    else if (match[3] !== undefined) {
+    else if (match[2] !== undefined) {
       flush();
-      parts.push({ kind: "code", text: match[3] });
-    } else if (match[4] !== undefined) {
+      parts.push({ kind: "code", text: match[2] });
+    } else if (match[3] !== undefined) {
       flush();
-      parts.push({ kind: "strong", text: match[4] });
+      parts.push({ kind: "strong", text: withoutAddresses(match[3]) });
     } else plain += match[0];
   }
   plain += text.slice(consumed);

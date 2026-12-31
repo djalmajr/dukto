@@ -376,6 +376,15 @@ describe("updaterNotes", () => {
     expect(updaterNotes("# Dukto 0.1.0\r\n\r\nBody text.\r\n")).toBe("Body text.");
   });
 
+  test("finds the title after a byte order mark or an empty line, and Downloads with a space after it", () => {
+    // Mutation captured: an exact match lets an invisible character bring the title and the section back.
+    for (const start of ["\uFEFF", "\n", " \n"]) {
+      expect(
+        updaterNotes(`${start}# Dukto 0.1.0\n\nBody text.\n\n## Downloads \n\nInstallers.\n`),
+      ).toBe("Body text.");
+    }
+  });
+
   test("rejects the manifest when nothing is left after trimming", async () => {
     await expect(
       generateUpdaterManifest({

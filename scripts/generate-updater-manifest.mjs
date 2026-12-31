@@ -20,13 +20,14 @@ function fail(message) {
  */
 export function updaterNotes(text) {
   if (typeof text !== "string") return "";
-  const lines = text.replace(/\r\n/g, "\n").split("\n");
-  if (lines.length > 0 && /^# /.test(lines[0])) lines.shift();
+  // trim() also removes a byte order mark.
+  const lines = text.replace(/\r\n/g, "\n").trim().split("\n");
+  if (/^# /.test(lines[0])) lines.shift();
   const kept = [];
   let inDownloads = false;
   for (const line of lines) {
     if (inDownloads && /^#{1,2} /.test(line)) inDownloads = false;
-    if (!inDownloads && line === "## Downloads") {
+    if (!inDownloads && /^## Downloads\s*$/.test(line)) {
       inDownloads = true;
       continue;
     }

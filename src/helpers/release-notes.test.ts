@@ -1,5 +1,8 @@
-import { describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { type ViteDevServer, createServer } from "vite";
+import solid from "vite-plugin-solid";
 import { parseReleaseNotes } from "./release-notes";
 
 function read(path: string): string {
@@ -91,6 +94,16 @@ describe("parseReleaseNotes", () => {
     ]);
   });
 
+  test("shows no address of a link inside bold text or with parentheses in the address", () => {
+    // Mutation captured: bold text kept as written, or an address that ends at the first ")".
+    expect(parseReleaseNotes("**see [the docs](https://example.test/x)**")).toEqual([
+      { kind: "paragraph", content: [{ kind: "strong", text: "see the docs" }] },
+    ]);
+    expect(parseReleaseNotes("[Dukto](https://example.test/a_(b)) is here")).toEqual([
+      { kind: "paragraph", content: [{ kind: "text", text: "Dukto is here" }] },
+    ]);
+  });
+
   test("keeps strong and code spans as parts", () => {
     // Mutation captured: without code spans the text loses the code kind and the two hyphens stay plain.
     expect(parseReleaseNotes("Fixed **crash** with `send --peer` now")).toEqual([
@@ -175,45 +188,62 @@ describe("parseReleaseNotes", () => {
 });
 
 describe("ReleaseNotes component", () => {
-  // Bun test cannot compile Solid JSX, so the component's shape is pinned here and the
-  // browser fixture path is tests/ui; the parsed structure itself is proven above.
-  const source = read("../routes/-components/settings/release-notes.tsx");
+  // Bun cannot compile the JSX of Solid, so Vite compiles the component and Solid draws it as HTML.
+  let server: ViteDevServer;
+  let draw: (text: string) => string;
 
-  test("draws every block kind with a real element", () => {
-    // Mutation captured: reusing one element for every block loses the list and heading markup.
-    expect(source).toContain('<h3 class="font-medium">');
-    expect(source).toContain("<p>");
-    expect(source).toContain('<ul class="list-disc space-y-1 pl-4">');
-    expect(source).toContain('<ol class="list-decimal space-y-1 pl-4">');
-    expect(source).toContain("<li>");
-    expect(source).toContain("<strong>");
-    expect(source).toContain('<code class="font-mono">');
-    expect(source).not.toMatch(/<h1|<h2[^m]/);
+  beforeAll(async () => {
+    const root = fileURLToPath(new URL("../..", import.meta.url));
+    server = await createServer({
+      root,
+      configFile: false,
+      appType: "custom",
+      logLevel: "error",
+      plugins: [solid({ ssr: true, hot: false, dev: false })],
+      resolve: { alias: { "~": `${root}src` } },
+      server: { middlewareMode: true, hmr: false, ws: false, watch: null },
+      optimizeDeps: { noDiscovery: true },
+    });
+    const { default: ReleaseNotes } = await server.ssrLoadModule(
+      "/src/routes/-components/settings/release-notes.tsx",
+    );
+    const { renderToString } = await server.ssrLoadModule("solid-js/web");
+    draw = (text) => renderToString(() => ReleaseNotes({ text })).replace(/ data-hk="[^"]*"/g, "");
   });
 
-  test("passes network text only through text nodes, never through html", () => {
-    // Mutation captured: rendering parts with innerHTML lets "<img...>" become real markup.
-    expect(source).toContain("<strong>{part.text}</strong>");
-    expect(source).not.toContain("innerHTML");
-    expect(source).not.toMatch(/<a(\s|>)/);
+  afterAll(() => server?.close());
+
+  test("draws every kind of block and of text with its element and its spacing", () => {
+    // Mutation captured: another element or class for a block, or an item outside its list.
+    expect(
+      draw("## New\n\nA **bold** `send --peer` text\n\n- one\n- two\n\n1. first\n2. second"),
+    ).toBe(
+      [
+        '<div class="break-words space-y-2">',
+        '<h3 class="font-medium">New</h3>',
+        '<p>A <strong>bold</strong> <code class="font-mono">send --peer</code> text</p>',
+        '<ul class="list-disc space-y-1 pl-4"><li>one</li><li>two</li></ul>',
+        '<ol class="list-decimal space-y-1 pl-4"><li>first</li><li>second</li></ol>',
+        "</div>",
+      ].join(""),
+    );
   });
 
-  test("keeps the layout contract of the dialog notes", () => {
-    // Mutation captured: dropping the shared spacing classes changes the agreed rhythm.
-    expect(source).toContain('class="break-words space-y-2"');
-    expect(source).toContain("pl-4");
-    expect(source).toContain("space-y-1");
-    expect(source).not.toMatch(/class="[^"]*\b(text-\S+|leading-\S+)/);
+  test("shows markup of the network as text, in every place where text can be", () => {
+    // Mutation captured: innerHTML in a paragraph, an item, a heading, bold text, or code.
+    const hostile = "<img src=x onerror=alert(1)>";
+    const html = draw(
+      `# ${hostile}\n\n${hostile} **${hostile}** \`${hostile}\`\n\n- ${hostile}\n\n[go](javascript:alert(1))`,
+    );
+    expect(html.match(/&lt;img src=x onerror=alert\(1\)>/g)).toHaveLength(5);
+    expect(html).not.toMatch(/<img|<a[\s>]|javascript:/);
   });
 
-  test("has no state, no listener, and no timer, and follows the text property", () => {
-    // Mutation captured: parsing once outside the memo freezes the notes on the first text.
+  test("follows the text when it changes", () => {
+    // Mutation captured: reading the text once, outside the memo, freezes the first notes.
+    const source = read("../routes/-components/settings/release-notes.tsx");
     expect(source).toContain("createMemo(() => parseReleaseNotes(props.text))");
-    expect(source).not.toContain("createSignal");
-    expect(source).not.toContain("createEffect");
-    expect(source).not.toContain("setTimeout");
-    expect(source).not.toContain("setInterval");
-    expect(source).not.toContain("addEventListener");
+    expect(source).toContain("<For each={blocks()}>");
   });
 });
 
